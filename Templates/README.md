@@ -1,6 +1,6 @@
 ## Mon premier jeu Super NES
 
-Sous Windows, installe le [SDK .NET 10](https://dotnet.microsoft.com/download/dotnet/10.0). Dans PowerShell, installe le modèle une fois :
+Sur Windows, macOS (Intel ou Apple Silicon) ou Linux (x64 ou ARM64), installe le [SDK .NET 10](https://dotnet.microsoft.com/download/dotnet/10.0). Dans un terminal, installe le modèle une fois :
 
 ```powershell
 dotnet new install SnesCS.Templates

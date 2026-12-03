@@ -2,11 +2,11 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>SnesCS</PackageId>
-    <Version>0.2.2</Version>
+    <Version>0.2.3</Version>
     <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/Animapix/SnesCS</RepositoryUrl>
     <Authors>Animapix</Authors>
-    <Description>Créez une ROM Super NES en C# sous Windows avec .NET 10.</Description>
+    <Description>Créez une ROM Super NES en C# sur Windows, macOS et Linux avec .NET 10.</Description>
     <EnableDefaultItems>false</EnableDefaultItems>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -20,6 +20,9 @@
     <None Include="../SDK/CompilerRom.targets" Pack="true" PackagePath="tools/" />
     <None Include="../ConsoleSnes.cs;../SDK/*.cs" Pack="true" PackagePath="tools/api/" />
     <None Include="../Natif/*" Pack="true" PackagePath="tools/Natif/" />
+    <None Include="../Outils/Asar/linux-x64/asar" Pack="true" PackagePath="tools/Outils/Asar/linux-x64/" />
+    <None Include="../Outils/Asar/linux-arm64/asar" Pack="true" PackagePath="tools/Outils/Asar/linux-arm64/" />
+    <None Include="../Outils/Asar/osx-universal/asar" Pack="true" PackagePath="tools/Outils/Asar/osx-universal/" />
     <None Include="../Outils/Asar/*" Pack="true" PackagePath="tools/Outils/Asar/" />
     <None Include="../Compilateur/bin/$(Configuration)/net10.0/Compilateur.dll;../Compilateur/bin/$(Configuration)/net10.0/Compilateur.runtimeconfig.json;../Compilateur/bin/$(Configuration)/net10.0/Compilateur.deps.json" Pack="true" PackagePath="tools/compiler/" />
     <None Include="README.md" Pack="true" PackagePath="/" />

@@ -1,6 +1,6 @@
 # SnesCS
 
-Sous Windows avec le SDK .NET 10, créez un projet console et exécutez `dotnet add package SnesCS` dans le dossier du projet. Remplacez le contenu de Program.cs par cet exemple. Le fond clignote en rouge.
+Sur Windows, macOS (Intel ou Apple Silicon) ou Linux (x64 ou ARM64) avec le SDK .NET 10, créez un projet console et exécutez `dotnet add package SnesCS` dans le dossier du projet. Remplacez le contenu de Program.cs par cet exemple. Le fond clignote en rouge.
 
 ```csharp
 using SuperNes;

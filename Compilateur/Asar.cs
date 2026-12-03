@@ -1,15 +1,34 @@
 // SPDX-License-Identifier: MPL-2.0
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 static class Asar
 {
-    // Processus autonome Windows. Asar ne reçoit qu'une image de sortie temporaire.
+    static string Executable(string sdk)
+    {
+        string directory = Path.GetFullPath(Path.Combine(sdk, "Outils", "Asar"));
+        if (OperatingSystem.IsWindows())
+            return Path.Combine(directory, "asar.exe");
+
+        string platform = (OperatingSystem.IsMacOS(), OperatingSystem.IsLinux(), RuntimeInformation.ProcessArchitecture) switch
+        {
+            (true, _, Architecture.X64 or Architecture.Arm64) => "osx-universal",
+            (_, true, Architecture.X64) => "linux-x64",
+            (_, true, Architecture.Arm64) => "linux-arm64",
+            _ => throw new PlatformNotSupportedException($"Asar indisponible sur {RuntimeInformation.RuntimeIdentifier}.")
+        };
+        return Path.Combine(directory, platform, "asar");
+    }
+
     public static byte[] Assembler(string sdk,string source)
     {
-        string exe=Path.GetFullPath(Path.Combine(sdk,"Outils","Asar","asar.exe"));
+        string exe = Executable(sdk);
         string output=Path.Combine(Path.GetTempPath(),$"SnesCS-{Guid.NewGuid():N}.bin");
         try
         {
+            // Certains extracteurs NuGet ne préservent pas le droit d’exécution.
+            if (!OperatingSystem.IsWindows() && (File.GetUnixFileMode(exe) & UnixFileMode.UserExecute) == 0)
+                File.SetUnixFileMode(exe, File.GetUnixFileMode(exe) | UnixFileMode.UserExecute);
             File.WriteAllBytes(output,[]);
             var start=new ProcessStartInfo(exe) { UseShellExecute=false, CreateNoWindow=true };
             foreach(string argument in new[]{"--no-title-check","--fix-checksum=off","--pause-mode=never",Path.GetFullPath(source),output})

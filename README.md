@@ -1,10 +1,10 @@
 # SnesCS
 
-Ce SDK permet de créer un jeu Super NES en C# sous Windows. À partir du code du jeu et de ses ressources, il produit une ROM au format `.sfc`. Le compilateur prend en charge un sous-ensemble de C#. La [couverture matérielle](COUVERTURE.md) indique ce qui a été testé en émulation.
+Ce SDK permet de créer un jeu Super NES en C# avec .NET 10. À partir du code du jeu et de ses ressources, il produit une ROM au format `.sfc`. Le compilateur prend en charge un sous-ensemble de C#. La [couverture matérielle](COUVERTURE.md) indique ce qui a été testé en émulation.
 
 ## Mon premier jeu Super NES
 
-Sous Windows, installe le [SDK .NET 10](https://dotnet.microsoft.com/download/dotnet/10.0). Dans PowerShell, installe le modèle une fois :
+Sur Windows, macOS (Intel ou Apple Silicon) ou Linux (x64 ou ARM64), installe le [SDK .NET 10](https://dotnet.microsoft.com/download/dotnet/10.0). Dans un terminal, installe le modèle une fois :
 
 ```powershell
 dotnet new install SnesCS.Templates
@@ -89,7 +89,7 @@ La récursion, les interfaces, le ramasse-miettes, les chaînes générales, les
 
 ## Distribution
 
-Le kit livre ses sources et les ROM. Le SDK .NET, VS Code et les émulateurs sont installés séparément. Asar **1.91**, développé par Alcaro et ses contributeurs, est livré en exécutable Windows séparé et remplaçable. Les sources de la même version et les textes de licence figurent dans **Outils/Asar**. L'inspection de l'exécutable distribué a trouvé **KERNEL32.dll** dans sa table d'import et aucune table d'import différé. SHA-256 de cet exécutable : `ECB04BCE4A9A5A3B4DAB4C9FAFDC7875F30763FEC15DEC640B9CAC11E11496E8`. [Version d'origine et licences d'Asar](https://github.com/RPGHacker/asar/releases/tag/v1.91)
+Le kit livre ses sources et les ROM. Le SDK .NET, VS Code et les émulateurs sont installés séparément. Asar **1.91**, développé par Alcaro et ses contributeurs, est livré en exécutables séparés et remplaçables pour Windows, macOS et Linux. Les sources de la même version et les textes de licence figurent dans **Outils/Asar**. L'inspection de l'exécutable Windows a trouvé **KERNEL32.dll** dans sa table d'import et aucune table d'import différé. SHA-256 de cet exécutable : `ECB04BCE4A9A5A3B4DAB4C9FAFDC7875F30763FEC15DEC640B9CAC11E11496E8`. [Version d'origine et licences d'Asar](https://github.com/RPGHacker/asar/releases/tag/v1.91)
 
 
 

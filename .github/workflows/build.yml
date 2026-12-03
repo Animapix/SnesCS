@@ -3,7 +3,7 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  windows:
+  package:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -11,5 +11,53 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet build Exemples/LaTraversee/LaTraversee.csproj -c Release
-      - run: dotnet pack NuGet/SnesCS.csproj -c Release
-      - run: dotnet pack Templates/SnesCS.Templates.csproj -c Release
+      - run: dotnet pack NuGet/SnesCS.csproj -c Release -o dist
+      - run: dotnet pack Templates/SnesCS.Templates.csproj -c Release -o dist
+      - shell: pwsh
+        run: (Get-FileHash Exemples/LaTraversee/bin/Release/net10.0/LaTraversee.sfc).Hash | Set-Content dist/rom.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distribution
+          path: dist/
+  audio:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [windows-latest, ubuntu-22.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.host }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: distribution
+          path: dist
+      - name: Compiler un jeu sonore avec le NuGet et comparer sa ROM
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$true
+          $feed=(Get-Item dist).FullName
+          $project=Join-Path $env:RUNNER_TEMP 'Jeu avec audio'
+          Copy-Item Exemples/LaTraversee $project -Recurse
+          Set-Location $project
+          [xml]$xml=Get-Content LaTraversee.csproj -Raw
+          $xml.Project.RemoveChild($xml.Project.Import) | Out-Null
+          $group=$xml.CreateElement('ItemGroup')
+          $ref=$xml.CreateElement('PackageReference')
+          $ref.SetAttribute('Include','SnesCS')
+          $version=([regex]::Match((Get-ChildItem "$feed/SnesCS.[0-9]*.nupkg").Name,'SnesCS\.(.+)\.nupkg')).Groups[1].Value
+          $ref.SetAttribute('Version',$version)
+          $group.AppendChild($ref) | Out-Null
+          $xml.Project.AppendChild($group) | Out-Null
+          $xml.Project.PropertyGroup.AppendChild($xml.CreateElement('TargetFramework')).InnerText='net10.0'
+          $xml.Project.PropertyGroup.AppendChild($xml.CreateElement('OutputType')).InnerText='Exe'
+          $xml.Save((Join-Path $project 'LaTraversee.csproj'))
+          dotnet restore --source $feed
+          dotnet build -c Release --no-restore
+          $actual=(Get-FileHash bin/Release/net10.0/LaTraversee.sfc).Hash
+          if ($actual -ne (Get-Content "$feed/rom.sha256")) { throw "ROM différente : $actual" }
+          Write-Host "ROM audio identique : $actual"

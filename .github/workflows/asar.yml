@@ -1,5 +1,10 @@
 name: Construire Asar
-on: [workflow_dispatch, push]
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Outils/Asar/asar-v1.91-sources.zip'
+      - '.github/workflows/asar.yml'
 permissions:
   contents: read
 jobs:
