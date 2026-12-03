@@ -107,7 +107,7 @@ sealed class Translator(Assembly assembly, LoRom output, Ressources assets)
     {
         var main = assembly.EntryPoint!;
         if (!main.IsStatic || main.GetParameters().Length != 0 || Result(main))
-            throw new NotSupportedException("Utilisez static void Main().");
+            throw new NotSupportedException("Le jeu doit démarrer dans une méthode static void Main() sans paramètre. Placez le code du jeu dans cette méthode.");
         Register(main);
         rom.Label("main");
         Code($"{(parent.MultiBanque?"jsl":"jsr")} {Name(main)}|jmp stop");

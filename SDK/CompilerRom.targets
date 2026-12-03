@@ -6,7 +6,12 @@
   </PropertyGroup>
   <Target Name="CompilerRom" AfterTargets="Build">
     <WriteLinesToFile File="$(IntermediateOutputPath)snes-cartouche.txt" Lines="$(SnesCartridge);$(SnesRegion);$(SnesTitle);$(SnesCode)" Overwrite="true" Encoding="UTF-8"/>
-    <Exec Command="dotnet &quot;$(SnesCompiler)&quot; &quot;$(TargetPath)&quot; &quot;$(SnesRoot)&quot; &quot;$(MSBuildProjectDirectory)&quot; &quot;$(MSBuildProjectDirectory)/$(IntermediateOutputPath)snes-cartouche.txt&quot;"/>
+    <Exec ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" Command="dotnet &quot;$(SnesCompiler)&quot; &quot;$(TargetPath)&quot; &quot;$(SnesRoot)&quot; &quot;$(MSBuildProjectDirectory)&quot; &quot;$(MSBuildProjectDirectory)/$(IntermediateOutputPath)snes-cartouche.txt&quot;">
+      <Output TaskParameter="ConsoleOutput" ItemName="_SnesCompilerOutput" />
+      <Output TaskParameter="ExitCode" PropertyName="_SnesCompilerExitCode" />
+    </Exec>
+    <Error Condition="'$(_SnesCompilerExitCode)' != '0' and '@(_SnesCompilerOutput->Count())' != '0'" Code="SNES001" Text="@(_SnesCompilerOutput, ' ')" />
+    <Error Condition="'$(_SnesCompilerExitCode)' != '0' and '@(_SnesCompilerOutput->Count())' == '0'" Code="SNES001" Text="Le compilateur SnesCS a quitté avec le code $(_SnesCompilerExitCode)." />
   </Target>
 </Project>
 

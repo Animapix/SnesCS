@@ -80,6 +80,6 @@ try
 }
 catch (Exception error)
 {
-    Console.Error.WriteLine("Compilation SNES impossible : " + error.Message);
+    Console.Error.WriteLine(error.Message);
     return 1;
 }
