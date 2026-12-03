@@ -14,14 +14,19 @@ emu.addEventCallback(function()
     if frame == 40 then
         local pixels = emu.getScreenBuffer()
         local width = emu.getScreenSize().width
-        local left, right = 0, 0
+        -- Les bandes de bordure diffèrent du fond même si les sprites sont vides.
+        -- Chaque champignon doit apporter plusieurs couleurs dans sa moitié.
+        local colors = {{}, {}}
+        local count = {0, 0}
         for i = 1, #pixels do
-            if pixels[i] ~= pixels[1] then
-                if ((i - 1) % width) < width / 2 then left = left + 1
-                else right = right + 1 end
+            local side = ((i - 1) % width) < width / 2 and 1 or 2
+            local pixel = pixels[i]
+            if not colors[side][pixel] then
+                colors[side][pixel] = true
+                count[side] = count[side] + 1
             end
         end
-        if left < 16 or right < 16 then emu.stop(14) end
+        if count[1] < 4 or count[2] < 4 then emu.stop(14) end
     end
     if frame == 40 and (x1 ~= 64 or y1 ~= 96 or x2 ~= 160 or y2 ~= 96) then
         emu.stop(11)
