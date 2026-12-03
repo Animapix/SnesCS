@@ -1,0 +1,10 @@
+{
+  "version": "0.2.0",
+  "configurations": [{
+    "name": "Compiler et jouer sur Super NES",
+    "type": "node-terminal",
+    "request": "launch",
+    "cwd": "${workspaceFolder}",
+    "command": ".\\Tester.cmd"
+  }]
+}

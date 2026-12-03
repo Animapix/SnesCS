@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <SnesCartridge Condition="'$(SnesCartridge)'==''">Standard</SnesCartridge>
+    <SnesRegion Condition="'$(SnesRegion)'==''">NTSC</SnesRegion>
+    <SnesTitle Condition="'$(SnesTitle)'==''">SNESCS</SnesTitle>
+  </PropertyGroup>
+  <Target Name="CompilerRom" AfterTargets="Build">
+    <WriteLinesToFile File="$(IntermediateOutputPath)snes-cartouche.txt" Lines="$(SnesCartridge);$(SnesRegion);$(SnesTitle);$(SnesCode)" Overwrite="true" Encoding="UTF-8"/>
+    <Exec Command="dotnet &quot;$(SnesCompiler)&quot; &quot;$(TargetPath)&quot; &quot;$(SnesRoot)&quot; &quot;$(MSBuildProjectDirectory)&quot; &quot;$(MSBuildProjectDirectory)/$(IntermediateOutputPath)snes-cartouche.txt&quot;"/>
+  </Target>
+</Project>
+
+

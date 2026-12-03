@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><SnesTitle>SNESCS MODES VIDEO</SnesTitle><SnesRegion>PAL</SnesRegion><SnesCartridge>HiROM</SnesCartridge></PropertyGroup>
+  <Import Project="../../SDK/SnesCS.targets"/>
+</Project>

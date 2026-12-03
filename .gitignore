@@ -1,0 +1,11 @@
+bin/
+obj/
+Mes jeux/
+NuGet/paquets/*
+!NuGet/paquets/.gitkeep
+*.nupkg
+*.sfc
+.vs/
+*.user
+__pycache__/
+Thumbs.db

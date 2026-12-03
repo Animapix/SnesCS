@@ -1,0 +1,457 @@
+// SPDX-License-Identifier: MPL-2.0
+using System.Reflection;
+using System.Reflection.Emit;
+
+// Chaque mÃ©thode possÃ¨de une zone de paramÃ¨tres et de locales en WRAM basse.
+// La pile matÃ©rielle porte les valeurs IL (mot haut puis bas) et les retours JSR.
+// Les cycles d'appels sont refusÃ©s tant que les cadres ne sont pas rÃ©entrants.
+sealed class Translator(Assembly assembly, LoRom output, Ressources assets)
+{
+    static readonly Dictionary<ushort, OpCode> Codes = typeof(OpCodes).GetFields()
+        .Where(f => f.FieldType == typeof(OpCode)).Select(f => (OpCode)f.GetValue(null)!)
+        .ToDictionary(op => (ushort)op.Value);
+    record Frame(int Base, int Args, MethodBody Body);
+    readonly Dictionary<MethodBase, Frame> frames = [];
+    readonly Dictionary<MethodBase, HashSet<MethodBase>> calls = [];
+    readonly Queue<MethodBase> pending = [];
+    readonly Dictionary<FieldInfo,int> staticFields=[];
+    readonly Dictionary<Type,int> initializers=[];
+    int ReserveStatic()
+    {
+        int address=nextFrame;
+        nextFrame+=4;
+        if(nextFrame>0x1000) throw new NotSupportedException("Mémoire des champs statiques épuisée.");
+        return address;
+    }
+    void InitializeType(Type type,MethodBase caller)
+    {
+        var ctor=type.TypeInitializer;
+        if(ctor==null || ctor==caller) return;
+        if(!initializers.TryGetValue(type,out int guard)) initializers[type]=guard=ReserveStatic();
+        string done=Fresh();
+        Code($"lda {Hex(guard)}|bne {done}|inc {Hex(guard)}");
+        Call(caller,ctor,"call");
+        rom.Label(done);
+    }
+    int nextFrame = 0x0420;
+    int serial;
+    readonly Dictionary<Type,int> tags = [];
+    static bool HasTag(Type t) => t.BaseType != typeof(object) || t.GetMethods(BindingFlags.Instance |
+        BindingFlags.Public | BindingFlags.NonPublic).Any(m=>m.IsVirtual && m.DeclaringType!=typeof(object));
+    int Tag(Type type)
+    {
+        if(!tags.TryGetValue(type,out int tag)) tags[type]=tag=checked(tags.Count+1);
+        return tag;
+    }
+    static string Name(MethodBase m) => "fn_" + m.MetadataToken;
+    static bool Result(MethodBase m) => m is MethodInfo info && info.ReturnType != typeof(void);
+    static string Hex(int n) => "$" + n.ToString("x4");
+    readonly LoRom parent=output;
+    LoRom rom=output;
+    readonly HashSet<string> nativeCalls=[];
+    void Code(string instructions)
+    {
+        foreach(string instruction in instructions.Split('|'))
+        {
+            string line=instruction;
+            if(parent.MultiBanque && rom!=parent)
+            {
+                if(line=="rts") line="rtl";
+                else if(line is "jmp fault" or "jmp stop") line="jml "+line[4..];
+                else if(line.StartsWith("jsr "))
+                {
+                    string target=line[4..];
+                    if(target.StartsWith("fn_")) line="jsl "+target;
+                    else { nativeCalls.Add(target); line="jsl passerelle_"+target; }
+                }
+            }
+            rom.Emit(line);
+        }
+    }
+    string Fresh() => "internal_" + serial++;
+    void Require(string condition, string destination = "fault")
+    {
+        string ok = Fresh();
+        Code($"{condition} {ok}|jmp {destination}|{ok}:");
+    }
+    void TypeCheck(Type t)
+    {
+        if (t.IsSZArray && !t.GetElementType()!.IsArray) { TypeCheck(t.GetElementType()!); return; }
+        if (t == typeof(string) || t == typeof(int) || t == typeof(bool) || t == typeof(void)) return;
+        if (t.IsClass && t.Assembly == assembly && !t.IsGenericType && !typeof(Delegate).IsAssignableFrom(t)
+            && !t.IsExplicitLayout && t.GetMethod("Finalize",
+                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly) == null) { if(t.BaseType != typeof(object)) TypeCheck(t.BaseType!); return; }
+        throw new NotSupportedException($"Type hors du profil SNES : {t}");
+    }
+    Frame Register(MethodBase m)
+    {
+        if (frames.TryGetValue(m, out var existing)) return existing;
+        TypeCheck(m.DeclaringType!);
+        if (m.Module.Assembly != assembly || m.IsAbstract || m.IsGenericMethod ||
+            m.GetMethodBody() is not MethodBody body || body.ExceptionHandlingClauses.Count != 0 ||
+            m.GetMethodImplementationFlags().HasFlag(MethodImplAttributes.Synchronized))
+            throw new NotSupportedException($"MÃ©thode hors du profil SNES : {m}");
+        foreach (var p in m.GetParameters()) TypeCheck(p.ParameterType);
+        foreach (var v in body.LocalVariables) TypeCheck(v.LocalType);
+        if (m is MethodInfo info) TypeCheck(info.ReturnType);
+        int args = m.GetParameters().Length + (m.IsStatic ? 0 : 1);
+        var frame = new Frame(nextFrame, args, body);
+        nextFrame += 4 * (args + body.LocalVariables.Count);
+        if (nextFrame > 0x1000) throw new NotSupportedException("MÃ©moire des cadres de mÃ©thodes Ã©puisÃ©e.");
+        frames.Add(m, frame);
+        calls[m] = [];
+        pending.Enqueue(m);
+        return frame;
+    }
+    public void Generate()
+    {
+        var main = assembly.EntryPoint!;
+        if (!main.IsStatic || main.GetParameters().Length != 0 || Result(main))
+            throw new NotSupportedException("Utilisez static void Main().");
+        Register(main);
+        rom.Label("main");
+        Code($"{(parent.MultiBanque?"jsl":"jsr")} {Name(main)}|jmp stop");
+        while (pending.TryDequeue(out var method)) { rom=parent.SectionMethode(); Emit(method); }
+        rom=parent;
+        foreach(string native in nativeCalls) Code($"passerelle_{native}:|jsr {native}|rtl");
+        if(staticFields.Count+initializers.Count>0)
+        {
+            rom.DeplacerEntree("main","main_apres_initialisation");
+            foreach(int addr in staticFields.Values.Concat(initializers.Values)) Code($"stz {Hex(addr)}|stz {Hex(addr+2)}");
+            Code("jmp main_apres_initialisation");
+        }
+        var lengths = new Dictionary<MethodBase,int>();
+        var visiting = new HashSet<MethodBase>();
+        int StackBytes(MethodBase m)
+        {
+            if (lengths.TryGetValue(m, out int known)) return known;
+            if (!visiting.Add(m)) throw new NotSupportedException($"Appel rÃ©cursif hors profil : {m}");
+            int below = calls[m].Select(StackBytes).DefaultIfEmpty().Max();
+            visiting.Remove(m);
+            return lengths[m] = 4 * frames[m].Body.MaxStackSize + 8 + below;
+        }
+        if (StackBytes(main) > 4096) throw new NotSupportedException("Pile matÃ©rielle insuffisante.");
+    }
+    static FieldInfo[] Fields(Type t)
+    {
+        if(t==typeof(object)) return [];
+        return [..Fields(t.BaseType!),..t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.DeclaredOnly).OrderBy(f=>f.MetadataToken)];
+    }
+    void Load(int addr) => Code($"lda {Hex(addr+2)}|pha|lda {Hex(addr)}|pha");
+    void Store(int addr) => Code($"pla|sta {Hex(addr)}|pla|sta {Hex(addr+2)}");
+    void Constant(int value) => Code($"lda #{Hex((int)((uint)value >> 16))}|pha|lda #{Hex(value & 65535)}|pha");
+    void Reference()
+    {
+        Code("pla|tax|pla|txa");
+        Require("bne");
+    }
+    void Emit(MethodBase m)
+    {
+        Frame f = frames[m];
+        rom.Label(Name(m));
+        InitializeType(m.DeclaringType!,m);
+        for (int i = 0; i < f.Body.LocalVariables.Count * 2; i++)
+            Code("stz " + Hex(f.Base + 4*f.Args + 2*i));
+        using var r = new BinaryReader(new MemoryStream(f.Body.GetILAsByteArray()!));
+        while (r.BaseStream.Position < r.BaseStream.Length)
+        {
+            long offset = r.BaseStream.Position;
+            string Label(long pos) => Name(m) + "_" + pos;
+            rom.Label(Label(offset));
+            ushort id = r.ReadByte();
+            if (id == 0xfe) id = (ushort)(0xfe00 | r.ReadByte());
+            var op = Codes[id];
+            string n = op.Name!;
+            int Index() => n.EndsWith(".s") ? r.ReadByte() : char.IsDigit(n[^1]) ? n[^1]-'0' : r.ReadUInt16();
+            try
+            {
+                if (n.StartsWith("ldc.i4"))
+                    Constant(n switch { "ldc.i4" => r.ReadInt32(), "ldc.i4.s" => r.ReadSByte(),
+                        "ldc.i4.m1" => -1, _ => n[^1]-'0' });
+                else if (n == "ldarg" || n.StartsWith("ldarg.")) Load(f.Base + 4*Index());
+                else if (n == "ldloc" || n.StartsWith("ldloc.")) Load(f.Base + 4*(f.Args + Index()));
+                else if (n == "stloc" || n.StartsWith("stloc.")) Store(f.Base + 4*(f.Args + Index()));
+                else if (n is "ldsfld" or "stsfld")
+                {
+                    var field=m.Module.ResolveField(r.ReadInt32())!;
+                    if(field.Module.Assembly!=assembly || field.IsDefined(typeof(ThreadStaticAttribute),false) ||
+                       field.Attributes.HasFlag(FieldAttributes.HasFieldRVA)) throw new NotSupportedException(field.ToString());
+                    TypeCheck(field.FieldType);
+                    InitializeType(field.DeclaringType!,m);
+                    if(!staticFields.TryGetValue(field,out int addr)) staticFields[field]=addr=ReserveStatic();
+                    if(n=="ldsfld") Load(addr); else Store(addr);
+                }
+                else if (n is "ldfld" or "stfld")
+                {
+                    var field = m.Module.ResolveField(r.ReadInt32())!;
+                    TypeCheck(field.FieldType);
+                    TypeCheck(field.DeclaringType!);
+                    int at = 4*Array.IndexOf(Fields(field.DeclaringType!), field);
+                    if (at < 0) throw new NotSupportedException(field.Name);
+                    string Addr(int delta) => "$" + (0x7e0000 + at + delta).ToString("x6") + ",x";
+                    if (n == "stfld") Store(0);
+                    Reference();
+                    if (n == "ldfld") Code($"lda.l {Addr(2)}|pha|lda.l {Addr(0)}|pha");
+                    else Code($"lda $0000|sta.l {Addr(0)}|lda $0002|sta.l {Addr(2)}");
+                }
+                else if (n is "call" or "newobj" or "callvirt")
+                    Call(m, m.Module.ResolveMethod(r.ReadInt32())!, n);
+                else if (op.OperandType is OperandType.InlineBrTarget or OperandType.ShortInlineBrTarget)
+                {
+                    int delta = op.OperandType == OperandType.InlineBrTarget ? r.ReadInt32() : r.ReadSByte();
+                    string target = Label(r.BaseStream.Position + delta);
+                    switch (n.Replace(".s",""))
+                    {
+                        case "br": Code("jmp " + target); break;
+                        case "brtrue": case "brfalse":
+                            Store(0);
+                            Code("lda $0000|ora $0002");
+                            Require(n.StartsWith("brtrue") ? "beq" : "bne", target);
+                            break;
+                        default: Compare(n.Replace(".s",""), target); break;
+                    }
+                }
+                else switch (n)
+                {
+                    case "ldstr":
+                        string literal=m.Module.ResolveString(r.ReadInt32());
+                        Constant(assets.Literal(literal)); break;
+                    case "ldnull": Constant(0); break;
+                    case "conv.i4": case "conv.u4": break;
+                    case "newarr":
+                        var element=m.Module.ResolveType(r.ReadInt32())!;
+                        TypeCheck(element);
+                        if(element.IsArray) throw new NotSupportedException("Tableaux imbriqués.");
+                        Store(8); Code("lda $000a"); Require("beq");
+                        Code("lda $0008|cmp #$3800"); Require("bcc");
+                        Code("asl|asl|clc|adc #$0004|clc|adc $0004"); Require("bcc");
+                        Code("ldx $0004|sta $0004|lda #$0000|pha|txa|pha");
+                        Code("lda $0008|sta.l $7e0000,x|lda #$0000|sta.l $7e0002,x|inx|inx|inx|inx");
+                        string clear=Fresh(), ready=Fresh();
+                        Code($"{clear}:|txa|cmp $0004|beq {ready}|lda #$0000|sta.l $7e0000,x|inx|inx|bra {clear}|{ready}:");
+                        break;
+                    case "ldlen":
+                        Reference(); Code("lda #$0000|pha|lda.l $7e0000,x|pha"); break;
+                    case "ldelem.i4": case "stelem.i4": case "ldelem.ref": case "stelem.ref":
+                    case "ldelem.u1": case "stelem.i1":
+                        bool storing=n.StartsWith("stelem");
+                        if(storing) Store(12);
+                        Store(8); Reference();
+                        Code("lda $000a"); Require("beq");
+                        Code("lda $0008|cmp.l $7e0000,x"); Require("bcc");
+                        Code("asl|asl|sta $0008|txa|clc|adc $0008|tax");
+                        if(storing) Code("lda $000c|sta.l $7e0004,x|lda $000e|sta.l $7e0006,x");
+                        else Code("lda.l $7e0006,x|pha|lda.l $7e0004,x|pha");
+                        break;
+                    case "nop": break;
+                    case "dup": Store(0); Load(0); Load(0); break;
+                    case "pop": Code("pla|pla"); break;
+                    case "ret": if (Result(m)) Store(0); Code("rts"); break;
+                    case "shl": case "shr": case "shr.un":
+                        Store(0); Store(8);
+                        string done = Fresh(), repeat = Fresh();
+                        Code($"lda $0000|and #$001f|tax|beq {done}|{repeat}:");
+                        if (n=="shl") Code("asl $0008|rol $000a");
+                        else if (n=="shr.un") Code("lsr $000a|ror $0008");
+                        else Code("lda $000a|cmp #$8000|ror $000a|ror $0008");
+                        Code($"dex|bne {repeat}|{done}:"); Load(8); break;
+                    case "and": case "or": case "xor": case "add": case "sub":
+                        Store(0);
+                        string operation = n switch { "add" => "adc", "sub" => "sbc", "or" => "ora", "xor" => "eor", _ => "and" };
+                        if (n is "add" or "sub") Code(n == "add" ? "clc" : "sec");
+                        Code($"pla|{operation} $0000|sta $0000|pla|{operation} $0002|pha|lda $0000|pha");
+                        break;
+                    case "not":
+                        Store(0); Code("lda $0002|eor #$ffff|pha|lda $0000|eor #$ffff|pha"); break;
+                    case "neg":
+                        Store(0); Code("sec|lda #$0000|sbc $0000|sta $0000|lda #$0000|sbc $0002|pha|lda $0000|pha"); break;
+                    case "div": case "div.un": case "rem": case "rem.un":
+                        Division(n); break;
+                    case "mul":
+                        Store(0); Store(8);
+                        Code("stz $000c|stz $000e|ldx #$0020");
+                        string loop=Fresh(),skip=Fresh();
+                        Code($"{loop}:|lsr $0002|ror $0000|bcc {skip}|clc|lda $000c|adc $0008|sta $000c|lda $000e|adc $000a|sta $000e|{skip}:|asl $0008|rol $000a|dex|bne {loop}");
+                        Load(12); break;
+                    case "clt.un": case "cgt.un": case "clt": case "cgt": case "ceq":
+                        string yes = Fresh(), end = Fresh();
+                        Compare("b" + n[1..], yes);
+                        Constant(0); Code($"jmp {end}|{yes}:"); Constant(1); rom.Label(end);
+                        break;
+                    default: throw new NotSupportedException("Instruction hors profil");
+                }
+            }
+            catch (NotSupportedException error)
+            { throw new NotSupportedException($"{m.DeclaringType}.{m.Name}, IL_{offset:X4} ({n}) : {error.Message}"); }
+        }
+    }
+    void NegateAt(int address)
+    {
+        Code($"sec|lda #$0000|sbc {Hex(address)}|sta {Hex(address)}|lda #$0000|sbc {Hex(address+2)}|sta {Hex(address+2)}");
+    }
+    void Division(string op)
+    {
+        bool signed=!op.EndsWith(".un"), quotient=op.StartsWith("div");
+        Store(0); Store(8);
+        Code("lda $0000|ora $0002"); Require("bne");
+        if(signed)
+        {
+            string safe=Fresh(),positiveA=Fresh(),positiveB=Fresh();
+            Code($"lda $000a|cmp #$8000|bne {safe}|lda $0008|bne {safe}|lda $0000|and $0002|cmp #$ffff");
+            Require("bne"); rom.Label(safe);
+            Code("lda $000a|sta $001e|eor $0002|sta $001c");
+            Code($"lda $000a|bpl {positiveA}"); NegateAt(8); rom.Label(positiveA);
+            Code($"lda $0002|bpl {positiveB}"); NegateAt(0); rom.Label(positiveB);
+        }
+        string loop=Fresh(), subtract=Fresh(), next=Fresh();
+        Code($"stz $0018|stz $001a|ldx #$0020|{loop}:|asl $0008|rol $000a|rol $0018|rol $001a");
+        Code($"lda $001a|cmp $0002|bcc {next}|bne {subtract}|lda $0018|cmp $0000|bcc {next}");
+        Code($"{subtract}:|sec|lda $0018|sbc $0000|sta $0018|lda $001a|sbc $0002|sta $001a|inc $0008|{next}:|dex|bne {loop}");
+        int result=quotient?8:24;
+        if(signed)
+        {
+            string positive=Fresh();
+            Code($"lda {Hex(quotient?28:30)}|bpl {positive}"); NegateAt(result); rom.Label(positive);
+        }
+        Load(result);
+    }
+    void Compare(string test, string target)
+    {
+        Store(0); Store(8); // opÃ©rande droit, puis gauche
+        if (test is "beq" or "bne.un")
+        {
+            string unequal = Fresh();
+            Code($"lda $0008|cmp $0000|bne {unequal}|lda $000a|cmp $0002|{unequal}:");
+            Require(test == "beq" ? "bne" : "beq", target);
+            return;
+        }
+        if (test.EndsWith(".un"))
+        {
+            bool invert=test is "bgt.un" or "ble.un";
+            int left=invert?0:8,right=8-left;
+            string different=Fresh();
+            Code($"lda {Hex(left+2)}|cmp {Hex(right+2)}|bne {different}|lda {Hex(left)}|cmp {Hex(right)}|{different}:");
+            Require(test is "blt.un" or "bgt.un"?"bcs":"bcc",target);
+            return;
+        }
+        if (test is not ("bgt" or "blt" or "bge" or "ble")) throw new NotSupportedException(test);
+        bool reverse = test is "bgt" or "ble";
+        int a = reverse ? 0 : 8, b = 8-a;
+        string sign = Fresh();
+        // La comparaison basse prÃ©pare la retenue. N xor V donne le signe mathÃ©matique.
+        Code($"lda {Hex(a)}|cmp {Hex(b)}|lda {Hex(a+2)}|sbc {Hex(b+2)}|bvc {sign}|eor #$8000|{sign}:");
+        Require(test is "blt" or "bgt" ? "bpl" : "bmi", target);
+    }
+    void Call(MethodBase caller, MethodBase target, string opcode)
+    {
+        if (target.DeclaringType == typeof(object) && target.IsConstructor && opcode == "call")
+        { Code("pla|pla"); return; }
+        if(target.Module.Assembly!=assembly) throw new NotSupportedException($"Bibliothèque hors profil : {target.DeclaringType}.{target.Name}");
+        if (target.DeclaringType!.FullName == "SuperNes.ConsoleSnes")
+        { Intrinsic(target); return; }
+        if (target.DeclaringType.FullName is "SuperNes.Graphismes" or "SuperNes.Texte" or "SuperNes.Musique" && target.Name=="Descripteur")
+        {
+            Store(0); Code("lda $0000|ora $0002"); Require("bne"); Load(0); return;
+        }
+        var asset = target.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "SuperNes.RessourceRomAttribute");
+        if (asset != null)
+        {
+            if (!target.IsStatic || target.GetParameters().Length != 0 || target is not MethodInfo getter || getter.ReturnType != typeof(int))
+                throw new NotSupportedException("RessourceRom attend une méthode static int sans paramètre.");
+            Constant(assets.Adresse((string)asset.ConstructorArguments[0].Value!));
+            return;
+        }
+        var native = target.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "SuperNes.Routine65816Attribute");
+        if (native != null)
+        {
+            if (!target.IsStatic || target.GetParameters().Length != 0 || Result(target))
+                throw new NotSupportedException("Routine65816 attend une mÃ©thode static void sans paramÃ¨tre.");
+            string label = (string)native.ConstructorArguments[0].Value!;
+            if (!System.Text.RegularExpressions.Regex.IsMatch(label, @"^[A-Za-z_][A-Za-z_0-9]*$"))
+                throw new NotSupportedException("Nom de routine assembleur invalide.");
+            Code("jsr " + label);
+            return;
+        }
+        if (target.DeclaringType.FullName == "SuperNes.Bus")
+        {
+            bool write = target.Name == "Ecrire8";
+            if (!write && target.Name != "Lire8") throw new NotSupportedException(target.Name);
+            if (write) Store(8);
+            Store(16);
+            Code("lda $0012|cmp #$0100"); Require("bcc");
+            if (write) Code("sep #$20|lda $0008|sta [$10]|rep #$20");
+            else Code("lda #$0000|pha|sep #$20|lda [$10]|rep #$20|and #$00ff|pha");
+            return;
+        }
+        if (opcode=="callvirt" && target is MethodInfo { IsVirtual:true } slot)
+        {
+            int receiverOffset=1+4*slot.GetParameters().Length;
+            if(receiverOffset>255) throw new NotSupportedException("Trop de paramètres pour un appel virtuel.");
+            Code($"lda {"$"+receiverOffset.ToString("x2")},s"); Require("bne");
+            Code("sec|sbc #$0004|tax|lda.l $7e0000,x");
+            string end=Fresh();
+            foreach(var concrete in assembly.GetTypes().Where(t=>!t.IsAbstract && !t.IsGenericType && slot.DeclaringType!.IsAssignableFrom(t)).OrderBy(t=>t.MetadataToken))
+            {
+                var implementation=concrete.GetMethods(BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic)
+                    .First(method=>method.GetBaseDefinition().MetadataToken==slot.GetBaseDefinition().MetadataToken
+                        && method.GetBaseDefinition().Module==slot.GetBaseDefinition().Module);
+                string next=Fresh();
+                Code($"cmp #{Hex(Tag(concrete))}"); Require("beq",next);
+                Call(caller,implementation.Module.ResolveMethod(implementation.MetadataToken)!,"call");
+                Code($"jmp {end}|{next}:");
+            }
+            Code($"jmp fault|{end}:");
+            return;
+        }
+        Frame f = Register(target);
+        calls[caller].Add(target);
+        bool create = opcode == "newobj";
+        for (int i = f.Args-1; i >= (create ? 1 : 0); i--) Store(f.Base + 4*i);
+        if (create)
+        {
+            var fields = Fields(target.DeclaringType);
+            foreach (var field in fields) TypeCheck(field.FieldType);
+            bool tagged=HasTag(target.DeclaringType);
+            int size = Math.Max(4, checked(fields.Length * 4))+(tagged?4:0);
+            if (size > 0xdffc) throw new NotSupportedException("Objet trop grand.");
+            Code($"lda $0004|tax|clc|adc #{Hex(size)}");
+            Require("bcc");
+            Code($"sta $0004|txa|sta {Hex(f.Base)}|stz {Hex(f.Base+2)}");
+            if(tagged) Code($"clc|adc #$0004|sta {Hex(f.Base)}");
+            Load(f.Base);
+            string zero = Fresh();
+            Code($"lda #$0000|{zero}:|sta.l $7e0000,x|inx|inx|txa|cmp $0004|lda #$0000|bcc {zero}");
+        }
+        if (create && HasTag(target.DeclaringType))
+            Code($"lda {Hex(f.Base)}|sec|sbc #$0004|tax|lda #{Hex(Tag(target.DeclaringType))}|sta.l $7e0000,x");
+        if (opcode == "callvirt") { Code("lda " + Hex(f.Base)); Require("bne"); }
+        Code("jsr " + Name(target));
+        if (Result(target)) Load(0);
+    }
+    void Intrinsic(MethodBase method)
+    {
+        var types = method.GetParameters().Select(p => p.ParameterType).ToArray();
+        if (!method.IsStatic || method is not MethodInfo info || types.Any(t => t != typeof(int)))
+            throw new NotSupportedException(method.ToString());
+        switch (method.Name, types.Length, info.ReturnType.Name)
+        {
+            case ("Demarrer", 0, "Void"): Code("jsr video"); break;
+            case ("AttendreImage", 0, "Void"): Code("jsr frame"); break;
+            case ("LireManette", 1, "Int32"):
+                Store(0); Code("lda $0002"); Require("beq");
+                Code("lda $0000|cmp #$0002"); Require("bcc");
+                Code("asl|tax|lda #$0000|pha|lda $4218,x|pha"); break;
+            case ("PlacerSprite", 3, "Void"):
+                Store(0); Store(8); Store(12); // y, x, numÃ©ro
+                Code("lda $000e"); Require("beq");
+                Code("lda $000c|cmp #$0080"); Require("bcc");
+                Code("asl|asl|tax|sep #$20|lda $0008|sta $0200,x|lda $0000|sta $0201,x");
+                Code("lda #$04|sta $0202,x|lda $000c|and #$01");
+                string attr = Fresh();
+                Code($"beq {attr}|lda #$40|{attr}:|ora #$30|sta $0203,x|rep #$20");
+                break;
+            default: throw new NotSupportedException(method.ToString());
+        }
+    }
+}

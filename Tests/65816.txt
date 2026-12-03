@@ -1,0 +1,256 @@
+0012 brk #$12
+0112 ora ($12,x)
+0212 cop #$12
+0312 ora $12,s
+0412 tsb $12
+0512 ora $12
+0612 asl $12
+0712 ora [$12]
+08 php
+093412 ora #$1234
+0a asl
+0b phd
+0c3412 tsb $1234
+0d3412 ora $1234
+0e3412 asl $1234
+0f563412 ora $123456
+1012 bpl $12
+1112 ora ($12),y
+1212 ora ($12)
+1312 ora ($12,s),y
+1412 trb $12
+1512 ora $12,x
+1612 asl $12,x
+1712 ora [$12],y
+18 clc
+193412 ora $1234,y
+1a inc
+1b tcs
+1c3412 trb $1234
+1d3412 ora $1234,x
+1e3412 asl $1234,x
+1f563412 ora $123456,x
+203412 jsr $1234
+2112 and ($12,x)
+22563412 jsl $123456
+2312 and $12,s
+2412 bit $12
+2512 and $12
+2612 rol $12
+2712 and [$12]
+28 plp
+293412 and #$1234
+2a rol
+2b pld
+2c3412 bit $1234
+2d3412 and $1234
+2e3412 rol $1234
+2f563412 and $123456
+3012 bmi $12
+3112 and ($12),y
+3212 and ($12)
+3312 and ($12,s),y
+3412 bit $12,x
+3512 and $12,x
+3612 rol $12,x
+3712 and [$12],y
+38 sec
+393412 and $1234,y
+3a dec
+3b tsc
+3c3412 bit $1234,x
+3d3412 and $1234,x
+3e3412 rol $1234,x
+3f563412 and $123456,x
+40 rti
+4112 eor ($12,x)
+4212 wdm #$12
+4312 eor $12,s
+443412 mvp $12,$34
+4512 eor $12
+4612 lsr $12
+4712 eor [$12]
+48 pha
+493412 eor #$1234
+4a lsr
+4b phk
+4c3412 jmp $1234
+4d3412 eor $1234
+4e3412 lsr $1234
+4f563412 eor $123456
+5012 bvc $12
+5112 eor ($12),y
+5212 eor ($12)
+5312 eor ($12,s),y
+543412 mvn $12,$34
+5512 eor $12,x
+5612 lsr $12,x
+5712 eor [$12],y
+58 cli
+593412 eor $1234,y
+5a phy
+5b tcd
+5c563412 jml $123456
+5d3412 eor $1234,x
+5e3412 lsr $1234,x
+5f563412 eor $123456,x
+60 rts
+6112 adc ($12,x)
+623412 per $1234
+6312 adc $12,s
+6412 stz $12
+6512 adc $12
+6612 ror $12
+6712 adc [$12]
+68 pla
+693412 adc #$1234
+6a ror
+6b rtl
+6c3412 jmp ($1234)
+6d3412 adc $1234
+6e3412 ror $1234
+6f563412 adc $123456
+7012 bvs $12
+7112 adc ($12),y
+7212 adc ($12)
+7312 adc ($12,s),y
+7412 stz $12,x
+7512 adc $12,x
+7612 ror $12,x
+7712 adc [$12],y
+78 sei
+793412 adc $1234,y
+7a ply
+7b tdc
+7c3412 jmp ($1234,x)
+7d3412 adc $1234,x
+7e3412 ror $1234,x
+7f563412 adc $123456,x
+8012 bra $12
+8112 sta ($12,x)
+823412 brl $1234
+8312 sta $12,s
+8412 sty $12
+8512 sta $12
+8612 stx $12
+8712 sta [$12]
+88 dey
+893412 bit #$1234
+8a txa
+8b phb
+8c3412 sty $1234
+8d3412 sta $1234
+8e3412 stx $1234
+8f563412 sta $123456
+9012 bcc $12
+9112 sta ($12),y
+9212 sta ($12)
+9312 sta ($12,s),y
+9412 sty $12,x
+9512 sta $12,x
+9612 stx $12,y
+9712 sta [$12],y
+98 tya
+993412 sta $1234,y
+9a txs
+9b txy
+9c3412 stz $1234
+9d3412 sta $1234,x
+9e3412 stz $1234,x
+9f563412 sta $123456,x
+a03412 ldy #$1234
+a112 lda ($12,x)
+a23412 ldx #$1234
+a312 lda $12,s
+a412 ldy $12
+a512 lda $12
+a612 ldx $12
+a712 lda [$12]
+a8 tay
+a93412 lda #$1234
+aa tax
+ab plb
+ac3412 ldy $1234
+ad3412 lda $1234
+ae3412 ldx $1234
+af563412 lda $123456
+b012 bcs $12
+b112 lda ($12),y
+b212 lda ($12)
+b312 lda ($12,s),y
+b412 ldy $12,x
+b512 lda $12,x
+b612 ldx $12,y
+b712 lda [$12],y
+b8 clv
+b93412 lda $1234,y
+ba tsx
+bb tyx
+bc3412 ldy $1234,x
+bd3412 lda $1234,x
+be3412 ldx $1234,y
+bf563412 lda $123456,x
+c03412 cpy #$1234
+c112 cmp ($12,x)
+c212 rep #$12
+c312 cmp $12,s
+c412 cpy $12
+c512 cmp $12
+c612 dec $12
+c712 cmp [$12]
+c8 iny
+c93412 cmp #$1234
+ca dex
+cb wai
+cc3412 cpy $1234
+cd3412 cmp $1234
+ce3412 dec $1234
+cf563412 cmp $123456
+d012 bne $12
+d112 cmp ($12),y
+d212 cmp ($12)
+d312 cmp ($12,s),y
+d412 pei ($12)
+d512 cmp $12,x
+d612 dec $12,x
+d712 cmp [$12],y
+d8 cld
+d93412 cmp $1234,y
+da phx
+db stp
+dc3412 jml [$1234]
+dd3412 cmp $1234,x
+de3412 dec $1234,x
+df563412 cmp $123456,x
+e03412 cpx #$1234
+e112 sbc ($12,x)
+e212 sep #$12
+e312 sbc $12,s
+e412 cpx $12
+e512 sbc $12
+e612 inc $12
+e712 sbc [$12]
+e8 inx
+e93412 sbc #$1234
+ea nop
+eb xba
+ec3412 cpx $1234
+ed3412 sbc $1234
+ee3412 inc $1234
+ef563412 sbc $123456
+f012 beq $12
+f112 sbc ($12),y
+f212 sbc ($12)
+f312 sbc ($12,s),y
+f43412 pea $1234
+f512 sbc $12,x
+f612 inc $12,x
+f712 sbc [$12],y
+f8 sed
+f93412 sbc $1234,y
+fa plx
+fb xce
+fc3412 jsr ($1234,x)
+fd3412 sbc $1234,x
+fe3412 inc $1234,x
+ff563412 sbc $123456,x

@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: MPL-2.0
+using System.Buffers.Binary;
+using System.IO.Compression;
+
+// PNG sans dépendance de bureau. Un index de palette SNES 0 est réservé au transparent.
+static class Images
+{
+    static int Int(byte[] b,int at) => BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(at));
+    public static (byte[] Tiles,byte[] Palette,int Width,int Height) Convertir(string path)
+    {
+        byte[] file=File.ReadAllBytes(path);
+        if (!file.AsSpan().StartsWith(new byte[]{137,80,78,71,13,10,26,10})) throw new InvalidDataException("Signature PNG invalide.");
+        int w=0,h=0,type=0,depth=0;
+        byte[] colors=[], alpha=[];
+        using var compressed=new MemoryStream();
+        for(int p=8;p<file.Length;)
+        {
+            int length=Int(file,p);
+            string chunk=System.Text.Encoding.ASCII.GetString(file,p+4,4);
+            var data=file.AsSpan(p+8,length);
+            uint crc=0xffffffff;
+            foreach(byte item in file.AsSpan(p+4,length+4))
+            {
+                crc^=item;
+                for(int bit=0;bit<8;bit++) crc=(crc>>1)^((crc&1)!=0?0xedb88320u:0);
+            }
+            if(~crc!=BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(p+8+length)))
+                throw new InvalidDataException($"CRC du bloc {chunk} incorrect. Réexporter le fichier PNG.");
+            if(chunk=="IHDR")
+            {
+                w=Int(file,p+8); h=Int(file,p+12); depth=data[8]; type=data[9];
+                if(w<=0 || h<=0 || w%8!=0 || h%8!=0 || (long)w*h>65536)
+                    throw new InvalidDataException("Utiliser des dimensions multiples de 8 et au plus 65536 pixels.");
+                if(data[12]!=0 || !(type==3 && depth is 1 or 2 or 4 or 8 || type is 2 or 6 && depth==8))
+                    throw new InvalidDataException("Exporter un PNG non entrelacé en RGB/RGBA 8 bits ou indexé.");
+            }
+            if(chunk=="PLTE") colors=data.ToArray();
+            if(chunk=="tRNS") alpha=data.ToArray();
+            if(chunk=="IDAT") compressed.Write(data);
+            p=checked(p+length+12);
+            if(chunk=="IEND") break;
+        }
+        if(w==0 || h==0) throw new InvalidDataException("IHDR absent.");
+        int channels=type==6?4:type==2?3:1;
+        int stride=(w*channels*depth+7)/8, step=Math.Max(1,channels*depth/8);
+        var previous=new byte[stride];
+        var row=new byte[stride];
+        var palette=new List<int>{0};
+        var tiles=new byte[w*h/2];
+        compressed.Position=0;
+        using var z=new ZLibStream(compressed,CompressionMode.Decompress);
+        for(int y=0;y<h;y++)
+        {
+            int filter=z.ReadByte(); z.ReadExactly(row);
+            for(int i=0;i<stride;i++)
+            {
+                int a=i>=step?row[i-step]:0, b=previous[i], c=i>=step?previous[i-step]:0;
+                int predictor=filter switch {0=>0,1=>a,2=>b,3=>(a+b)/2,4=>Paeth(a,b,c),_=>throw new InvalidDataException("Filtre PNG inconnu.")};
+                row[i]=unchecked((byte)(row[i]+predictor));
+            }
+            for(int x=0;x<w;x++)
+            {
+                int r,g,b,opacity;
+                if(type==3)
+                {
+                    int i=(row[x*depth/8]>>(8-depth-(x*depth%8)))&((1<<depth)-1);
+                    r=colors[i*3];g=colors[i*3+1];b=colors[i*3+2];opacity=i<alpha.Length?alpha[i]:255;
+                }
+                else
+                {
+                    int i=x*channels;
+                    r=row[i];g=row[i+1];b=row[i+2];opacity=type==6?row[i+3]:255;
+                    if(type==2 && alpha.Length==6 && r==BinaryPrimitives.ReadUInt16BigEndian(alpha)
+                       && g==BinaryPrimitives.ReadUInt16BigEndian(alpha.AsSpan(2)) && b==BinaryPrimitives.ReadUInt16BigEndian(alpha.AsSpan(4))) opacity=0;
+                }
+                if(opacity==0) continue;
+                if(opacity!=255) throw new InvalidDataException($"Pixel ({x},{y}) semi-transparent. Utiliser une transparence binaire.");
+                int color=(r>>3)|((g>>3)<<5)|((b>>3)<<10);
+                int index=palette.IndexOf(color,1);
+                if(index<0)
+                {
+                    if(palette.Count==16) throw new InvalidDataException($"Pixel ({x},{y}) : réduire l'image à 15 couleurs opaques.");
+                    index=palette.Count;palette.Add(color);
+                }
+                int tile=((y/8)*(w/8)+x/8)*32 + y%8*2;
+                for(int plane=0;plane<4;plane++)
+                    if((index&(1<<plane))!=0) tiles[tile+(plane/2)*16+plane%2]|=(byte)(128>>(x%8));
+            }
+            (previous,row)=(row,previous);
+        }
+        if(z.ReadByte()!=-1) throw new InvalidDataException("Données de pixels en excès.");
+        var pal=new byte[32];
+        for(int i=0;i<palette.Count;i++) BinaryPrimitives.WriteUInt16LittleEndian(pal.AsSpan(i*2),(ushort)palette[i]);
+        return (tiles,pal,w,h);
+    }
+    static int Paeth(int a,int b,int c)
+    {
+        int p=a+b-c,pa=Math.Abs(p-a),pb=Math.Abs(p-b),pc=Math.Abs(p-c);
+        return pa<=pb && pa<=pc?a:pb<=pc?b:c;
+    }
+}

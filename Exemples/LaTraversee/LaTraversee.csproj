@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><SnesCode>MultiBanque</SnesCode><SnesTitle>LA TRAVERSEE</SnesTitle></PropertyGroup>
+  <Import Project="../../SDK/SnesCS.targets"/>
+</Project>

@@ -1,0 +1,70 @@
+using SuperNes;
+
+sealed class Compteur
+{
+    private int valeur;
+    public Compteur(int depart) { valeur = depart; }
+    public int Ajouter(int delta) { valeur += delta; return valeur; }
+    public int Retirer(int delta) { valeur -= delta; return valeur; }
+}
+
+abstract class CompteurBase
+{
+    protected int origine;
+    public CompteurBase(int n) { origine=n; }
+    public abstract int Valeur(int delta);
+}
+sealed class Simple : CompteurBase
+{
+    public Simple(int n) : base(n) {}
+    public override int Valeur(int delta) => origine+delta;
+}
+sealed class Triple : CompteurBase
+{
+    readonly int facteur;
+    public Triple(int n) : base(n) { facteur=3; }
+    public override int Valeur(int delta) => origine+delta*facteur;
+}
+
+static class Jeu
+{
+    static int passages;
+    static readonly int origine = 65535;
+    static int Calculer(int depart)
+    {
+        if(passages++!=0 || origine!=depart) return 10;
+        var c = new Compteur(depart);
+        if (c.Ajouter(1) != 65536) return 1;
+        if (c.Retirer(65537) != -1) return 2;
+        if (c.Ajouter(int.MinValue) != int.MaxValue) return 3;
+        if (c.Ajouter(1) >= int.MaxValue) return 4;
+        if (c.Retirer(1) <= int.MinValue) return 5;
+        int x = 0;
+        for (int i = 0; i < 20; i++)
+        {
+            var autre = new Compteur(i);
+            x = autre.Ajouter(64);
+        }
+        var valeurs=new CompteurBase[2];
+        valeurs[0]=new Simple(9);
+        valeurs[1]=new Triple(8);
+        if(valeurs[0].Valeur(4)!=13 || valeurs[1].Valeur(4)!=20) return 6;
+        int[] nombres=new int[3];
+        nombres[2]=int.MaxValue;
+        if(nombres[0]!=0 || nombres[2]!=int.MaxValue || nombres.Length!=3) return 7;
+        int large=c.Retirer(1);
+        if(large/12345!=173955 || large%12345!=9171) return 8;
+        if((-large)/12345!=-173955 || (-large)%12345!=-9171) return 9;
+        return x;
+    }
+    static void Main()
+    {
+        ConsoleSnes.Demarrer();
+        int x = Calculer(65535);
+        while (true)
+        {
+            ConsoleSnes.AttendreImage();
+            ConsoleSnes.PlacerSprite(0, x, 96);
+        }
+    }
+}
