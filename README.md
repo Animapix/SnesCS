@@ -2,6 +2,8 @@
 
 Ce SDK permet de créer un jeu Super NES en C# avec .NET 10. À partir du code du jeu et de ses ressources, il produit une ROM au format `.sfc`. Le compilateur prend en charge un sous-ensemble de C#. La [couverture matérielle](COUVERTURE.md) indique ce qui a été testé en émulation.
 
+Pour retrouver une fonction, ses paramètres et un exemple de boucle de jeu, consulte la [documentation du SDK et la référence des fonctions](docs/SDK.md).
+
 ## Mon premier jeu Super NES
 
 Installe le **SDK .NET 10** pour ton système. Sur Mac, choisis **Arm64** pour un Mac Apple Silicon (M1, M2 ou ultérieur) ou **x64** pour un Mac Intel. Sur Linux x64 ou ARM64, suis les instructions de ta distribution. Le même modèle fonctionne aussi sous Windows. [Télécharger le SDK](https://dotnet.microsoft.com/download/dotnet/10.0) · [Installer .NET sur Linux](https://learn.microsoft.com/fr-fr/dotnet/core/install/linux)
