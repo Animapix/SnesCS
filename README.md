@@ -2,34 +2,29 @@
 
 Ce SDK permet de créer un jeu Super NES en C# sous Windows. À partir du code du jeu et de ses ressources, il produit une ROM au format `.sfc`. Le compilateur prend en charge un sous-ensemble de C#. La [couverture matérielle](COUVERTURE.md) indique ce qui a été testé en émulation.
 
-## Premier essai depuis les sources
+## Mon premier jeu Super NES
 
-Installe le SDK .NET 10 sur Windows, puis ouvre PowerShell dans le dossier du dépôt. Cette commande compile le jeu de démonstration :
+Sous Windows, installe le [SDK .NET 10](https://dotnet.microsoft.com/download/dotnet/10.0). Dans PowerShell, installe le modèle une fois :
 
 ```powershell
-dotnet build Exemples/LaTraversee/LaTraversee.csproj
+dotnet new install SnesCS.Templates
 ```
 
-Ouvre `Exemples/LaTraversee/bin/Debug/net10.0/LaTraversee.sfc` dans Mesen 2. Pour signaler un problème ou proposer une amélioration, consulte le [guide de contribution](CONTRIBUTING.md).
-
-## Créer un jeu indépendant avec NuGet
-
-Pour essayer le paquet depuis les sources, exécute ces commandes dans le dépôt :
+Dans le dossier où tu ranges tes jeux, crée ton projet et compile-le :
 
 ```powershell
-dotnet pack NuGet/SnesCS.csproj -c Release
-$sourceAnimapix = (Get-Item NuGet/paquets).FullName
-```
-
-Dans la même fenêtre PowerShell, place-toi dans le dossier où tu souhaites créer ton jeu et exécute :
-
-```powershell
-dotnet new console -n MonJeu -f net10.0
+dotnet new snes -n MonJeu
 cd MonJeu
-dotnet add package SnesCS --source "$sourceAnimapix"
+dotnet build
 ```
 
-Remplace le contenu de **Program.cs** par [le premier exemple](NuGet/README.md), puis lance **dotnet build**. Ouvre **bin/Debug/net10.0/MonJeu.sfc** dans Mesen.
+Ouvre `bin/Debug/net10.0/MonJeu.sfc` dans [Mesen 2](https://github.com/SourMesen/Mesen2/releases). La croix déplace le premier champignon. Maintiens **B** pour déplacer le second.
+
+**Ton premier changement.** Dans `Joueur.cs`, passe `Vitesse` de `2` à `4`. Enregistre, relance `dotnet build` et rouvre la ROM dans Mesen. Tu peux ensuite remplacer `Ressources/champignon.png` par ton dessin de 32 × 32 pixels, avec un fond transparent et jusqu’à 15 couleurs opaques.
+
+## Ajouter SnesCS à un projet existant
+
+Dans le dossier de ton projet console .NET 10, lance `dotnet add package SnesCS`. Remplace le contenu de **Program.cs** par [le premier exemple](NuGet/README.md), puis lance **dotnet build**.
 
 ## Jouer à La Traversée
 
