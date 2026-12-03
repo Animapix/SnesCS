@@ -21,19 +21,19 @@ Remplace le contenu de `Program.cs` par cet exemple. Le fond clignote en rouge.
 ```csharp
 using SuperNes;
 
-static class Jeu
+static class Game
 {
     static void Main()
     {
-        ConsoleSnes.Demarrer();
-        int image = 0;
+        SnesConsole.Initialize();
+        int frame = 0;
         while (true)
         {
-            ConsoleSnes.AttendreImage();
-            Video.Luminosite(15);
-            Palette.Couleur(0, image < 30 ? 31 : 0, 0, 0);
-            image++;
-            if (image == 60) image = 0;
+            SnesConsole.WaitForFrame();
+            Video.SetBrightness(15);
+            Palette.SetColor(0, frame < 30 ? 31 : 0, 0, 0);
+            frame++;
+            if (frame == 60) frame = 0;
         }
     }
 }

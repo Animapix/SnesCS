@@ -348,17 +348,17 @@ sealed class Translator(Assembly assembly, LoRom output, Ressources assets)
         if (target.DeclaringType == typeof(object) && target.IsConstructor && opcode == "call")
         { Code("pla|pla"); return; }
         if(target.Module.Assembly!=assembly) throw new NotSupportedException($"Bibliothèque hors profil : {target.DeclaringType}.{target.Name}");
-        if (target.DeclaringType!.FullName == "SuperNes.ConsoleSnes")
+        if (target.DeclaringType!.FullName == "SuperNes.SnesConsole")
         { Intrinsic(target); return; }
-        if (target.DeclaringType.FullName is "SuperNes.Graphismes" or "SuperNes.Texte" or "SuperNes.Musique" && target.Name=="Descripteur")
+        if (target.DeclaringType.FullName is "SuperNes.Graphics" or "SuperNes.Text" or "SuperNes.Music" && target.Name=="GetDescriptor")
         {
             Store(0); Code("lda $0000|ora $0002"); Require("bne"); Load(0); return;
         }
-        var asset = target.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "SuperNes.RessourceRomAttribute");
+        var asset = target.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "SuperNes.RomResourceAttribute");
         if (asset != null)
         {
             if (!target.IsStatic || target.GetParameters().Length != 0 || target is not MethodInfo getter || getter.ReturnType != typeof(int))
-                throw new NotSupportedException("RessourceRom attend une méthode static int sans paramètre.");
+                throw new NotSupportedException("RomResource attend une méthode static int sans paramètre.");
             Constant(assets.Adresse((string)asset.ConstructorArguments[0].Value!));
             return;
         }
@@ -375,8 +375,8 @@ sealed class Translator(Assembly assembly, LoRom output, Ressources assets)
         }
         if (target.DeclaringType.FullName == "SuperNes.Bus")
         {
-            bool write = target.Name == "Ecrire8";
-            if (!write && target.Name != "Lire8") throw new NotSupportedException(target.Name);
+            bool write = target.Name == "Write8";
+            if (!write && target.Name != "Read8") throw new NotSupportedException(target.Name);
             if (write) Store(8);
             Store(16);
             Code("lda $0012|cmp #$0100"); Require("bcc");
@@ -436,13 +436,14 @@ sealed class Translator(Assembly assembly, LoRom output, Ressources assets)
             throw new NotSupportedException(method.ToString());
         switch (method.Name, types.Length, info.ReturnType.Name)
         {
-            case ("Demarrer", 0, "Void"): Code("jsr video"); break;
-            case ("AttendreImage", 0, "Void"): Code("jsr frame"); break;
-            case ("LireManette", 1, "Int32"):
+            case ("Initialize", 0, "Void"): Code("jsr video"); break;
+            case ("InitializeBlank", 0, "Void"): Code("jsr video_blank"); break;
+            case ("WaitForFrame", 0, "Void"): Code("jsr frame"); break;
+            case ("ReadController", 1, "Int32"):
                 Store(0); Code("lda $0002"); Require("beq");
                 Code("lda $0000|cmp #$0002"); Require("bcc");
                 Code("asl|tax|lda #$0000|pha|lda $4218,x|pha"); break;
-            case ("PlacerSprite", 3, "Void"):
+            case ("SetSpritePosition", 3, "Void"):
                 Store(0); Store(8); Store(12); // y, x, numÃ©ro
                 Code("lda $000e"); Require("beq");
                 Code("lda $000c|cmp #$0080"); Require("bcc");

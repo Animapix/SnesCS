@@ -41,44 +41,27 @@ stop:
  jmp stop
 
 video:
+ jsr video_blank
+ sep #$20
+ lda #$0f
+ sta $2100
+ rep #$20
+ rts
+
+video_blank:
  sep #$20
  lda #$80
  sta $2100
  sta $2115
- stz $2116
- stz $2117
- ; DMA 0, mode 1 vers les deux ports VRAM.
- lda #$01
- sta $4300
- lda #$18
- sta $4301
- stz $4304
- rep #$20
- lda #tiles
- sta $4302
- lda #$1800
- sta $4305
- sep #$20
- lda #$01
- sta $420b
+ ; Start with a black backdrop. Sprite tiles and palettes belong to the game.
  stz $2121
- lda #$c4
- sta $2122
- lda #$28
- sta $2122
- lda #$80
- sta $2121
- stz $4300
- lda #$22
- sta $4301
+ stz $2122
+ stz $2122
+ jsr video_setup
  rep #$20
- lda #palette
- sta $4302
- lda #$0020
- sta $4305
- sep #$20
- lda #$01
- sta $420b
+ rts
+
+video_setup:
  lda #$a0
  sta $2101
  lda #$01
@@ -113,9 +96,6 @@ clear_high:
  lda #$01
  sta $4200
  jsr upload
- lda #$0f
- sta $2100
- rep #$20
  rts
 
 frame:

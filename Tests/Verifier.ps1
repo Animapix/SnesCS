@@ -20,6 +20,7 @@ try {
     Copy-Item "$root\*.cs","$root\MonJeu.csproj","$root\NuGet.Config" .
     New-Item -ItemType Directory Compilateur | Out-Null
     Copy-Item "$root\Compilateur\*.cs","$root\Compilateur\*.csproj" Compilateur
+    Copy-Item "$root\Ressources" . -Recurse
     Copy-Item "$root\SDK" . -Recurse
     Copy-Item "$root\Natif" . -Recurse
     $env:PATH = "$(Split-Path $dotnet);$env:SystemRoot\System32;$env:SystemRoot"
@@ -30,12 +31,12 @@ try {
     foreach ($name in 'SNES_BASH','PVSNESLIB_HOME','MSYSTEM','MESEN_EXE') {
         [Environment]::SetEnvironmentVariable($name, $null, 'Process')
     }
-    $source = [IO.File]::ReadAllText("$project\Joueur.cs")
-    $pattern = 'const int Vitesse\s*=\s*\d+\s*;'
-    if ($source -notmatch $pattern) { throw 'Constante Vitesse introuvable dans Joueur.cs' }
+    $source = [IO.File]::ReadAllText("$project\Player.cs")
+    $pattern = 'const int Speed\s*=\s*\d+\s*;'
+    if ($source -notmatch $pattern) { throw 'Constante Speed introuvable dans Player.cs' }
     $lua = [IO.File]::ReadAllText("$PSScriptRoot\deux-joueurs.lua")
     foreach ($speed in 2,4) {
-        [IO.File]::WriteAllText("$project\Joueur.cs", ($source -replace $pattern,"const int Vitesse = $speed;"))
+        [IO.File]::WriteAllText("$project\Player.cs", ($source -replace $pattern,"const int Speed = $speed;"))
         [IO.File]::WriteAllText("$project\test.lua", "local speed = $speed" + [Environment]::NewLine + $lua)
         Build-Rom
         Test-Rom 'test.lua'
@@ -46,14 +47,14 @@ try {
         elseif ($hash -eq $original) { throw 'ROM identique apres changement de vitesse' }
         Write-Host "Vitesse $speed validee dans Mesen. SHA-256 $hash"
     }
-    [IO.File]::WriteAllText("$project\Jeu.cs", [IO.File]::ReadAllText("$PSScriptRoot\Entiers.cs.txt"))
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Entiers.cs.txt"))
     Copy-Item "$PSScriptRoot\entiers.lua" entiers.lua
     Build-Rom
     Test-Rom 'entiers.lua'
     Write-Host 'Entiers 32 bits, division, tableaux, champs statiques, appels virtuels et allocations valides.'
-    [IO.File]::WriteAllText("$project\Jeu.cs", 'class Jeu { static void Main() => System.Console.WriteLine("PC"); }')
+    [IO.File]::WriteAllText("$project\Game.cs", 'class Game { static void Main() => System.Console.WriteLine("PC"); }')
     $diagnostic = & $dotnet build MonJeu.csproj --disable-build-servers --nologo
-    if ($LASTEXITCODE -eq 0 -or ($diagnostic -join ' ') -notmatch 'Jeu.Main, IL_[0-9A-F]+') {
+    if ($LASTEXITCODE -eq 0 -or ($diagnostic -join ' ') -notmatch 'Game.Main, IL_[0-9A-F]+') {
         throw 'Diagnostic IL attendu pour le programme hors profil.'
     }
     Write-Host 'Instruction hors profil refusee avec methode et position IL.'

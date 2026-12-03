@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>SnesCS</PackageId>
-    <Version>0.2.6</Version>
+    <Version>0.3.0</Version>
     <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/Animapix/SnesCS</RepositoryUrl>
     <Authors>Animapix</Authors>
@@ -18,7 +18,7 @@
     <ProjectReference Include="../Compilateur/Compilateur.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <None Include="SnesCS.targets" Pack="true" PackagePath="build/net10.0/" />
     <None Include="../SDK/CompilerRom.targets" Pack="true" PackagePath="tools/" />
-    <None Include="../ConsoleSnes.cs;../SDK/*.cs" Pack="true" PackagePath="tools/api/" />
+    <None Include="../SnesConsole.cs;../SDK/*.cs" Pack="true" PackagePath="tools/api/" />
     <None Include="../Natif/*" Pack="true" PackagePath="tools/Natif/" />
     <None Include="../Outils/Asar/linux-x64/asar" Pack="true" PackagePath="tools/Outils/Asar/linux-x64/" />
     <None Include="../Outils/Asar/linux-arm64/asar" Pack="true" PackagePath="tools/Outils/Asar/linux-arm64/" />

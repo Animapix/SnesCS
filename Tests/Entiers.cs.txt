@@ -2,10 +2,10 @@ using SuperNes;
 
 sealed class Compteur
 {
-    private int valeur;
-    public Compteur(int depart) { valeur = depart; }
-    public int Ajouter(int delta) { valeur += delta; return valeur; }
-    public int Retirer(int delta) { valeur -= delta; return valeur; }
+    private int value;
+    public Compteur(int offset) { value = offset; }
+    public int Ajouter(int delta) { value += delta; return value; }
+    public int Retirer(int delta) { value -= delta; return value; }
 }
 
 abstract class CompteurBase
@@ -26,14 +26,14 @@ sealed class Triple : CompteurBase
     public override int Valeur(int delta) => origine+delta*facteur;
 }
 
-static class Jeu
+static class Game
 {
     static int passages;
     static readonly int origine = 65535;
-    static int Calculer(int depart)
+    static int Calculer(int offset)
     {
-        if(passages++!=0 || origine!=depart) return 10;
-        var c = new Compteur(depart);
+        if(passages++!=0 || origine!=offset) return 10;
+        var c = new Compteur(offset);
         if (c.Ajouter(1) != 65536) return 1;
         if (c.Retirer(65537) != -1) return 2;
         if (c.Ajouter(int.MinValue) != int.MaxValue) return 3;
@@ -59,12 +59,12 @@ static class Jeu
     }
     static void Main()
     {
-        ConsoleSnes.Demarrer();
+        SnesConsole.Initialize();
         int x = Calculer(65535);
         while (true)
         {
-            ConsoleSnes.AttendreImage();
-            ConsoleSnes.PlacerSprite(0, x, 96);
+            SnesConsole.WaitForFrame();
+            SnesConsole.SetSpritePosition(0, x, 96);
         }
     }
 }

@@ -8,8 +8,8 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="*.cs" Exclude="ConsoleSnes.cs"/>
-    <Compile Include="$(SnesRoot)/ConsoleSnes.cs;$(MSBuildThisFileDirectory)*.cs"/>
+    <Compile Include="*.cs" Exclude="SnesConsole.cs"/>
+    <Compile Include="$(SnesRoot)/SnesConsole.cs;$(MSBuildThisFileDirectory)*.cs"/>
     <ProjectReference Include="$(SnesRoot)/Compilateur/Compilateur.csproj" ReferenceOutputAssembly="false"/>
   </ItemGroup>
   <Import Project="CompilerRom.targets"/>

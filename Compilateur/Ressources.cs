@@ -24,6 +24,12 @@ sealed class Ressources
         int address=Add("$texte/"+textes.Count,System.Text.Encoding.ASCII.GetBytes(value+"\0"));
         byte[] data=new byte[28]; data[24]=3;
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(20),address);
+        // A text descriptor keeps its ASCII pointer at offset 20. Cache picker colors
+        // in the first word pair so the console never has to parse hexadecimal text.
+        if (value.Length == 7 && value[0] == '#' &&
+            int.TryParse(value.AsSpan(1), System.Globalization.NumberStyles.AllowHexSpecifier,
+                System.Globalization.CultureInfo.InvariantCulture, out int rgb))
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data, rgb + 1);
         descriptor=Add("$chaine/"+textes.Count,data);
         textes.Add(value,descriptor);
         return descriptor;

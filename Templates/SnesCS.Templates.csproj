@@ -3,7 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <PackageType>Template</PackageType>
     <PackageId>SnesCS.Templates</PackageId>
-    <Version>0.2.6</Version>
+    <Version>0.3.0</Version>
     <Authors>Animapix</Authors>
     <Description>Modèle de jeu Super NES en C# pour dotnet new snes.</Description>
     <PackageTags>dotnet-new;templates;snes;game</PackageTags>
@@ -17,8 +17,8 @@
   </PropertyGroup>
   <ItemGroup>
     <None Include="Jeu/.template.config/template.json" Pack="true" PackagePath="content/jeu/.template.config/" />
-    <None Include="Jeu/README.md;Jeu/Jeu.cs;Jeu/JeuSnes.csproj;Jeu/Joueur.cs" Pack="true" PackagePath="content/jeu/" />
-    <None Include="../SDK/Modele/champignon.png" Pack="true" PackagePath="content/jeu/Ressources/" />
+    <None Include="Jeu/README.md;Jeu/Game.cs;Jeu/JeuSnes.csproj;Jeu/Player.cs" Pack="true" PackagePath="content/jeu/" />
+    <None Include="../Ressources/champignon.png" Pack="true" PackagePath="content/jeu/Ressources/" />
     <None Include="../LICENSE" Pack="true" PackagePath="content/jeu/" />
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>

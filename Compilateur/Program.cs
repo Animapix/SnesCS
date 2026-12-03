@@ -33,14 +33,6 @@ try
         var cart = Cartouche.Profil(settings[0]);
         var assets = new Ressources(args[2],cart,settings[1]=="PAL");
         new Translator(assembly, rom, assets).Generate();
-        foreach (var (symbol, extension, size) in new[]{("tiles","pic",6144), ("palette","pal",32)})
-        {
-            string path = Path.Combine(native, "champignon." + extension);
-            byte[] data = File.ReadAllBytes(path);
-            if (data.Length != size) throw new InvalidDataException($"{path} : attendu {size} octets.");
-            rom.Label(symbol);
-            rom.Data(data);
-        }
         string project = args[2];
         if (rom.References("installer_audio"))
         {

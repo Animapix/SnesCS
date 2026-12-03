@@ -24,7 +24,7 @@ dotnet build
 
 La ROM se trouve dans `bin/Debug/net10.0/MonJeu.sfc`, à partir du dossier `MonJeu`. Pour jouer, ouvre ce fichier dans un émulateur Super NES compatible avec ton système, par exemple [Mesen 2](https://github.com/SourMesen/Mesen2/releases). La croix déplace le premier champignon. Maintiens **B** pour déplacer le second.
 
-**Ton premier changement.** Dans `Joueur.cs`, passe `Vitesse` de `2` à `4`. Enregistre, relance `dotnet build` et rouvre la ROM dans Mesen. Tu peux ensuite remplacer `Ressources/champignon.png` par ton dessin de 32 × 32 pixels, avec un fond transparent et jusqu’à 15 couleurs opaques.
+**Ton premier changement.** Dans `Player.cs`, passe `Speed` de `2` à `4`. Enregistre, relance `dotnet build` et rouvre la ROM dans Mesen. Tu peux ensuite remplacer `Ressources/champignon.png` par ton dessin de 32 × 32 pixels, avec un fond transparent et jusqu’à 15 couleurs opaques.
 
 ## Ajouter SnesCS à un projet existant
 
@@ -38,7 +38,7 @@ Si tu as téléchargé le dépôt, ouvre un terminal à sa racine et lance :
 dotnet build Exemples/LaTraversee/LaTraversee.csproj
 ```
 
-Ouvre ensuite `Exemples/LaTraversee/bin/Debug/net10.0/LaTraversee.sfc` dans ton émulateur. La musique et les bruitages sont compilés avec la ROM. Sous Windows, tu peux aussi ouvrir le dossier de l’exemple et double-cliquer sur **Tester.cmd**, ou ouvrir ce dossier dans VS Code et appuyer sur **F5**. Appuie sur **Start**, déplace le champignon avec la croix et atteins le bord droit. Les trois obstacles bougent. Après une collision ou une victoire, **Start** relance le niveau. Pour changer la vitesse, modifie `Vitesse` dans le fichier `Jeu.cs` de cet exemple.
+Ouvre ensuite `Exemples/LaTraversee/bin/Debug/net10.0/LaTraversee.sfc` dans ton émulateur. La musique et les bruitages sont compilés avec la ROM. Sous Windows, tu peux aussi ouvrir le dossier de l’exemple et double-cliquer sur **Tester.cmd**, ou ouvrir ce dossier dans VS Code et appuyer sur **F5**. Appuie sur **Start**, déplace le champignon avec la croix et atteins le bord droit. Les trois obstacles bougent. Après une collision ou une victoire, **Start** relance le niveau. Pour changer la vitesse, modifie `Speed` dans le fichier `Game.cs` de cet exemple.
 
 Pour compiler uniquement, exécute `dotnet build` dans le dossier du jeu. La cartouche se trouve sous `bin/Debug/net10.0`. L'émulateur est facultatif. Pour jouer, le lanceur accepte le chemin de Mesen 2 dans `MESEN_EXE`, dans `Outils/Mesen/Mesen.exe` ou dans le PATH.
 
@@ -46,27 +46,27 @@ Pour compiler uniquement, exécute `dotnet build` dans le dossier du jeu. La car
 
 ## Créer un jeu depuis le dépôt sous Windows
 
-1. Depuis la racine du dépôt, double-clique sur **CreerJeu.cmd** et donne un nom au jeu. En PowerShell, tu peux aussi lancer `.\CreerJeu.cmd "Mon premier jeu"`.
+1. Depuis la racine du dépôt, double-clique sur **CreerJeu.cmd** et donne un nom au jeu. En PowerShell, tu peux aussi lancer `.\CreerJeu.cmd "Mon first jeu"`.
 2. Ouvre le dossier créé sous **Mes jeux** dans VS Code et appuie sur **F5**. La croix déplace le premier champignon. Maintiens **B** pour déplacer le second.
-3. Dans **Joueur.cs**, change `Vitesse` de 2 à 4 et relance. Le PNG modifiable se trouve sous **Ressources**. Le modèle partage le compilateur du kit via son fichier de projet.
+3. Dans **Player.cs**, change `Speed` de 2 à 4 et relance. Le PNG modifiable se trouve sous **Ressources**. Le modèle partage le compilateur du kit via son fichier de projet.
 
 Le jeu désigne ses images par leur nom. Voici le chargement du champignon de 32 × 32 pixels du modèle.
 
 ```csharp
-ConsoleSnes.Demarrer();
-Video.Eteindre();
-Graphismes.ChargerSprite("champignon.png");
-Video.Luminosite(15);
+SnesConsole.Initialize();
+Video.ForceBlank();
+Graphics.LoadSprite("champignon.png");
+Video.SetBrightness(15);
 ```
 
-Dans la boucle, appelle `ConsoleSnes.AttendreImage()`, lis les boutons avec `ConsoleSnes.LireManette(0)` et place le sprite avec `Graphismes.AfficherSprite(0, x, y)`. Pour une animation, `Ppu.Sprite` permet de choisir la tuile de départ, la palette, la priorité, les retournements et la taille.
+Dans la boucle, appelle `SnesConsole.WaitForFrame()`, lis les boutons avec `SnesConsole.ReadController(0)` et place le sprite avec `Graphics.DrawSprite(0, x, y)`. Pour une animation, `Ppu.Sprite` permet de choisir la tuile de départ, la palette, la priorité, les retournements et la taille.
 
 ### Images, cartes et audio
 
 - Dépose les PNG dans le dossier du jeu ou sous **Ressources**. Le convertisseur accepte les PNG RGB, RGBA et indexés, non entrelacés. Utilise des dimensions multiples de huit, une transparence binaire et jusqu'à quinze couleurs opaques après conversion en BGR555. Une faute dans un nom de PNG littéral fait échouer la compilation.
-- `Graphismes.ChargerFond("decor.png", motVRAM, indexCouleur)` envoie tuiles 4 bpp et palette par DMA. Pour les sprites, le kit réorganise les tuiles sur des lignes de 16 tuiles. `ChargerSprite` charge une planche jusqu'à 128 × 128 dans la première page OBJ et la première palette sprite. Sa valeur de retour vaut faux si la planche dépasse ce format. Pour les mises à jour volumineuses, éteins l'affichage pendant le transfert.
-- Un fichier texte sous **Ressources** produit une carte de 32 × 32 tuiles. L'index de caractère suit l'ASCII à partir de l'espace. Les cartes de *La Traversée* donnent des exemples de titre, niveau, victoire et défaite. Un fichier **.bin** peut contenir un niveau, une table HDMA ou des graphismes préparés dans un autre format. `RessourceRom` permet d'en obtenir l'adresse sur le bus.
-- Dépose les effets WAV dans **Audio**. Exporte en PCM mono 16 bits à 32 kHz. Le compilateur encode les blocs BRR et construit le répertoire du DSP. L'instrument 0 est une onde bouclée. Les WAV suivent à partir de 1, dans l'ordre ordinal des noms. `Audio.Initialiser()` charge le pilote SPC700 une fois au démarrage. `Audio.Jouer(voix, instrument, hauteur, volume)` utilise l'une des huit voix. La hauteur 4096 correspond à la fréquence de l'échantillon. Pour la musique, dépose un fichier MIDI 0 ou 1 dans **Audio**. Utilise des notes et du tempo, le programme 0 et jusqu'à sept notes simultanées. Le kit convertit les durées pour la région choisie. Appelle `Musique.Lancer("theme.mid", true)` puis `Musique.Avancer()` à chaque image. La voix 7 reste libre pour les effets. *La Traversée* utilise une mélodie MIDI et un impact WAV.
+- `Graphics.LoadBackground("decor.png", motVRAM, indexCouleur)` envoie tuiles 4 bpp et palette par DMA. Pour les sprites, le kit réorganise les tuiles sur des lignes de 16 tuiles. `LoadSprite` charge une planche jusqu'à 128 × 128 dans la première page OBJ et la première palette sprite. Sa valeur de retour vaut faux si la planche dépasse ce format. Pour les mises à jour volumineuses, éteins l'affichage pendant le transfert.
+- Un fichier texte sous **Ressources** produit une carte de 32 × 32 tuiles. L'index de caractère suit l'ASCII à partir de l'espace. Les cartes de *La Traversée* donnent des exemples de titre, niveau, victoire et défaite. Un fichier **.bin** peut contenir un niveau, une table HDMA ou des graphismes préparés dans un autre format. `RomResource` permet d'en obtenir l'adresse sur le bus.
+- Dépose les effets WAV dans **Audio**. Exporte en PCM mono 16 bits à 32 kHz. Le compilateur encode les blocs BRR et construit le répertoire du DSP. L'instrument 0 est une onde bouclée. Les WAV suivent à partir de 1, dans l'ordre ordinal des noms. `Audio.Initialize()` charge le pilote SPC700 une fois au démarrage. `Audio.Play(voice, instrument, pitch, volume)` utilise l'une des huit voix. La hauteur 4096 correspond à la fréquence de l'échantillon. Pour la musique, dépose un fichier MIDI 0 ou 1 dans **Audio**. Utilise des notes et du tempo, le programme 0 et jusqu'à sept notes simultanées. Le kit convertit les durées pour la région choisie. Appelle `Music.Play("theme.mid", true)` puis `Music.Update()` à chaque image. La voix 7 reste libre pour les effets. *La Traversée* utilise une mélodie MIDI et un impact WAV.
 
 ## Choisir une cartouche
 
@@ -76,16 +76,16 @@ Le compilateur range les ressources en banques. Un binaire individuel peut occup
 
 ### Accès expert
 
-- `Bus.Lire8(adresse)` et `Bus.Ecrire8(adresse, valeur)` effectuent un accès de huit bits sur le bus 24 bits. **Registres.cs** nomme les registres de la console. **Ppu**, **Dma** et **Entrees** couvrent notamment les écritures doubles, les transferts, les tables HDMA et la lecture série. Un accès brut conserve les effets de lecture et les contraintes de timing du matériel.
+- `Bus.Read8(address)` et `Bus.Write8(address, value)` effectuent un accès de huit bits sur le bus 24 bits. **Registers.cs** nomme les registres de la console. **Ppu**, **Dma** et **Entrees** couvrent notamment les écritures doubles, les transferts, les tables HDMA et la lecture série. Un accès brut conserve les effets de lecture et les contraintes de timing du matériel.
 - Le runtime utilise le canal DMA 0 pour l'OAM et le canal 1 pour les helpers vidéo. L'image OAM occupe $0200 à $041F en WRAM basse. Les routines bas niveau peuvent gérer leurs propres canaux et réserver leur WRAM en banque $7F. Le jeu doit coordonner l'usage des canaux s'il reprogramme le matériel.
-- Les fichiers `Assembleur/*.asm` sont liés avec le C#. L'assembleur intégré connaît les 256 opcodes du 65816. Les littéraux hexadécimaux ont 2, 4 ou 6 chiffres selon leur largeur. Une méthode statique `void` sans paramètre marquée `[Routine65816("symbole")]` appelle une routine qui entre et sort avec A/X/Y sur 16 bits, DBR et page directe à zéro, et retourne par RTS.
+- Les fichiers `Assembleur/*.asm` sont liés avec le C#. L'assembleur intégré connaît les 256 opcodes du 65816. Les littéraux hexadécimaux ont 2, 4 ou 6 chiffres selon leur largeur. Une méthode statique `void` sans paramètre marquée `[Routine65816("symbol")]` appelle une routine qui entre et sort avec A/X/Y sur 16 bits, DBR et page directe à zéro, et retourne par RTS.
 - Les symboles `vecteur_nmi`, `vecteur_irq`, `vecteur_cop`, `vecteur_brk`, `vecteur_abort` remplacent les vecteurs natifs. Les variantes d'émulation de NMI, IRQ/BRK, COP et ABORT utilisent le suffixe `_emulation`. Les gestionnaires sauvent leurs registres, acquittent la source et reviennent par RTI. **ModesVideo** fournit des gestionnaires qui fonctionnent en présence de code C#.
 - Les fichiers `Programmes/*.asm` sont assemblés séparément par Asar et liés sous le symbole portant leur nom. Utilise `norom`, `org $000000` et l'architecture voulue. Les branches relatives conviennent aux blocs relogeables. Indique une base connue pour les références internes absolues. **CartoucheSuperFX** fournit un exemple. Le pilote audio en assembleur SPC700 se trouve dans **Natif/pilote.spc**. Un projet peut le remplacer par **ProgrammeAudio.spc** dans la fenêtre $0200 à $02FF en conservant le protocole de son API.
 - Les images SPC7110 acceptent un fichier **DonneesPuce.bin** à la racine du jeu pour la zone de données de la cartouche. Les données déjà compressées doivent être au format de la puce.
 
 ## Profil C# et mémoire
 
-Le kit prend en charge les classes, les constructeurs, les champs d'instance et statiques, les propriétés simples, les tableaux à une dimension, la composition, l'héritage simple et la répartition des appels virtuels dans les classes du jeu. Les tableaux vérifient les bornes. Le profil de calcul accepte les booléens et les entiers de 32 bits, les comparaisons, décalages, opérations binaires et les quatre opérations arithmétiques ordinaires. Les littéraux de chaîne résident en ROM. Les noms PNG sont résolus à la compilation. Texte.Ecrire permet aussi de placer une ligne ASCII dynamique dans une carte vidéo.
+Le kit prend en charge les classes, les constructeurs, les champs d'instance et statiques, les propriétés simples, les tableaux à une dimension, la composition, l'héritage simple et la répartition des appels virtuels dans les classes du jeu. Les tableaux vérifient les bornes. Le profil de calcul accepte les booléens et les entiers de 32 bits, les comparaisons, décalages, opérations binaires et les quatre opérations arithmétiques ordinaires. Les littéraux de chaîne résident en ROM. Les noms PNG sont résolus à la compilation. Text.Write permet aussi de placer une ligne ASCII dynamique dans une carte vidéo.
 
 Les références et les valeurs des champs occupent quatre octets. Les tableaux ajoutent quatre octets pour leur longueur. Les classes participant au dispatch virtuel utilisent un identifiant de type. Les instances sont allouées en WRAM à partir de $7E2000. Alloue au début d'une scène et réutilise les objets. *La Traversée* garde ses trois obstacles pendant toute la partie. Le test vérifie que le tas reste à 52 octets utilisés pendant 1 800 images, redémarrages compris.
 

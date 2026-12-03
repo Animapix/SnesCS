@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 namespace SuperNes;
 
-// Adresses du bus S-CPU en banque 00. Les noms suivent la documentation matérielle.
-public static class Registres
+// S-CPU bus addresses in bank 00. Names follow the hardware documentation.
+public static class Registers
 {
     public const int INIDISP=0x2100, OBSEL=0x2101, OAMADDL=0x2102, OAMADDH=0x2103, OAMDATA=0x2104;
     public const int BGMODE=0x2105, MOSAIC=0x2106, BG1SC=0x2107, BG2SC=0x2108, BG3SC=0x2109, BG4SC=0x210a;
@@ -24,7 +24,7 @@ public static class Registres
     public const int RDMPYL=0x4216, RDMPYH=0x4217, JOY1L=0x4218, JOY1H=0x4219, JOY2L=0x421a, JOY2H=0x421b;
     public const int JOY3L=0x421c, JOY3H=0x421d, JOY4L=0x421e, JOY4H=0x421f;
 
-    // Registres du canal DMA 0. Ajouter canal << 4 pour les canaux 1 à 7.
+    // DMA channel 0 registers. Add channel << 4 for channels 1 through 7.
     public const int DMAP0=0x4300, BBAD0=0x4301, A1T0L=0x4302, A1T0H=0x4303, A1B0=0x4304;
     public const int DAS0L=0x4305, DAS0H=0x4306, DASB0=0x4307, A2A0L=0x4308, A2A0H=0x4309, NTRL0=0x430a;
 }
