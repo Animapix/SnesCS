@@ -1,6 +1,22 @@
 # SnesCS
 
-Sur Windows, macOS (Intel ou Apple Silicon) ou Linux (x64 ou ARM64) avec le SDK .NET 10, créez un projet console et exécutez `dotnet add package SnesCS` dans le dossier du projet. Remplacez le contenu de Program.cs par cet exemple. Le fond clignote en rouge.
+**Ton premier jeu Super NES ?** Commence par [SnesCS.Templates](https://www.nuget.org/packages/SnesCS.Templates). Le modèle crée un projet jouable avec deux champignons et un guide pour le modifier.
+
+## Installer .NET
+
+Installe le **SDK .NET 10** pour ton système. Sur Mac, choisis **Arm64** pour un Mac Apple Silicon (M1, M2 ou ultérieur) ou **x64** pour un Mac Intel. Sur Linux x64 ou ARM64, suis les instructions de ta distribution. SnesCS fonctionne aussi sous Windows. [Télécharger le SDK](https://dotnet.microsoft.com/download/dotnet/10.0) · [Installer .NET sur Linux](https://learn.microsoft.com/fr-fr/dotnet/core/install/linux)
+
+Ouvre l’application **Terminal** sur Mac ou un terminal sur Linux. Tape `dotnet --list-sdks` et vérifie qu’une ligne commence par `10.`.
+
+## Ajouter SnesCS à ton projet
+
+Dans le dossier de ton projet console .NET 10, lance :
+
+```sh
+dotnet add package SnesCS
+```
+
+Remplace le contenu de `Program.cs` par cet exemple. Le fond clignote en rouge.
 
 ```csharp
 using SuperNes;
@@ -23,7 +39,7 @@ static class Jeu
 }
 ```
 
-Lancez `dotnet build`, puis ouvrez la ROM du dossier `bin/Debug/net10.0` dans Mesen. Le compilateur Super NES accepte un sous-ensemble de C#. Utilisez un point d’entrée explicite `static void Main()`. Les images du jeu vont dans `Ressources` et les sons dans `Audio`.
+Lance `dotnet build`, puis ouvre la ROM du dossier `bin/Debug/net10.0` dans Mesen. Le compilateur Super NES accepte un sous-ensemble de C#. Utilise un point d’entrée explicite `static void Main()`. Les images du jeu vont dans `Ressources` et les sons dans `Audio`.
 
 ## Licence et sources
 
