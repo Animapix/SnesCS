@@ -1,4 +1,4 @@
-# Animapix.Snes
+# SnesCS
 
 Ce SDK permet de créer un jeu Super NES en C# sous Windows. À partir du code du jeu et de ses ressources, il produit une ROM au format `.sfc`. Le compilateur prend en charge un sous-ensemble de C#. La [couverture matérielle](COUVERTURE.md) indique ce qui a été testé en émulation.
 
@@ -17,7 +17,7 @@ Ouvre `Exemples/LaTraversee/bin/Debug/net10.0/LaTraversee.sfc` dans Mesen 2. Pou
 Pour essayer le paquet depuis les sources, exécute ces commandes dans le dépôt :
 
 ```powershell
-dotnet pack NuGet/Animapix.Snes.csproj -c Release
+dotnet pack NuGet/SnesCS.csproj -c Release
 $sourceAnimapix = (Get-Item NuGet/paquets).FullName
 ```
 
@@ -26,7 +26,7 @@ Dans la même fenêtre PowerShell, place-toi dans le dossier où tu souhaites cr
 ```powershell
 dotnet new console -n MonJeu -f net10.0
 cd MonJeu
-dotnet add package Animapix.Snes --source "$sourceAnimapix"
+dotnet add package SnesCS --source "$sourceAnimapix"
 ```
 
 Remplace le contenu de **Program.cs** par [le premier exemple](NuGet/README.md), puis lance **dotnet build**. Ouvre **bin/Debug/net10.0/MonJeu.sfc** dans Mesen.
@@ -103,4 +103,4 @@ Le kit livre ses sources et les ROM. Le SDK .NET, VS Code et les émulateurs son
 
 Le SDK, ses exemples et les fichiers créés par Animapix sont disponibles sous [Mozilla Public License 2.0](LICENSE). Asar et ses sources sont distribués avec [leurs propres notices](Outils/Asar/LICENSE).
 
-Tu as corrigé un problème qui pourrait toucher un autre jeu ? Une petite pull request avec un exemple qui reproduit le problème suffit pour commencer la discussion. Tu peux aussi [ouvrir un ticket](https://github.com/Animapix/Animapix.Snes/issues) si tu as identifié le problème et que tu cherches de l’aide pour le résoudre. [Comment contribuer](CONTRIBUTING.md)
+Tu as corrigé un problème qui pourrait toucher un autre jeu ? Une petite pull request avec un exemple qui reproduit le problème suffit pour commencer la discussion. Tu peux aussi [ouvrir un ticket](https://github.com/Animapix/SnesCS/issues) si tu as identifié le problème et que tu cherches de l’aide pour le résoudre. [Comment contribuer](CONTRIBUTING.md)

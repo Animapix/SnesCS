@@ -1,4 +1,4 @@
-# Contribuer à Animapix.Snes
+# Contribuer à SnesCS
 
 ## Signaler un problème ou proposer une idée
 

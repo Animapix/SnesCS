@@ -11,4 +11,4 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet build Exemples/LaTraversee/LaTraversee.csproj -c Release
-      - run: dotnet pack NuGet/Animapix.Snes.csproj -c Release
+      - run: dotnet pack NuGet/SnesCS.csproj -c Release

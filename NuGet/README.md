@@ -1,6 +1,6 @@
-# Animapix.Snes
+# SnesCS
 
-Sous Windows avec le SDK .NET 10, créez un projet console et exécutez `dotnet add package Animapix.Snes` dans le dossier du projet. Remplacez le contenu de Program.cs par cet exemple. Le fond clignote en rouge.
+Sous Windows avec le SDK .NET 10, créez un projet console et exécutez `dotnet add package SnesCS` dans le dossier du projet. Remplacez le contenu de Program.cs par cet exemple. Le fond clignote en rouge.
 
 ```csharp
 using SuperNes;
@@ -27,4 +27,4 @@ Lancez `dotnet build`, puis ouvrez la ROM du dossier `bin/Debug/net10.0` dans Me
 
 ## Licence et sources
 
-[Sources du SDK et contributions](https://github.com/Animapix/Animapix.Snes). Les fichiers Animapix sont sous MPL 2.0. Les notices d’Asar sont incluses sous `tools/Outils/Asar`.
+[Sources du SDK et contributions](https://github.com/Animapix/SnesCS). Les fichiers Animapix sont sous MPL 2.0. Les notices d’Asar sont incluses sous `tools/Outils/Asar`.
