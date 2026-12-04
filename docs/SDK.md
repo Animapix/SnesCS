@@ -369,4 +369,23 @@ Après le signe `#`, indique les identifiants du niveau et du calque en respecta
 
 Cette première version importe un calque **Tiles** peint à la main dans un niveau inclus dans le fichier projet. Elle accepte une grille de 8 ou 16 pixels, un atlas PNG sans marge ni espacement et un décor horizontal de 4096 × 256 pixels maximum, dans les limites de la classe Tilemap. Utilise des tuiles opaques, alignées, sans retournement. Si deux tuiles occupent une case, la tuile du dessus doit masquer tous les pixels visibles de celle du dessous. Les entités, les auto-layers et les collisions IntGrid sont hors du périmètre de cette version.
 
-Dans le panneau Tilesets de LDtk, associe une énumération au tileset et marque les tuiles avec ses valeurs. Le jeu peut interroger chaque tag par son nom exact, par exemple `terrain.HasTag(row, column, "Solid")` ou `terrain.HasTag(row, column, "Spikes")`. Une tuile peut porter plusieurs tags. Le résultat est faux pour une case vide, hors limites ou sans le tag demandé. La ROM stocke les affectations par tuile du tileset, partagées par toutes ses occurrences. Le jeu décide de leur effet.
+### Marquer les tuiles dans LDtk
+
+1. Dans **Project Enums**, crée une énumération locale, par exemple `TerrainTag`, et ajoute les valeurs dont le jeu a besoin, comme `Solid`, `PassThrough` ou `Spikes`.
+2. Dans **Project Tilesets**, sélectionne le tileset, puis choisis `TerrainTag` dans **Enum for tile marking**.
+3. Sélectionne une valeur et clique sur les tuiles qui doivent la porter. Chaque occurrence de ces tuiles dans le niveau hérite du tag. Une tuile peut en porter plusieurs, par exemple `Solid` et `Spikes`.
+4. Enregistre le projet LDtk et recompile le jeu.
+
+En C#, interroge le calque avec `HasTag(row, column, tag)`. Les indices commencent à zéro et désignent une ligne puis une colonne de **tuiles**. Le nom du tag respecte les majuscules. La méthode renvoie `false` pour une case vide, une position hors limites ou un tag inconnu. Les associations sont stockées en ROM par tuile du tileset.
+
+#### Exemple de plateforme traversable
+
+Le jeu peut réserver `Solid` aux blocs pleins et attribuer uniquement `PassThrough` aux plateformes que le personnage peut traverser en sautant. Dans la routine de déplacement, une fois la case cible identifiée, les tests peuvent s’écrire ainsi :
+
+```csharp
+bool solid = terrain.HasTag(row, column, "Solid");
+bool blocksSideOrCeiling = solid;
+bool supportsLanding = solid || terrain.HasTag(row, column, "PassThrough");
+```
+
+Utilise `blocksSideOrCeiling` pour arrêter le personnage contre un mur ou un plafond. Utilise `supportsLanding` à la descente, quand les pieds franchissent le bord supérieur de la case. Cette condition laisse le personnage monter à travers une plateforme puis atterrir dessus. Le SDK fournit les tags et le jeu applique les règles de mouvement.
