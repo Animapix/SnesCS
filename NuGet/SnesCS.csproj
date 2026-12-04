@@ -2,8 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>SnesCS</PackageId>
-    <Version>0.4.0</Version>
-    <PackageReleaseNotes>Import LDtk de niveaux jusqu’à 32 écrans, chargement progressif des colonnes, groupes de collision, zones actives, cadence des mises à jour et instruments MIDI échantillonnés.</PackageReleaseNotes>
+    <Version>0.4.1</Version>
+    <PackageReleaseNotes>Le compilateur accepte les dossiers Resources, Assembly, Programs et Cartridges ainsi que leurs anciens noms français.</PackageReleaseNotes>
     <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/Animapix/SnesCS</RepositoryUrl>
     <Authors>Animapix</Authors>
