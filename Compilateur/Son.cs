@@ -5,7 +5,7 @@ using System.Text;
 // Image ARAM chargée à $0200. Pilote SPC700, répertoire DSP à $0300, données à $0700.
 static class Son
 {
-    public static byte[] Construire(string project, string sdk)
+    public static byte[] Construire(string project, string sdk, IReadOnlyList<string> files)
     {
         byte[] image=new byte[0x500];
         string source=Path.Combine(project,"ProgrammeAudio.spc");
@@ -15,34 +15,69 @@ static class Son
         driver.CopyTo(image,0);
         using var output=new MemoryStream();
         output.Write(image);
-        string dir=Path.Combine(project,"Audio");
-        var files=Directory.Exists(dir)?Directory.GetFiles(dir,"*.wav").Order(StringComparer.Ordinal).ToArray():[];
-        if(files.Length>255) throw new InvalidDataException("255 échantillons WAV maximum.");
+        if(files.Count>255) throw new InvalidDataException("255 échantillons WAV maximum.");
         // Instrument synthétique bouclé, index 0. Un cycle de 16 échantillons.
         Append(0,[0xb3,0x23,0x56,0x76,0x53,0xfe,0xba,0x9a,0xbd]);
-        for(int i=0;i<files.Length;i++)
-            try { Append(i+1,Encoder(files[i])); }
+        for(int i=0;i<files.Count;i++)
+            try { var sample=Encoder(files[i]); Append(i+1,sample.Data,sample.LoopOffset); }
             catch(Exception e) { throw new InvalidDataException($"{files[i]} : {e.Message}",e); }
         return output.ToArray();
-        void Append(int index,byte[] brr)
+        void Append(int index,byte[] brr,int loopOffset=0)
         {
             int addr=checked((int)output.Length+0x200);
             if(addr+brr.Length>0xffc0) throw new InvalidDataException("Échantillons trop grands pour la RAM audio.");
             output.Position=0x100+4*index;
             output.WriteByte((byte)addr);output.WriteByte((byte)(addr>>8));
-            output.WriteByte((byte)addr);output.WriteByte((byte)(addr>>8));
+            int loopAddress=addr+loopOffset;
+            output.WriteByte((byte)loopAddress);output.WriteByte((byte)(loopAddress>>8));
             output.Position=output.Length;output.Write(brr);
         }
     }
-    static byte[] Encoder(string path)
+    // A windowed sinc interpolates the PCM and filters frequencies above the output Nyquist limit.
+    static byte[] ResampleTo32000(byte[] pcm, int sourceRate)
+    {
+        const int outputRate = 32000, radius = 24;
+        int sourceCount = pcm.Length / 2;
+        long outputCount = Math.Max(1L, ((long)sourceCount * outputRate + sourceRate / 2) / sourceRate);
+        if ((outputCount + 15) / 16 * 9 > 0x10000)
+            throw new InvalidDataException("Échantillon trop grand pour la RAM audio.");
+
+        var result = new byte[2 * (int)outputCount];
+        double cutoff = Math.Min(1.0, (double)outputRate / sourceRate);
+        for (int i = 0; i < outputCount; i++)
+        {
+            double position = (long)i * sourceRate / (double)outputRate;
+            int center = (int)position;
+            double sum = 0, weightSum = 0;
+            int first = Math.Max(0, center - radius + 1);
+            int last = Math.Min(sourceCount - 1, center + radius);
+            for (int j = first; j <= last; j++)
+            {
+                double offset = position - j;
+                double x = Math.PI * cutoff * offset;
+                double sinc = x == 0 ? 1 : Math.Sin(x) / x;
+                double window = 0.5 * (1 + Math.Cos(Math.PI * offset / radius));
+                double weight = sinc * window;
+                sum += BinaryPrimitives.ReadInt16LittleEndian(pcm.AsSpan(2 * j)) * weight;
+                weightSum += weight;
+            }
+            short sample = (short)Math.Clamp(Math.Round(sum / weightSum), short.MinValue, short.MaxValue);
+            BinaryPrimitives.WriteInt16LittleEndian(result.AsSpan(2 * i), sample);
+        }
+        return result;
+    }
+
+    static (byte[] Data,int LoopOffset) Encoder(string path)
     {
         using var r=new BinaryReader(File.OpenRead(path));
         string Tag()=>Encoding.ASCII.GetString(r.ReadBytes(4));
         if(Tag()!="RIFF") throw new InvalidDataException("En-tête RIFF attendu.");
         r.ReadUInt32();
         if(Tag()!="WAVE") throw new InvalidDataException("Format WAV attendu.");
+        int rate = 0;
         bool valid=false;
         byte[] data=[];
+        long loopStart=-1, loopEnd=0;
         while(r.BaseStream.Position+8<=r.BaseStream.Length)
         {
             string tag=Tag(); int len=r.ReadInt32();
@@ -50,28 +85,54 @@ static class Son
             long next=r.BaseStream.Position+len+(len&1);
             if(tag=="fmt " && len>=16)
             {
-                int format=r.ReadUInt16(),channels=r.ReadUInt16(),rate=r.ReadInt32();
+                int format=r.ReadUInt16(),channels=r.ReadUInt16();
+                rate=r.ReadInt32();
                 r.ReadInt32();r.ReadUInt16();int bits=r.ReadUInt16();
-                valid=format==1 && channels==1 && rate==32000 && bits==16;
+                valid=format==1 && channels==1 && (rate is 22050 or 32000 or 44100) && bits==16;
             }
             if(tag=="data") data=r.ReadBytes(len);
+            if(tag=="smpl" && len>=36)
+            {
+                r.BaseStream.Position+=28;
+                uint loops=r.ReadUInt32();
+                if(loops!=0)
+                {
+                    if(loops!=1 || len<60) throw new InvalidDataException("Une seule boucle WAV continue est prise en charge.");
+                    r.BaseStream.Position+=8;
+                    if(r.ReadUInt32()!=0) throw new InvalidDataException("La boucle WAV doit être en lecture avant.");
+                    loopStart=r.ReadUInt32();
+                    loopEnd=(long)r.ReadUInt32()+1;
+                    if(r.ReadUInt32()!=0 || r.ReadUInt32()!=0) throw new InvalidDataException("La boucle WAV doit être entière et infinie.");
+                }
+            }
             r.BaseStream.Position=next;
         }
-        if(!valid || data.Length<2 || data.Length%2!=0) throw new InvalidDataException("Exporter en PCM mono 16 bits, 32000 Hz.");
+        if(!valid || data.Length<2 || data.Length%2!=0) throw new InvalidDataException("Exporter en PCM mono 16 bits à 22 050, 32 000 ou 44 100 Hz.");
+        if(loopStart>=0 && (loopStart>=loopEnd || loopEnd>data.Length/2)) throw new InvalidDataException("Bornes de boucle WAV invalides.");
+        if (rate != 32000) data = ResampleTo32000(data, rate);
+        int end=data.Length, loopOffset=0;
+        if(loopStart>=0)
+        {
+            long first=(loopStart*32000+8L*rate)/(16L*rate);
+            long last=Math.Min((loopEnd*32000+8L*rate)/(16L*rate),data.Length/32);
+            if(first>=last) throw new InvalidDataException("Boucle trop courte pour un bloc BRR.");
+            loopOffset=checked((int)first*9);
+            end=checked((int)last*32);
+        }
         var blocks=new List<byte>();
-        for(int p=0;p<data.Length;p+=32)
+        for(int p=0;p<end;p+=32)
         {
             int[] samples=new int[16];
             for(int i=0;i<16 && p+2*i<data.Length;i++) samples[i]=BinaryPrimitives.ReadInt16LittleEndian(data.AsSpan(p+2*i));
             int range=0;
             while(range<12 && samples.Any(s=>s<(-8<<range) || s>(7<<range))) range++;
-            blocks.Add((byte)((range<<4)|(p+32>=data.Length?1:0)));
+            blocks.Add((byte)((range<<4)|(p+32>=end?(loopStart>=0?3:1):0)));
             for(int i=0;i<16;i+=2)
             {
                 int Nibble(int sample)=>Math.Clamp((int)Math.Round((double)sample/(1<<range)),-8,7)&15;
                 blocks.Add((byte)((Nibble(samples[i])<<4)|Nibble(samples[i+1])));
             }
         }
-        return blocks.ToArray();
+        return (blocks.ToArray(),loopOffset);
     }
 }

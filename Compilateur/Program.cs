@@ -36,7 +36,7 @@ try
         string project = args[2];
         if (rom.References("installer_audio"))
         {
-            byte[] audio=Son.Construire(project,args[1]);
+            byte[] audio=Son.Construire(project,args[1],assets.WaveFiles);
             rom.Define("taille_audio",audio.Length);
             rom.Emit(File.ReadAllText(Path.Combine(native,"audio.asm")));
             rom.Label("table_audio");

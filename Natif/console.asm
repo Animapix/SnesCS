@@ -185,6 +185,106 @@ sprite_merge:
  rep #$20
  rts
 
+; X points at the caller's stack. Int32 arguments, in reverse order:
+; height +1, width +5, y +9, x +13, slot +17. All registers are 16-bit.
+cull_sprite:
+ lda $000f,x
+ bmi cull_left
+ bne cull_out
+ lda $000d,x
+ cmp #$0100
+ bcs cull_out
+cull_left:
+ lda $0007,x
+ bmi cull_out
+ lda $0005,x
+ ora $0007,x
+ beq cull_out
+ ; For negative x, x + width must be strictly positive. Mixed signs cannot overflow.
+ lda $000f,x
+ bpl cull_vertical
+ clc
+ lda $000d,x
+ adc $0005,x
+ tay
+ lda $000f,x
+ adc $0007,x
+ bmi cull_out
+ bne cull_vertical
+ cpy #$0000
+ beq cull_out
+cull_vertical:
+ lda $000b,x
+ bmi cull_top
+ bne cull_out
+ lda $0009,x
+ cmp #$00e0
+ bcs cull_out
+cull_top:
+ lda $0003,x
+ bmi cull_out
+ lda $0001,x
+ ora $0003,x
+ beq cull_out
+ lda $000b,x
+ bpl cull_visible
+ clc
+ lda $0009,x
+ adc $0001,x
+ tay
+ lda $000b,x
+ adc $0003,x
+ bmi cull_out
+ bne cull_visible
+ cpy #$0000
+ beq cull_out
+cull_visible:
+ ldy #$0000
+ rts
+cull_out:
+ lda $0013,x
+ bne cull_done
+ lda $0011,x
+ jsr hide_sprite
+cull_done:
+ ldy #$0001
+ rts
+
+; A = slot. Park it at x=-128 so even a 64-pixel OBJ cannot wrap on screen.
+; Read the shared OAM buffer: raw PPU writes and recycled slots stay coherent.
+hide_sprite:
+ cmp #$0080
+ bcs hide_sprite_done
+ pha
+ and #$0003
+ tay
+ pla
+ pha
+ lsr
+ lsr
+ tax
+ sep #$20
+ lda sprite_x_masks,y
+ ora $0400,x
+ cmp $0400,x
+ beq hide_sprite_check
+ sta $0400,x
+hide_sprite_check:
+ rep #$20
+ pla
+ asl
+ asl
+ tax
+ lda $0200,x
+ cmp #$e080
+ beq hide_sprite_done
+ lda #$e080
+ sta $0200,x
+hide_sprite_done:
+ rts
+sprite_x_masks:
+ .byte $01,$04,$10,$40
+
 frame:
  sep #$20
 visible_wait:

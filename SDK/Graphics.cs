@@ -27,6 +27,18 @@ public static class Graphics
     /// <summary>Number of frames in the currently loaded sprite sheet, or zero for an ordinary sprite.</summary>
     public static int FrameCount => loadedFrameCount;
 
+    /// <summary>Hides an OBJ slot in the buffered sprite table. Repeated calls leave an already hidden slot alone.</summary>
+    /// <param name="slot">Hardware sprite slot, from 0 to 127. Other values are ignored.</param>
+    public static void HideSprite(int slot) => throw new System.PlatformNotSupportedException();
+
+    /// <summary>Hides a sprite that lies entirely outside the 256 by 224 viewport and returns true when drawing can be skipped. Partially visible sprites are retained.</summary>
+    /// <param name="slot">Hardware sprite slot, from 0 to 127.</param>
+    /// <param name="x">Left edge in screen pixels, after subtracting the camera position.</param>
+    /// <param name="y">Top edge in screen pixels.</param>
+    /// <param name="width">Sprite width in pixels.</param>
+    /// <param name="height">Sprite height in pixels.</param>
+    public static bool CullSprite(int slot, int x, int y, int width, int height) => throw new System.PlatformNotSupportedException();
+
     /// <summary>Loads PNG sprite tiles at the start of VRAM and their palette at color index 128. Returns false if the resource has no sprite tiles. Call during vertical blank or forced blank.</summary>
     /// <param name="fileName">Project-relative PNG path, such as Graphics/hero.png, or the file name of a PNG in the project root or Ressources folder.</param>
     public static bool LoadSprite(string fileName)

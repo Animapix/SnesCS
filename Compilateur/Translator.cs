@@ -399,6 +399,18 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
             return;
         }
         if(target.Module.Assembly!=assembly) throw new NotSupportedException($"Bibliothèque hors profil : {target.DeclaringType}.{target.Name}");
+        if (target.DeclaringType!.FullName == "SuperNes.Graphics" && target.Name == "CullSprite")
+        {
+            // Pass the five stacked Int32s directly. Y holds the boolean result.
+            Code("tsx|jsr cull_sprite|tsc|clc|adc #$0014|tcs|lda #$0000|pha|phy");
+            return;
+        }
+        if (target.DeclaringType.FullName == "SuperNes.Graphics" && target.Name == "HideSprite")
+        {
+            string done = Fresh();
+            Code($"pla|tax|pla|bne {done}|txa|jsr hide_sprite|{done}:");
+            return;
+        }
         // ROM string descriptors already have the representation of a string on the evaluation stack.
         if (target.DeclaringType!.FullName == "SuperNes.Text" && target.Name == "FromDescriptor") return;
         if (target.DeclaringType!.FullName == "SuperNes.SnesConsole")

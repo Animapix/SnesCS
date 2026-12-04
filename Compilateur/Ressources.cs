@@ -7,9 +7,75 @@ sealed partial class Ressources
     int used=32768;
     readonly string projectDirectory;
 
+    readonly bool pal;
+    readonly List<string> waveFiles = [];
+    public IReadOnlyList<string> WaveFiles => waveFiles;
+    readonly Dictionary<string,string> audioAliases = new(StringComparer.OrdinalIgnoreCase);
+
+    static bool IsAudioFile(string path) => Path.GetExtension(path).ToLowerInvariant() is ".wav" or ".mid" or ".midi";
+
+    record MidiInstrument(string Wave, int? Root);
+
+    int RegisterWave(string file)
+    {
+        int index = waveFiles.FindIndex(f => string.Equals(f, file, OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+        if (index >= 0) return index + 1;
+        waveFiles.Add(file);
+        return waveFiles.Count;
+    }
+
+    (int Sample, int Root)[] ReadBank(string midi)
+    {
+        string path = Path.ChangeExtension(midi, ".bank.json");
+        if (!File.Exists(path)) return null;
+        var instruments = System.Text.Json.JsonSerializer.Deserialize<MidiInstrument[]>(File.ReadAllText(path));
+        if (instruments is not { Length: > 0 and <= 16 }) throw new InvalidDataException($"{path} : 1 à 16 instruments attendus.");
+        return instruments.Select(i =>
+        {
+            if (i?.Root is not (>= 0 and <= 127) || string.IsNullOrWhiteSpace(i.Wave) || Path.IsPathRooted(i.Wave)
+                || !i.Wave.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException($"{path} : instrument MIDI invalide.");
+            string relative = Path.GetRelativePath(projectDirectory, Path.GetFullPath(i.Wave, Path.GetDirectoryName(midi)!));
+            string wave = ProjectFile(projectDirectory, relative);
+            if (!File.Exists(wave)) throw new FileNotFoundException("Instrument WAV introuvable.", wave);
+            return (RegisterWave(wave), i.Root.Value);
+        }).ToArray();
+    }
+
+    int AudioAddress(string path)
+    {
+        if (audioAliases.TryGetValue(path, out string alias)) path = alias;
+        string file = ProjectFile(projectDirectory, path);
+        string relative = Path.GetRelativePath(projectDirectory, file).Replace('\\', '/');
+        string key = "$audiofile/" + relative;
+        if (addresses.TryGetValue(key, out int address)) return address;
+        if (!File.Exists(file)) throw new InvalidDataException($"Ressource audio introuvable : {path}");
+
+        int value, length = 0, kind;
+        if (relative.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+        {
+            value = RegisterWave(file);
+            kind = 6;
+        }
+        else
+        {
+            byte[] sequence = Midi.Convertir(File.ReadAllBytes(file), pal, ReadBank(file));
+            value = Add("$sequence/" + relative, sequence);
+            length = sequence.Length;
+            kind = 2;
+        }
+        using var metadata = new MemoryStream();
+        using var writer = new BinaryWriter(metadata);
+        int text = Add("$audioName/" + relative, System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(file) + "\0"));
+        int clockRate = kind==2 && !File.Exists(Path.Combine(projectDirectory,"ProgrammeAudio.spc")) ? (pal?50:60) : 0;
+        foreach (int word in new[] {value, length, clockRate, 0, 0, text, kind}) writer.Write(word);
+        return Add(key, metadata.ToArray());
+    }
+
     public int Adresse(string name)
     {
         string key = name.Replace('\\', '/');
+        if (IsAudioFile(key)) return AudioAddress(key);
         if (addresses.TryGetValue(key, out int address)) return address;
 
         if (key.Contains('/') && key.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
@@ -40,7 +106,7 @@ sealed partial class Ressources
     public int Literal(string value)
     {
         if (value.Contains(".ldtk#", StringComparison.OrdinalIgnoreCase)) return ImportLdtk(value);
-        if(value.EndsWith(".png",StringComparison.OrdinalIgnoreCase) || value.EndsWith(".mid",StringComparison.OrdinalIgnoreCase)) return Adresse(value);
+        if(value.EndsWith(".png",StringComparison.OrdinalIgnoreCase) || IsAudioFile(value)) return Adresse(value);
         return TextLiteral(value);
     }
     int TextLiteral(string value)
@@ -157,6 +223,7 @@ sealed partial class Ressources
     public Ressources(string project, Cartouche cart,bool palRegion, string sheetManifest = null)
     {
         this.cart=cart;
+        pal = palRegion;
         projectDirectory = Path.GetFullPath(project);
         if (sheetManifest != null && File.Exists(sheetManifest))
         {
@@ -173,6 +240,13 @@ sealed partial class Ressources
         }
         string dir=Path.Combine(project,"Ressources");
         string audioDir=Path.Combine(project,"Audio");
+        // Preserve the instrument numbers of projects that address Audio/*.wav by index.
+        if (Directory.Exists(audioDir))
+            foreach (string file in Directory.GetFiles(audioDir, "*.wav").Order(StringComparer.Ordinal))
+            {
+                waveFiles.Add(Path.GetFullPath(file));
+                audioAliases[Path.GetFileName(file)] = "Audio/" + Path.GetFileName(file);
+            }
         var files=Directory.GetFiles(project,"*.png").Concat(Directory.Exists(audioDir)?Directory.GetFiles(audioDir,"*.mid"):[]).Concat(Directory.Exists(dir)?Directory.GetFiles(dir):[]);
         foreach(var file in files.Order(StringComparer.Ordinal))
         {
@@ -185,15 +259,13 @@ sealed partial class Ressources
                         LoadPng(file, Path.GetFileName(file));
                         break;
                     case ".mid":
-                        byte[] sequence=Midi.Convertir(File.ReadAllBytes(file),palRegion);
-                        int location=Add("$sequence/"+name,sequence);
-                        using(var metadata=new MemoryStream())
-                        {
-                            using var writer=new BinaryWriter(metadata);
-                            int textAddress=Add("$nom_midi/"+name,System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(file)+"\0"));
-                            foreach(int value in new[]{location,sequence.Length,0,0,0,textAddress,2}) writer.Write(value);
-                            Add(Path.GetFileName(file),metadata.ToArray());
-                        }
+                    case ".midi":
+                        string relative = Path.GetRelativePath(projectDirectory, file).Replace('\\', '/');
+                        audioAliases.TryAdd(Path.GetFileName(file), relative);
+                        AudioAddress(relative);
+                        break;
+                    case ".wav":
+                        // WAVs in Ressources are loaded by project-relative path.
                         break;
                     case ".txt":
                         var lines=File.ReadAllLines(file);
@@ -204,7 +276,7 @@ sealed partial class Ressources
                             for(int x=0;x<lines[y].Length;x++) map[(y*32+x)*2]=(byte)(lines[y][x]-32);
                         Add(name+".map",map); break;
                     case ".bin": Add(Path.GetFileName(file),File.ReadAllBytes(file)); break;
-                    default: throw new InvalidDataException("Extensions acceptées : .png, .bin, .txt, .mid.");
+                    default: throw new InvalidDataException("Extensions acceptées : .png, .bin, .txt, .mid, .midi, .wav.");
                 }
             }
             catch(Exception e) { throw new InvalidDataException($"{file} : {e.Message}",e); }

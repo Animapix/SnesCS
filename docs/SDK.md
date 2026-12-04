@@ -60,6 +60,9 @@ Les constantes suivantes peuvent se combiner avec `|`. Pour tester un bouton mai
 
 ## Graphics
 
+- `bool CullSprite(int slot, int x, int y, int width, int height)` — Teste le rectangle en coordonnées écran, pour une fenêtre de 256 × 224 pixels. Si le rectangle est entièrement hors écran ou a une dimension nulle ou négative, masque le slot et renvoie `true`. Sinon renvoie `false` et laisse le dessin à l’appelant. Passer les coordonnées après soustraction de la caméra et les dimensions en pixels du sprite affiché. Un sprite partiellement visible reste dessinable, y compris avec une coordonnée négative. Pour le faire réapparaître, redessiner le même slot lorsque la méthode renvoie `false`.
+- `void HideSprite(int slot)` — Masque le slot 0 à 127 dans la copie de l’OAM en RAM, transmise au prochain `WaitForFrame()`. Un dessin ultérieur peut réutiliser ce slot. Les appels répétés sur un slot déjà masqué évitent les écritures redondantes. Les numéros de slot hors plage sont ignorés.
+
 - `bool LoadBackground(string fileName, int vramWordAddress, int colorIndex)` — Transfère les tuiles 4 bpp du PNG à l’adresse VRAM indiquée en mots et ses 16 couleurs à partir de indexCouleur en CGRAM. Renvoie true après le transfert, false pour un descripteur incompatible ou vide. Configure ensuite la carte et la base des tuiles du fond.
 - `bool LoadSprite(string fileName)` — Charge le PNG à l’adresse VRAM 0 et sa palette à l’index CGRAM 128. Renvoie true en cas de succès, false si la ressource ne fournit pas de planche OBJ (par exemple au-delà de 128 × 128). Un second chargement réutilise ces destinations.
 - `bool LoadSprite(string fileName, int frameSize)` charge une planche pendant le blanking. Passe son chemin et le côté d’une pose en pixels. Le PNG peut être horizontal ou réparti sur plusieurs lignes. Ses dimensions doivent être des multiples de la taille de pose. Une page accepte jusqu’à 16 poses de 32 × 32 ou 4 poses de 64 × 64, avec une palette commune. La méthode renvoie `false` si la taille ou la disposition demandée est incompatible.
@@ -121,13 +124,25 @@ Les constantes suivantes peuvent se combiner avec `|`. Pour tester un bouton mai
 - `void Initialize()` — Installe le pilote SPC700 et initialise les registres du mixage. Appelle cette méthode une fois avant le premier accès audio.
 - `void WriteRegister(int register, int value)` — Envoie au pilote le numéro d’un registre S-DSP et une valeur sur un octet. Attend l’accusé de réception du SPC700.
 - `void Play(int voice, int instrument, int pitch, int volume)` — Déclenche un son sur la voix 0 à 7. instrument vaut 0 pour l’onde intégrée ou le numéro d’un WAV importé. hauteur est le pas de lecture du DSP (4096 pour la fréquence d’origine, plage 0 à 16383). Un volume de 0 à 127 est appliqué aux deux canaux. Avec une musique, réserve la voix 7 aux effets.
+- `bool Play(string path, int voice = 7, int pitch = 4096, int volume = 80)` — Joue un WAV par chemin relatif. Par défaut, la voix 7 est libre pendant la musique, la hauteur est celle du fichier et le volume vaut 80 sur 127. Renvoie `false` pour un descripteur d’un autre type.
+- `bool Play(int voice, string fileName, int pitch, int volume)` — Joue le WAV désigné par son chemin relatif au projet. Les paramètres de lecture sont identiques à ceux de la surcharge numérique. Renvoie `false` pour un descripteur d’un autre type.
 - `void StopVoices(int voiceMask)` — Envoie un arrêt aux voix indiquées par le masque. Le bit n sélectionne la voix n.
 
 ## Music
 
-- `bool Play(string fileName, bool loop)` — Sélectionne le MIDI par son nom, arrête la séquence précédente et prépare la lecture. repeter active la boucle. Renvoie true pour une séquence reconnue et false si le descripteur est d’un autre type.
+- `bool Play(string fileName, bool loop)` — Sélectionne le MIDI par son chemin relatif au projet, arrête la séquence précédente et prépare la lecture. repeter active la boucle. Renvoie true pour une séquence reconnue et false si le descripteur est d’un autre type.
 - `void Stop()` — Coupe les voix actives de la séquence et remet la lecture à l’arrêt.
-- `void Update()` — Traite les notes prévues pour cette image, sur les voix 0 à 6. Appelle cette méthode une fois après chaque WaitForFrame tant que la musique doit avancer.
+- `void Update()` — Envoie aux voix 0 à 6 les événements arrivés à échéance selon l’horloge du SPC700. Appeler après chaque `WaitForFrame()`. Un appel tardif rattrape le temps écoulé, mais les attaques sont émises au moment de cet appel. Le compteur matériel du pilote standard boucle après 2,56 secondes. Pour une suspension prolongée, arrêter puis relancer la musique. Avec un pilote personnalisé `ProgrammeAudio.spc`, le séquenceur conserve une avance d’une image par appel.
+
+### Banque d’instruments MIDI
+
+À côté de `theme.mid`, le fichier facultatif `theme.bank.json` associe les canaux MIDI aux échantillons. Le tableau contient de 1 à 16 objets dans l’ordre des canaux, à partir du canal 1. Chaque canal qui joue une note doit avoir une entrée. `Wave` est le chemin du WAV relatif au dossier du MIDI, dans le projet. `Root` est le numéro de note MIDI (0 à 127) qui joue le WAV à sa fréquence d’origine. En l’absence de banque, le séquenceur utilise l’onde intégrée. Le canal MIDI détermine le timbre. Le séquenceur attribue séparément une voix matérielle à chaque note, dans la limite de sept notes simultanées pour l’ensemble du morceau. Les changements de programme MIDI doivent conserver la valeur 0.
+
+```json
+[{"Wave":"instruments/flute.wav","Root":72}]
+```
+
+Le compilateur accepte un point de boucle WAV au format RIFF `smpl` (une boucle avant, entière et infinie). Il adapte les bornes à la fréquence du DSP et aux blocs BRR de 16 échantillons. La fin de note MIDI libère la voix. Les paramètres de synthèse et de relâchement propres à un éditeur musical restent distincts des données PCM du WAV.
 
 ## Bus
 
@@ -265,8 +280,8 @@ Les PNG sont référencés par leur chemin relatif au projet. Un PNG situé à l
 | `Ressources/*.png` | PNG non entrelacé, RGB/RGBA 8 bits ou indexé. Largeur et hauteur multiples de 8, au plus 65 536 pixels. Utilise une transparence binaire et jusqu’à 15 couleurs opaques après conversion en couleur 15 bits. Un PNG à la racine du jeu est aussi accepté. |
 | `Ressources/*.txt` | Jusqu’à 32 lignes de 32 caractères ASCII imprimables. Produit un fichier `.map` de même nom, une carte de 2 048 octets. Charge séparément les tuiles de la police, dans l’ordre ASCII à partir de l’espace, et configure la couche de fond pour afficher la carte. |
 | `Ressources/*.bin` | Données brutes de 1 à 32 768 octets. Obtiens leur adresse avec `[RomResource(fileName)]` et lis-les avec `Bus.Read8`, ou transfère-les par DMA. |
-| `Audio/*.wav` | WAV PCM mono 16 bits à 32 000 Hz. Le compilateur encode les échantillons en BRR. Les WAV sont numérotés à partir de 1 dans l’ordre ordinal des noms. L’instrument 0 est réservé à l’onde intégrée. L’ensemble doit tenir en RAM audio. |
-| `Audio/*.mid` | MIDI 0 ou 1 en ticks par noire. Exporte les notes et le tempo avec le programme 0, au plus sept notes simultanées et des fins de notes explicites. Le compilateur convertit les durées pour la région choisie. |
+| `*.wav` | WAV PCM mono 16 bits à 22 050, 32 000 ou 44 100 Hz. Le compilateur rééchantillonne les sources à 22 050 et 44 100 Hz vers 32 000 Hz avant l’encodage BRR. Les WAV directement sous `Audio/` conservent leurs indices à partir de 1 dans l’ordre ordinal des noms. Les WAV des autres dossiers sont inclus sur référence et accessibles par chemin. L’instrument 0 est réservé à l’onde intégrée. L’ensemble doit tenir en RAM audio. |
+| `*.mid`, `*.midi` | MIDI 0 ou 1 en ticks par noire. Exporte les notes et le tempo avec le programme 0, au plus sept notes simultanées et des fins de notes explicites. Le compilateur convertit les durées pour la région choisie. |
 
 ## Attributs
 

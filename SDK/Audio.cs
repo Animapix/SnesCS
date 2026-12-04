@@ -37,6 +37,27 @@ public static class Audio
         WriteRegister(v+4,instrument); WriteRegister(v+5,0); WriteRegister(v+7,127);
         WriteRegister(0x5c,0); WriteRegister(0x4c,1<<(voice&7));
     }
+    /// <summary>Plays an imported WAV on the selected voice. Returns true if the resource is a WAV.</summary>
+    /// <param name="voice">Sound channel, from 0 to 7.</param>
+    /// <param name="fileName">Project-relative path to the WAV file.</param>
+    /// <param name="pitch">Playback pitch from 0 to 16383. Use 4096 for the original rate.</param>
+    /// <param name="volume">Volume on both stereo channels, from 0 to 127.</param>
+    public static bool Play(int voice, string fileName, int pitch, int volume)
+    {
+        int descriptor = Graphics.GetDescriptor(fileName);
+        if (Bus.Read8(descriptor + 24) != 6) return false;
+        Play(voice, Bus.Read8(descriptor), pitch, volume);
+        return true;
+    }
+
+    /// <summary>Plays a WAV sound effect. Returns true if the resource is a WAV.</summary>
+    /// <param name="path">Project-relative path to the WAV file.</param>
+    /// <param name="voice">Sound channel from 0 to 7. Defaults to 7, which the music sequencer leaves available.</param>
+    /// <param name="pitch">Playback pitch from 0 to 16383. Defaults to 4096 for the original rate.</param>
+    /// <param name="volume">Volume on both stereo channels from 0 to 127. Defaults to 80.</param>
+    public static bool Play(string path, int voice = 7, int pitch = 4096, int volume = 80) =>
+        Play(voice, path, pitch, volume);
+
     /// <summary>Stops the voices selected by the bit mask. For example, 128 stops voice 7.</summary>
     /// <param name="voiceMask">One bit per voice to stop. For example, 1 selects voice 0 and 128 selects voice 7.</param>
     public static void StopVoices(int voiceMask) => WriteRegister(0x5c,voiceMask);
