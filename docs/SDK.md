@@ -122,7 +122,8 @@ Les constantes suivantes peuvent se combiner avec `|`. Pour tester un bouton mai
 
 - `bool LoadBackground(string fileName, int vramWordAddress, int colorIndex)` — Transfère les tuiles 4 bpp du PNG à l’adresse VRAM indiquée en mots et ses 16 couleurs à partir de indexCouleur en CGRAM. Renvoie true après le transfert, false pour un descripteur incompatible ou vide. Configure ensuite la carte et la base des tuiles du fond.
 - `bool LoadSprite(string fileName)` — Charge le PNG à l’adresse VRAM 0 et sa palette à l’index CGRAM 128. Renvoie true en cas de succès, false si la ressource ne fournit pas de planche OBJ (par exemple au-delà de 128 × 128). Un second chargement réutilise ces destinations.
-- `void DrawSprite(int slot, int x, int y)` — Place la tuile 0 de la planche dans l’emplacement numero (0 à 127), aux coordonnées x et y en pixels. Utilise la palette OBJ 0, la priorité 3, la petite taille configurée et aucune symétrie.
+- Pour animer une planche PNG, appelle `Graphics.LoadSprite("Graphics/marche.png", 32)` pour des poses de 32 × 32 pixels. Les poses carrées se suivent de gauche à droite puis de haut en bas, sans marge. Une page accepte 16 poses de 32 × 32 ou 4 poses de 64 × 64, avec une palette commune. Charge le PNG avec `Graphics.LoadSprite` pendant l’écran éteint. `Graphics.FrameCount` donne le nombre de poses et `Graphics.DrawSpriteFrame(slot, x, y, frame, flipX: true)` affiche en miroir horizontal une pose numérotée à partir de zéro, avec la configuration de taille de sprites de `InitializeBlank()`.
+- `void DrawSprite(int slot, int x, int y, bool flipX = false, bool flipY = false)` — Place la tuile 0 de la planche dans l’emplacement numero (0 à 127), aux coordonnées x et y en pixels. Utilise la palette OBJ 0, la priorité 3, la petite taille configurée et les symétries demandées. Pour les deux méthodes, `flipX` inverse gauche et droite, et `flipY` inverse haut et bas.
 
 ## Video
 
@@ -224,7 +225,7 @@ Chaque constante est une adresse entière en banque 00. Les noms figurent dans l
 
 ## Ressources
 
-Le compilateur prépare les ressources pendant `dotnet build`. Utilise le nom du fichier avec son extension dans ton code, par exemple `"champignon.png"`. Choisis des noms uniques et place les fichiers directement dans les dossiers indiqués.
+Le compilateur prépare les ressources pendant `dotnet build`. Utilise le nom du fichier avec son extension dans ton code, par exemple `"champignon.png"`. Pour un PNG rangé dans un dossier de ton choix, passe son chemin depuis le projet, par exemple `Graphics.LoadSprite("Graphics/Personnages/champignon.png")`. Deux dossiers peuvent ainsi contenir des sprites du même nom. Les PNG placés directement dans `Ressources` ou à la racine restent accessibles par leur nom seul.
 
 | Fichier du projet | Préparation et utilisation |
 |---|---|

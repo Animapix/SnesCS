@@ -8,7 +8,7 @@ public static class Graphics
         Bus.Read8(p) | (Bus.Read8(p+1)<<8) | (Bus.Read8(p+2)<<16) | (Bus.Read8(p+3)<<24);
 
     /// <summary>Loads PNG tiles into VRAM at the given word address and loads their 16 colors starting at colorIndex. Returns true if the tiles were loaded. Call during vertical blank or forced blank.</summary>
-    /// <param name="fileName">Name of the PNG resource included in the game.</param>
+    /// <param name="fileName">Project-relative PNG path or the file name of a PNG in the project root or Ressources folder.</param>
     /// <param name="vramWordAddress">Destination tile address in VRAM, measured in 16-bit words.</param>
     /// <param name="colorIndex">First palette entry for the 16 background colors.</param>
     public static bool LoadBackground(string fileName,int vramWordAddress,int colorIndex)
@@ -21,22 +21,67 @@ public static class Graphics
         Video.LoadPalette(ReadInt32(p+8),colorIndex,32);
         return true;
     }
+    static int loadedFrameCount;
+    static int loadedFrameSize;
+
+    /// <summary>Number of frames in the currently loaded sprite sheet, or zero for an ordinary sprite.</summary>
+    public static int FrameCount => loadedFrameCount;
+
     /// <summary>Loads PNG sprite tiles at the start of VRAM and their palette at color index 128. Returns false if the resource has no sprite tiles. Call during vertical blank or forced blank.</summary>
-    /// <param name="fileName">Name of the PNG sprite resource included in the game.</param>
+    /// <param name="fileName">Project-relative PNG path, such as Graphics/hero.png, or the file name of a PNG in the project root or Ressources folder.</param>
     public static bool LoadSprite(string fileName)
     {
         int p=GetDescriptor(fileName);
         if(Bus.Read8(p+24)!=1) return false;
         int size=ReadInt32(p+16);
         if(size==0) return false;
-        Video.LoadVram(ReadInt32(p+12),0,size);
-        Video.LoadPalette(ReadInt32(p+8),128,32);
+        return UploadSprite(p, ReadInt32(p+12), size, ReadInt32(p+28), ReadInt32(p+32));
+    }
+
+    /// <summary>Loads a PNG sheet of square frames, ordered left to right and then top to bottom. Call during forced or vertical blank. Returns false if the sheet does not fit the requested layout.</summary>
+    /// <param name="fileName">Project-relative PNG path, or a PNG file name in the project root or Ressources folder.</param>
+    /// <param name="frameSize">Width and height of each frame in pixels. Use 32 for up to 16 frames or 64 for up to 4.</param>
+    public static bool LoadSprite(string fileName, int frameSize)
+    {
+        if (frameSize != 32 && frameSize != 64) return false;
+        int p = GetDescriptor(fileName);
+        if (Bus.Read8(p+24) != 1) return false;
+        int layout = p + (frameSize == 32 ? 36 : 48);
+        int size = ReadInt32(layout+4);
+        if (size == 0) return false;
+        return UploadSprite(p, ReadInt32(layout), size, ReadInt32(layout+8), frameSize);
+    }
+
+    static bool UploadSprite(int descriptor, int tiles, int size, int frameCount, int frameSize)
+    {
+        Video.LoadVram(tiles, 0, size);
+        Video.LoadPalette(ReadInt32(descriptor+8), 128, 32);
+        loadedFrameCount = frameCount;
+        loadedFrameSize = frameSize;
         return true;
     }
+    /// <summary>Displays a frame of the loaded sprite sheet using the default 32/64 sprite size setting. Out-of-range frames are ignored.</summary>
+    /// <param name="slot">Sprite slot, from 0 to 127.</param>
+    /// <param name="x">Horizontal position in pixels.</param>
+    /// <param name="y">Vertical position in pixels.</param>
+    /// <param name="frame">Zero-based frame number, counted left to right and then top to bottom in the original PNG.</param>
+    /// <param name="flipX">Mirror the sprite horizontally.</param>
+    /// <param name="flipY">Mirror the sprite vertically.</param>
+    public static void DrawSpriteFrame(int slot, int x, int y, int frame, bool flipX = false, bool flipY = false)
+    {
+        if (frame < 0 || frame >= loadedFrameCount) return;
+        bool large = loadedFrameSize == 64;
+        int tile = large ? (frame >> 1) * 128 + (frame & 1) * 8
+                         : (frame >> 2) * 64 + (frame & 3) * 4;
+        Ppu.SetSprite(slot, x, y, tile, 0, 3, flipX, flipY, large);
+    }
+
     /// <summary>Places the first tile loaded by LoadSprite at pixel coordinates x and y. Reuse the same sprite slot (0 to 127) to move it.</summary>
     /// <param name="slot">Sprite slot to update, from 0 to 127. Reuse it to move the same sprite.</param>
     /// <param name="x">Horizontal position in pixels.</param>
     /// <param name="y">Vertical position in pixels.</param>
-    public static void DrawSprite(int slot,int x,int y) =>
-        Ppu.SetSprite(slot,x,y,0,0,3,false,false,false);
+    /// <param name="flipX">Mirror the sprite horizontally.</param>
+    /// <param name="flipY">Mirror the sprite vertically.</param>
+    public static void DrawSprite(int slot, int x, int y, bool flipX = false, bool flipY = false) =>
+        Ppu.SetSprite(slot, x, y, 0, 0, 3, flipX, flipY, false);
 }

@@ -31,7 +31,7 @@ try
         var rom = new LoRom(multiBanque);
         rom.Emit(File.ReadAllText(Path.Combine(native, "console.asm")));
         var cart = Cartouche.Profil(settings[0]);
-        var assets = new Ressources(args[2],cart,settings[1]=="PAL");
+        var assets = new Ressources(args[2],cart,settings[1]=="PAL", args.Length > 4 ? args[4] : null);
         new Translator(assembly, rom, assets).Generate();
         string project = args[2];
         if (rom.References("installer_audio"))
