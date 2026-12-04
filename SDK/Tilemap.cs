@@ -39,11 +39,13 @@ public sealed class Tilemap
     /// <summary>Loads the atlas into BG1 using palette 1. Call while the screen is blank. Uses VRAM words $2000 through $3FFF for graphics and pages starting at $4000.</summary>
     /// <param name="png">Path to a PNG containing complete square tiles of the configured size in row order.</param>
     /// <param name="screenCount">Number of 256-pixel map pages to reserve, from 1 to 16.</param>
-    public bool Load(string png, int screenCount)
+    public bool Load(string png, int screenCount) => LoadAtlas(Graphics.GetDescriptor(png), screenCount);
+
+    internal bool LoadAtlas(int descriptor, int screenCount)
     {
         if (cellPixels != 8 && cellPixels != 16) return false;
         if (screenCount < 1 || screenCount > 16) return false;
-        int descriptor = Graphics.GetDescriptor(png);
+
         if (Bus.Read8(descriptor + 24) != 1) return false;
         int width = Graphics.ReadInt32(descriptor + 60);
         int height = Graphics.ReadInt32(descriptor + 64);

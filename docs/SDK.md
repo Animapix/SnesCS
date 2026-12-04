@@ -349,3 +349,24 @@ Un tableau `new byte[14, 96]` occupe 1 352 octets, dont huit pour ses dimensions
 | Une modification semble sans effet | Recompile avec `dotnet build` et recharge le fichier `.sfc` du bon projet et de la bonne configuration dans Mesen. |
 
 Pour explorer les puces de cartouche, commence par les exemples exécutables. La sélection du profil configure la cartouche. Chaque puce conserve son propre protocole. Les résultats publiés concernent l’émulation et précisent les essais restant à faire sur console physique. [Banc de cartouches](../Exemples/BancCartouches) · [SA-1](../Exemples/CartoucheSA1) · [Couverture par puce](../COUVERTURE.md)
+
+### Importer un calque LDtk
+
+Dans le projet du jeu, place le fichier LDtk et le PNG de son tileset. Le compilateur retrouve le PNG grâce au lien enregistré dans LDtk. Une sauvegarde dans LDtk suivie d’une compilation suffit pour mettre à jour la ROM.
+
+```csharp
+SnesConsole.InitializeBlank();
+var terrain = new LdtkLayer("Levels/MushroomQuest.ldtk#Level_0/Terrain");
+if (!terrain.Draw()) return; // Call during forced blank.
+Ppu.SetMainScreenLayers(Layer.BG1);
+Video.SetBrightness(15);
+while (true) SnesConsole.WaitForFrame();
+```
+
+Dans LDtk, enregistre le projet après avoir peint tes tuiles. Dans Mushroom Quest, F5 recompile la ROM et ouvre Mesen. Si la compilation signale une case en erreur, les coordonnées du diagnostic sont en pixels depuis le coin supérieur gauche du calque.
+
+Après le signe `#`, indique les identifiants du niveau et du calque en respectant les majuscules. Le SDK conserve une case par octet en ROM. `GetTile` renvoie zéro pour une case vide ou hors limites, et 1 pour la première tuile du PNG. Le jeu choisit quels identifiants déclenchent une collision. Pour faire défiler le décor, utilise `terrain.Map.SetCamera(x)`.
+
+Cette première version importe un calque **Tiles** peint à la main dans un niveau inclus dans le fichier projet. Elle accepte une grille de 8 ou 16 pixels, un atlas PNG sans marge ni espacement et un décor horizontal de 4096 × 256 pixels maximum, dans les limites de la classe Tilemap. Utilise des tuiles opaques, alignées, sans retournement. Si deux tuiles occupent une case, la tuile du dessus doit masquer tous les pixels visibles de celle du dessous. Les entités, les auto-layers et les collisions IntGrid sont hors du périmètre de cette version.
+
+Dans le panneau Tilesets de LDtk, associe une énumération au tileset et marque les tuiles avec ses valeurs. Le jeu peut interroger chaque tag par son nom exact, par exemple `terrain.HasTag(row, column, "Solid")` ou `terrain.HasTag(row, column, "Spikes")`. Une tuile peut porter plusieurs tags. Le résultat est faux pour une case vide, hors limites ou sans le tag demandé. La ROM stocke les affectations par tuile du tileset, partagées par toutes ses occurrences. Le jeu décide de leur effet.

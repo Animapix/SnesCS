@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-sealed class Ressources
+sealed partial class Ressources
 {
     readonly Dictionary<string,int> addresses = new(StringComparer.OrdinalIgnoreCase);
     public List<byte[]> Banks { get; } = [];
@@ -39,6 +39,7 @@ sealed class Ressources
     readonly Dictionary<string,int> textes=new(StringComparer.Ordinal);
     public int Literal(string value)
     {
+        if (value.Contains(".ldtk#", StringComparison.OrdinalIgnoreCase)) return ImportLdtk(value);
         if(value.EndsWith(".png",StringComparison.OrdinalIgnoreCase) || value.EndsWith(".mid",StringComparison.OrdinalIgnoreCase)) return Adresse(value);
         if(textes.TryGetValue(value,out int descriptor)) return descriptor;
         if(value.Any(c=>c<' ' || c>'~')) throw new NotSupportedException("Texte hors de la police ASCII 32 à 126.");
