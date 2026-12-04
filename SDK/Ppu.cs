@@ -18,8 +18,33 @@ public static class Layer
     public const int Sprites = 16;
 }
 
+/// <summary>Hardware sprite dimensions in pixels, listed as small then large.</summary>
+public static class SpriteSizePair
+{
+    /// <summary>8x8 small sprites and 16x16 large sprites.</summary>
+    public const int Size8x8And16x16 = 0x00;
+    /// <summary>8x8 small sprites and 32x32 large sprites.</summary>
+    public const int Size8x8And32x32 = 0x20;
+    /// <summary>8x8 small sprites and 64x64 large sprites.</summary>
+    public const int Size8x8And64x64 = 0x40;
+    /// <summary>16x16 small sprites and 32x32 large sprites.</summary>
+    public const int Size16x16And32x32 = 0x60;
+    /// <summary>16x16 small sprites and 64x64 large sprites.</summary>
+    public const int Size16x16And64x64 = 0x80;
+    /// <summary>32x32 small sprites and 64x64 large sprites.</summary>
+    public const int Size32x32And64x64 = 0xA0;
+    /// <summary>16x32 small sprites and 32x64 large sprites.</summary>
+    public const int Size16x32And32x64 = 0xC0;
+    /// <summary>16x32 small sprites and 32x32 large sprites.</summary>
+    public const int Size16x32And32x32 = 0xE0;
+}
+
 public static class Ppu
 {
+    /// <summary>Selects the global small and large sprite sizes using the SDK sprite tile layout in VRAM. Call during forced blank or vertical blank.</summary>
+    /// <param name="sizes">One SpriteSizePair constant, shared by every sprite. SetSprite selects one size per slot with its large parameter.</param>
+    public static void SetSpriteSizes(int sizes) => Bus.Write8(Registers.OBSEL, (int)sizes);
+
     /// <summary>Selects video mode 0 to 7. Bits 0 to 3 of largeTileMask enable large tiles for BG1 through BG4 in modes that support them.</summary>
     /// <param name="mode">Background mode, from 0 to 7.</param>
     /// <param name="largeTileMask">One bit per background that uses large tiles. Bits 0 to 3 select BG1 to BG4.</param>

@@ -84,6 +84,20 @@ Les constantes suivantes peuvent se combiner avec `|`. Pour tester un bouton mai
 
 ## Ppu
 
+
+`void SetSpriteSizes(int sizes)` définit les deux tailles disponibles pour tous les sprites. Appeler pendant le VBlank ou le blanking forcé. La méthode écrit OBSEL avec la disposition VRAM du SDK (base OBJ au mot `$0000`, seconde page au mot `$1000`). Un réglage personnalisé des adresses OBJ est remplacé.
+
+| Valeur de `SpriteSizePair` | `SetSprite(..., large: false)` | `SetSprite(..., large: true)` |
+|---|---|---|
+| `Size8x8And16x16` | 8 × 8 | 16 × 16 |
+| `Size8x8And32x32` | 8 × 8 | 32 × 32 |
+| `Size8x8And64x64` | 8 × 8 | 64 × 64 |
+| `Size16x16And32x32` | 16 × 16 | 32 × 32 |
+| `Size16x16And64x64` | 16 × 16 | 64 × 64 |
+| `Size32x32And64x64` | 32 × 32 | 64 × 64 |
+| `Size16x32And32x64` | 16 × 32 | 32 × 64 |
+| `Size16x32And32x32` | 16 × 32 | 32 × 32 |
+
 - `void SetMode(int mode, int largeTileMask)` — Sélectionne le mode de fond de 0 à 7. grandesTuiles est un masque des couches BG1 à BG4 (bits 0 à 3) pour sélectionner leurs grandes tuiles dans les modes concernés.
 - `void SetMainScreenLayers(int layers)` sélectionne les couches visibles sur l’écran principal. Combine les constantes `Layer.BG1` à `Layer.BG4` et `Layer.Sprites` avec `|`. Chaque appel remplace la sélection précédente. Utilise `Layer.None` pour masquer toutes ces couches. L’écran secondaire conserve son réglage.
 - `void SetScreens(int mainScreen, int subScreen)` — Affecte les couches aux écrans principal et secondaire. Dans chaque masque, les bits 0 à 3 activent BG1 à BG4, le bit 4 active les sprites. Le masque 0x11 active BG1 et les sprites.
