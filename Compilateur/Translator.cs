@@ -317,10 +317,23 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
             Code($"lda $000a|bpl {positiveA}"); NegateAt(8); rom.Label(positiveA);
             Code($"lda $0002|bpl {positiveB}"); NegateAt(0); rom.Label(positiveB);
         }
+        // Work on unsigned magnitudes. The shared epilogue restores the C# result sign.
+        string general = Fresh(), calculated = Fresh();
+        Code($"lda $000a|ora $0002|bne {general}"); // Both magnitudes must fit in one word.
+        Code($"lda $0000|dec|and $0000|bne {general}"); // Nonzero power of two.
+        if (quotient)
+        {
+            string shift = Fresh(), ready = Fresh();
+            Code($"lda $0008|{shift}:|lsr $0000|bcs {ready}|lsr|bra {shift}|{ready}:|sta $0008");
+        }
+        else
+            Code("lda $0000|dec|and $0008|sta $0018|stz $001a");
+        Code($"jmp {calculated}|{general}:");
         string loop=Fresh(), subtract=Fresh(), next=Fresh();
         Code($"stz $0018|stz $001a|ldx #$0020|{loop}:|asl $0008|rol $000a|rol $0018|rol $001a");
         Code($"lda $001a|cmp $0002|bcc {next}|bne {subtract}|lda $0018|cmp $0000|bcc {next}");
         Code($"{subtract}:|sec|lda $0018|sbc $0000|sta $0018|lda $001a|sbc $0002|sta $001a|inc $0008|{next}:|dex|bne {loop}");
+        rom.Label(calculated);
         int result=quotient?8:24;
         if(signed)
         {

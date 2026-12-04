@@ -5,6 +5,7 @@ namespace SuperNes;
 public sealed class LdtkLayer
 {
     readonly int cells, atlas, tags, tagStride;
+    int cachedTagName, cachedTileBits;
     /// <summary>Number of tile rows.</summary>
     public readonly int Rows;
     /// <summary>Number of tile columns.</summary>
@@ -51,13 +52,19 @@ public sealed class LdtkLayer
         int tile = GetTile(row, column) - 1;
         if (tile < 0) return false;
         int name = Text.GetDescriptor(tag);
-        for (int record = tags; ; record += tagStride)
+        if (cachedTagName != name)
         {
-            int candidate = Graphics.ReadInt32(record);
-            if (candidate == 0) return false;
-            if (candidate == name)
-                return (Bus.Read8(record + 4 + (tile >> 3)) & (1 << (tile & 7))) != 0;
+            for (int record = tags; ; record += tagStride)
+            {
+                int candidate = Graphics.ReadInt32(record);
+                if (candidate == 0) return false;
+                if (candidate != name) continue;
+                cachedTagName = name;
+                cachedTileBits = record + 4;
+                break;
+            }
         }
+        return (Bus.Read8(cachedTileBits + (tile >> 3)) & (1 << (tile & 7))) != 0;
     }
 
     /// <summary>Loads the referenced PNG and paints BG1 during forced blank. Returns true on success.</summary>

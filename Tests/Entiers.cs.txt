@@ -30,6 +30,12 @@ static class Game
 {
     static int passages;
     static readonly int origine = 65535;
+    static bool DivisionValide(int a, int b, int quotient, int reste) =>
+        a / b == quotient && a % b == reste;
+
+    static bool DivisionNonSigneeValide(int a, int b, int quotient, int reste) =>
+        (int)((uint)a / (uint)b) == quotient && (int)((uint)a % (uint)b) == reste;
+
     static int Calculer(int offset)
     {
         if(passages++!=0 || origine!=offset) return 10;
@@ -52,6 +58,13 @@ static class Game
         int[] nombres=new int[3];
         nombres[2]=int.MaxValue;
         if(nombres[0]!=0 || nombres[2]!=int.MaxValue || nombres.Length!=3) return 7;
+        if (!DivisionValide(0, -16, 0, 0) || !DivisionValide(65535, 1, 65535, 0) ||
+            !DivisionValide(-65535, 32768, -1, -32767) || !DivisionValide(65535, -32768, -1, 32767) ||
+            !DivisionValide(-15, -16, 0, -15) || !DivisionValide(65536, 16, 4096, 0) ||
+            !DivisionValide(65535, 65536, 0, 65535) || !DivisionValide(65535, 3, 21845, 0) ||
+            !DivisionValide(int.MinValue, 1, int.MinValue, 0) || !DivisionValide(int.MinValue, int.MinValue, 1, 0) ||
+            !DivisionNonSigneeValide(65535, 16, 4095, 15) || !DivisionNonSigneeValide(-1, int.MinValue, 1, int.MaxValue))
+            return 12;
         int large=c.Retirer(1);
         if(large/12345!=173955 || large%12345!=9171) return 8;
         if((-large)/12345!=-173955 || (-large)%12345!=-9171) return 9;
