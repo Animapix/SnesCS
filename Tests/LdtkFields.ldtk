@@ -202,6 +202,12 @@
               ],
               "iid": "target",
               "fieldInstances": []
+            },
+            {
+              "__identifier": "Coin",
+              "px": [120, 64],
+              "iid": "second-coin",
+              "fieldInstances": []
             }
           ]
         }

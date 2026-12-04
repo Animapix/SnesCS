@@ -34,6 +34,34 @@ public sealed class LdtkEntities
     /// <param name="identifier">Case-sensitive entity definition identifier.</param>
     public LdtkEntity Get(string identifier) => GetAt(Find(identifier));
 
+    /// <summary>Returns every placement in level order. Cache the array at level load.</summary>
+    public LdtkEntity[] GetAll()
+    {
+        var placements = new LdtkEntity[Count];
+        for (int i = 0; i < Count; i++)
+            placements[i] = GetAt(i);
+        return placements;
+    }
+
+    /// <summary>Returns matching placements in level order, or an empty array. Cache the array at level load.</summary>
+    /// <param name="identifier">Case-sensitive entity definition identifier.</param>
+    public LdtkEntity[] GetAll(string identifier)
+    {
+        int count = 0;
+        for (int i = Find(identifier); i >= 0; i = Find(identifier, i + 1))
+            count++;
+
+        var placements = new LdtkEntity[count];
+        int next = 0;
+        for (int i = 0; i < count; i++)
+        {
+            int index = Find(identifier, next);
+            placements[i] = GetAt(index);
+            next = index + 1;
+        }
+        return placements;
+    }
+
     /// <summary>Returns the entity at the given index, or null for an invalid index.</summary>
     /// <param name="index">Zero-based index, for example a result of Find.</param>
     public LdtkEntity GetAt(int index)

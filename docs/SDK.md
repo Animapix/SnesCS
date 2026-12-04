@@ -406,7 +406,19 @@ int frame = start.GetInt("Frame", 0);
 
 Ajoute les champs personnalisés dans la définition LDtk puis règle leurs valeurs sur chaque instance. Les méthodes ci-dessous lisent les champs par nom. Pour les entiers, booléens et textes, le paramètre facultatif `fallback` fournit la valeur à utiliser si le champ manque, est nul ou a un autre type. Les noms respectent la casse. `Get` renvoie `null` si l’entité manque. Conserve cet objet pour le réutiliser.
 
-Le compilateur rassemble les placements des calques Entities du niveau dans la ROM. Les coordonnées désignent le pivot en pixels depuis l’origine du niveau, décalage du calque inclus. Le jeu choisit quel sprite afficher et quel comportement lui donner. Utilise `GetAt(index)` pour récupérer chaque instance trouvée. Pour parcourir plusieurs pièces, cherche `Find("Coin")` puis `Find("Coin", index + 1)` jusqu’au résultat `-1`. Un niveau sans calque Entities donne une collection vide.
+Le compilateur rassemble les placements des calques Entities du niveau dans la ROM. Les coordonnées désignent le pivot en pixels depuis l’origine du niveau, décalage du calque inclus. Le jeu choisit quel sprite afficher et quel comportement lui donner. Au chargement du niveau, utilise `Get("PlayerStart")` pour la première instance et `GetAll("Coin")` pour toutes les pièces. Le tableau suit l’ordre des placements importés et reste vide si aucune pièce ne correspond. Conserve-le pour la boucle de jeu, car chaque appel alloue un nouveau tableau en RAM.
+
+```csharp
+var coins = entities.GetAll("Coin");
+foreach (var coin in coins)
+{
+    // coin.X et coin.Y donnent la position de cette pièce dans le niveau.
+}
+```
+
+Pour des objets à ramasser, crée aussi un tableau `var collected = new bool[coins.Length];` au chargement du niveau. Chaque indice correspond à une pièce. Quand le joueur touche la pièce `i`, passe `collected[i]` à `true` et masque son sprite. Les autres pièces conservent leur état.
+
+`GetAll()` récupère les placements de tous les types. Pour parcourir les données en ROM sans créer de tableau, utilise `Find("Coin", startIndex)` avec `GetX(index)` et `GetY(index)`.
 
 #### Lire les champs personnalisés
 
