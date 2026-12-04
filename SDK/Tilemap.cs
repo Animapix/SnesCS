@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: MPL-2.0
+namespace SuperNes;
+
+/// <summary>A horizontally scrolling Mode 1 background made from square PNG tiles. Instances share the console's BG1 layer and VRAM allocation; load the active instance before drawing.</summary>
+public sealed class Tilemap
+{
+    const int TilesBase = 0x2000;
+    const int MapBase = 0x4000;
+    const int FirstTile = 96; // Reserve the first 96 characters for an optional ASCII font.
+    readonly int cellPixels;
+    int cellsPerPage, pages, tileCount, mapBlocks, textMap, cameraX;
+    bool fontLoaded;
+    int FirstGraphic => cellPixels == 16 ? 128 : FirstTile;
+    int FontOffset => cellPixels == 16 ? 32 : 0;
+
+    /// <summary>Creates a tilemap using a single square cell size.</summary>
+    /// <param name="tileSize">Cell width and height in pixels: 8 or 16. Load returns false for other sizes.</param>
+    public Tilemap(int tileSize)
+    {
+        cellPixels = tileSize;
+    }
+
+    static void Address(int word)
+    {
+        Bus.Write8(Registers.VMAIN, 128);
+        Bus.Write8(Registers.VMADDL, word);
+        Bus.Write8(Registers.VMADDH, word >> 8);
+    }
+
+    static void Clear(int word, int bytes)
+    {
+        Address(word);
+        // DMA repeats the zero terminator of the empty ROM string on both VRAM ports.
+        int zero = Graphics.ReadInt32(Text.GetDescriptor("") + 20);
+        Dma.Configure(1, 9, 0x18, zero, bytes);
+        Dma.Transfer(2);
+    }
+
+    /// <summary>Loads the atlas into BG1 using palette 1. Call while the screen is blank. Uses VRAM words $2000 through $3FFF for graphics and pages starting at $4000.</summary>
+    /// <param name="png">Path to a PNG containing complete square tiles of the configured size in row order.</param>
+    /// <param name="screenCount">Number of 256-pixel map pages to reserve, from 1 to 16.</param>
+    public bool Load(string png, int screenCount)
+    {
+        if (cellPixels != 8 && cellPixels != 16) return false;
+        if (screenCount < 1 || screenCount > 16) return false;
+        int descriptor = Graphics.GetDescriptor(png);
+        if (Bus.Read8(descriptor + 24) != 1) return false;
+        int width = Graphics.ReadInt32(descriptor + 60);
+        int height = Graphics.ReadInt32(descriptor + 64);
+        int mask = cellPixels - 1;
+        if ((width & mask) != 0 || (height & mask) != 0) return false;
+        int characters = Graphics.ReadInt32(descriptor + 4) >> 5;
+        if (characters < 1 || characters > 512 - FirstGraphic) return false;
+        int source = Graphics.ReadInt32(descriptor);
+        if (cellPixels == 16)
+            LoadLargeTiles(source, width, height);
+        else
+            Video.LoadVram(source, TilesBase + FirstGraphic * 16, characters * 32);
+        Video.LoadPalette(Graphics.ReadInt32(descriptor + 8), 16, 32);
+        cellsPerPage = 256 / cellPixels;
+        pages = screenCount;
+        tileCount = cellPixels == 16 ? characters >> 2 : characters;
+        mapBlocks = cellPixels == 16 ? (pages + 1) >> 1 : pages;
+        textMap = cellPixels == 16 ? MapBase + mapBlocks * 1024 : MapBase;
+        fontLoaded = false;
+        Ppu.SetMode(1, cellPixels == 16 ? 1 : 0);
+        Bus.Write8(Registers.BG12NBA, cellPixels == 16 ? 0x22 : 0x02);
+        // Entry zero must be transparent, including the three adjacent characters in large mode.
+        Clear(TilesBase, cellPixels == 16 ? 18 * 32 : 32);
+        Clear(MapBase, mapBlocks * 2048);
+        SetCamera(0);
+        return true;
+    }
+
+    // A native 16x16 entry selects N, N+1, N+16 and N+17. Transfer contiguous
+    // runs directly from the existing PNG resource, with eight large tiles per VRAM strip.
+    void LoadLargeTiles(int start, int width, int height)
+    {
+        int source = start;
+        int columns = width >> 4;
+        int index = 0;
+        for (int row = 0; row < height >> 4; row++)
+        {
+            for (int col = 0; col < columns;)
+            {
+                int run = 8 - (index & 7);
+                if (run > columns - col) run = columns - col;
+                int dest = TilesBase + (LargeCharacter(index) << 4);
+                int bytes = run << 6;
+                Video.LoadVram(source + (col << 6), dest, bytes);
+                Video.LoadVram(source + ((columns + col) << 6), dest + 256, bytes);
+                col += run;
+                index += run;
+            }
+            source = source + (columns << 7);
+        }
+    }
+
+    static int LargeCharacter(int index) => 128 + ((index >> 3) << 5) + ((index & 7) << 1);
+
+    /// <summary>Clears the reserved pages and draws a row-major array during forced blank. Zero clears a cell and 1 is the top-left atlas tile.</summary>
+    /// <param name="map">Tile IDs indexed by row and column, within the reserved 256 by 256 pixel pages.</param>
+    public void Draw(byte[,] map)
+    {
+        if (pages == 0) return;
+        Clear(MapBase, mapBlocks * 2048);
+        int rows = map.GetLength(0);
+        int width = map.GetLength(1);
+        for (int row = 0; row < rows && row < cellsPerPage; row++)
+            for (int col = 0; col < width && col < pages * cellsPerPage; col++)
+            {
+                int id = map[row, col];
+                if (id != 0) SetTile(col, row, id);
+            }
+    }
+
+    /// <summary>Replaces one visible map cell during forced or vertical blank.</summary>
+    /// <param name="col">World column in map cells.</param>
+    /// <param name="row">World row in map cells.</param>
+    /// <param name="id">One-based atlas index, or zero to erase.</param>
+    public void SetTile(int col, int row, int id)
+    {
+        if (col < 0 || col >= pages * cellsPerPage || row < 0 || row >= cellsPerPage || id < 0 || id > tileCount) return;
+        int address = MapBase + ((col >> 5) << 10) + (row << 5) + (col & 31);
+        int character = 0;
+        if (id > 0) character = cellPixels == 16 ? LargeCharacter(id - 1) : FirstTile + id - 1;
+        Address(address);
+        Bus.Write8(Registers.VMDATAL, character);
+        Bus.Write8(Registers.VMDATAH, (character >> 8) | 4);
+    }
+
+    /// <summary>Scrolls BG1 horizontally. Call during vertical blank.</summary>
+    /// <param name="pixels">Camera position in world pixels.</param>
+    public void SetCamera(int pixels)
+    {
+        if (pages == 0) return;
+        int camera = pixels;
+        if (camera < 0) camera = 0;
+        if (camera > (pages - 1) * 256) camera = (pages - 1) * 256;
+        Position(camera, true);
+    }
+
+    void Position(int pixels, bool scroll)
+    {
+        cameraX = pixels;
+        int block = cellPixels == 16 ? pixels >> 9 : pixels >> 8;
+        int offset = cellPixels == 16 ? pixels & 511 : pixels & 255;
+        Ppu.SetTilemap(0, MapBase + block * 1024, scroll && block + 1 < mapBlocks ? 1 : 0);
+        Ppu.SetScroll(0, offset, -1);
+        if (fontLoaded && cellPixels == 16)
+        {
+            int page = pixels >> 8;
+            Ppu.SetTilemap(1, textMap + page * 1024, scroll && page + 1 < pages ? 1 : 0);
+            Ppu.SetScroll(1, pixels & 255, -1);
+        }
+    }
+
+    /// <summary>Displays one 256-pixel screen without scrolling.</summary>
+    /// <param name="page">Zero-based screen number.</param>
+    public void ShowPage(int page)
+    {
+        if (page >= 0 && page < pages) Position(page * 256, false);
+    }
+
+    /// <summary>Loads an ASCII font. Large mode uses BG2 for text; enable BG2 when displaying it.
+    /// Returns false if the extra text map does not fit in the reserved VRAM region.</summary>
+    /// <param name="png">PNG with 96 consecutive 8 by 8 glyphs starting at a transparent space.</param>
+    public bool LoadFont(string png)
+    {
+        if (pages == 0 || (cellPixels == 16 && mapBlocks + pages > 16)) return false;
+        if (Graphics.ReadInt32(Graphics.GetDescriptor(png) + 4) != 96 * 32) return false;
+        if (!Graphics.LoadBackground(png, TilesBase + FontOffset * 16, 0)) return false;
+        if (cellPixels == 16 && !fontLoaded) Clear(textMap, pages * 2048);
+        fontLoaded = true;
+        SetCamera(cameraX);
+        return true;
+    }
+
+    /// <summary>Writes ASCII text up to the right edge of its page during forced or vertical blank.</summary>
+    /// <param name="column">World column in 8-pixel characters.</param>
+    /// <param name="row">Character row from 0 to 31.</param>
+    /// <param name="text">Printable ASCII text.</param>
+    public void WriteText(int column, int row, string text)
+    {
+        if (!fontLoaded || column < 0 || column >= pages * 32) return;
+        Text.WriteTiles(textMap + (column >> 5) * 1024, column & 31, row, text, FontOffset, cellPixels == 16 ? 32 : 0);
+    }
+}

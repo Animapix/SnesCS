@@ -3,7 +3,7 @@ namespace SuperNes;
 
 public static class Graphics
 {
-    static int GetDescriptor(string fileName) => throw new System.PlatformNotSupportedException();
+    internal static int GetDescriptor(string fileName) => throw new System.PlatformNotSupportedException();
     internal static int ReadInt32(int p) =>
         Bus.Read8(p) | (Bus.Read8(p+1)<<8) | (Bus.Read8(p+2)<<16) | (Bus.Read8(p+3)<<24);
 

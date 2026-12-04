@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory=$true)][string]$Mesen)
+param([Parameter(Mandatory=$true)][string]$Mesen)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $dotnet = (Get-Command dotnet.exe).Source
@@ -51,6 +51,14 @@ try {
     Copy-Item "$PSScriptRoot\entiers.lua" entiers.lua
     Build-Rom
     Test-Rom 'entiers.lua'
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\TableauxRam.cs.txt"))
+    Copy-Item "$PSScriptRoot\tableaux-ram.lua" tableaux-ram.lua
+    Build-Rom
+    Test-Rom 'tableaux-ram.lua'
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Tilemap.cs.txt"))
+    Copy-Item "$PSScriptRoot\tilemap.lua" tilemap.lua
+    Build-Rom
+    Test-Rom 'tilemap.lua'
     Write-Host 'Entiers 32 bits, division, tableaux, champs statiques, appels virtuels et allocations valides.'
     [IO.File]::WriteAllText("$project\Game.cs", 'class Game { static void Main() => System.Console.WriteLine("PC"); }')
     $diagnostic = & $dotnet build MonJeu.csproj --disable-build-servers --nologo

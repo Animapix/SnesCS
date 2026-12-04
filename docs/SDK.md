@@ -1,10 +1,10 @@
 # Programmer avec SnesCS
 
-Référence du SDK **SnesCS 0.3.0**, utilisé par le modèle **SnesCS.Templates 0.3.0**. Les types du SDK appartiennent à l’espace de noms `SuperNes`. Dans un fichier C# de ton jeu, ajoute `using SuperNes;`.
+Ce guide décrit les sources du SDK sur la branche `dev`. Pour suivre les exemples avec cette version, importe le fichier `SDK/SnesCS.targets` du dépôt local dans ton projet. Les types du SDK appartiennent à l’espace de noms `SuperNes`. Dans un fichier C# de ton jeu, ajoute `using SuperNes;`.
 
 ## Du projet à l’écran
 
-Avec le SDK .NET 10 installé, ouvre PowerShell dans le dossier où tu ranges tes jeux. Indique le dossier contenant `SnesCS.0.3.0.nupkg`, crée un projet console, puis ajoute le paquet local.
+Si tu préfères travailler avec un paquet local, utilise un paquet construit à partir des mêmes sources. Avec le SDK .NET 10 installé, ouvre PowerShell dans le dossier où tu ranges tes jeux. Indique le dossier contenant `SnesCS.0.3.0.nupkg`, crée un projet console, puis ajoute le paquet local.
 
 ```powershell
 $paquets = 'C:\chemin\vers\SnesCS\NuGet\paquets'
@@ -22,9 +22,7 @@ static class Game
 {
     static void Main()
     {
-        SnesConsole.Initialize();
-        Video.ForceBlank();
-        Bus.Write8(Registers.TM, 0);
+        SnesConsole.InitializeBlank();
         Palette.SetColor(0, 0, 31, 0);
         Video.SetBrightness(15);
 
@@ -47,18 +45,20 @@ static class Game
 {
     static void Main()
     {
-        SnesConsole.Initialize();
-        Video.ForceBlank();
+        SnesConsole.InitializeBlank();
         if (!Graphics.LoadSprite("champignon.png")) return;
+        var controller = new Controller();
+        int x = 64;
+        Graphics.DrawSprite(0, x, 96);
+        SnesConsole.WaitForFrame();
         Video.SetBrightness(15);
 
-        int x = 64;
         while (true)
         {
             SnesConsole.WaitForFrame();
-            int pad = SnesConsole.ReadController(0);
-            if ((pad & Button.Left) != 0 && x > 0) x--;
-            if ((pad & Button.Right) != 0 && x < 224) x++;
+            controller.Read();
+            if (controller.IsButtonDown(Button.Left) && x > 0) x--;
+            if (controller.IsButtonDown(Button.Right) && x < 224) x++;
             Graphics.DrawSprite(0, x, 96);
         }
     }
@@ -71,7 +71,7 @@ Le chargement copie le dessin en mémoire vidéo une fois. Dans la boucle, le nu
 
 | Je veux… | Consulter |
 |---|---|
-| Démarrer le jeu, lire les boutons ou détecter un appui | [SnesConsole](#snesconsole), [Button](#button), [Input](#input) |
+| Démarrer le jeu, lire les boutons ou détecter un appui | [SnesConsole](#snesconsole), [Controller](#controller), [Button](#button), [Input](#input) |
 | Charger un PNG, placer un sprite ou régler ses attributs | [Graphics](#graphics), [Ppu](#ppu) |
 | Dessiner un fond, changer une couleur ou écrire du texte | [Video](#video), [Palette](#palette), [Text](#text) |
 | Tester si deux objets se touchent | [Collision](#collision) |
@@ -90,6 +90,15 @@ Les signatures ci-dessous se lisent avec le nom de la classe devant la méthode,
 - `void WaitForFrame()` — Attend le prochain intervalle de retour vertical (VBlank), la fin de la lecture des manettes et transfère la copie des sprites vers l’OAM par DMA. Appelle cette méthode une fois par tour de boucle.
 - `int ReadController(int port)` — Renvoie le masque des boutons actuellement enfoncés. Port 0 pour la première manette, 1 pour la seconde. Un autre numéro déclenche l’arrêt de la ROM.
 - `void SetSpritePosition(int slot, int x, int y)` — Place un sprite de la planche du jeu dans un emplacement de 0 à 127. Cette routine historique impose la tuile 4 et retourne horizontalement les emplacements impairs. Pour un PNG chargé avec LoadSprite, utilise Graphics.DrawSprite.
+
+## Controller
+
+Crée une instance par joueur avant la boucle de jeu. L’objet mémorise deux lectures successives pour distinguer un bouton maintenu d’un nouvel appui.
+
+- `Controller(int port = 0)` sélectionne la première manette par défaut. Utilise `new Controller(1)` pour le deuxième joueur.
+- `void Read()` prend un nouvel échantillon. Appelle cette méthode une fois par image, après `SnesConsole.WaitForFrame()`.
+- `bool IsButtonDown(int button)` vaut vrai tant que le bouton est enfoncé, par exemple pour déplacer le personnage.
+- `bool IsButtonPressed(int button)` vaut vrai à la première lecture où le bouton est enfoncé après avoir été relâché. Les boutons commencent relâchés. Plusieurs appels entre deux lectures donnent le même résultat.
 
 ## Button
 
@@ -122,7 +131,9 @@ Les constantes suivantes peuvent se combiner avec `|`. Pour tester un bouton mai
 
 - `bool LoadBackground(string fileName, int vramWordAddress, int colorIndex)` — Transfère les tuiles 4 bpp du PNG à l’adresse VRAM indiquée en mots et ses 16 couleurs à partir de indexCouleur en CGRAM. Renvoie true après le transfert, false pour un descripteur incompatible ou vide. Configure ensuite la carte et la base des tuiles du fond.
 - `bool LoadSprite(string fileName)` — Charge le PNG à l’adresse VRAM 0 et sa palette à l’index CGRAM 128. Renvoie true en cas de succès, false si la ressource ne fournit pas de planche OBJ (par exemple au-delà de 128 × 128). Un second chargement réutilise ces destinations.
-- Pour animer une planche PNG, appelle `Graphics.LoadSprite("Graphics/marche.png", 32)` pour des poses de 32 × 32 pixels. Les poses carrées se suivent de gauche à droite puis de haut en bas, sans marge. Une page accepte 16 poses de 32 × 32 ou 4 poses de 64 × 64, avec une palette commune. Charge le PNG avec `Graphics.LoadSprite` pendant l’écran éteint. `Graphics.FrameCount` donne le nombre de poses et `Graphics.DrawSpriteFrame(slot, x, y, frame, flipX: true)` affiche en miroir horizontal une pose numérotée à partir de zéro, avec la configuration de taille de sprites de `InitializeBlank()`.
+- `bool LoadSprite(string fileName, int frameSize)` charge une planche pendant le blanking. Passe son chemin et le côté d’une pose en pixels, par exemple `Graphics.LoadSprite("Graphics/marche.png", 32)`. Le PNG peut être horizontal ou réparti sur plusieurs lignes. Ses dimensions doivent être des multiples de la taille de pose. Une page accepte jusqu’à 16 poses de 32 × 32 ou 4 poses de 64 × 64, avec une palette commune. La méthode renvoie `false` si la taille ou la disposition demandée est incompatible.
+- `int FrameCount` donne le nombre de poses de la dernière planche chargée avec succès, ou zéro pour un sprite ordinaire.
+- `void DrawSpriteFrame(int slot, int x, int y, int frame, bool flipX = false, bool flipY = false)` affiche une pose, numérotée de gauche à droite puis de haut en bas à partir de zéro. Un index hors plage est ignoré. Le SDK choisit la taille de sprite d’après la taille de pose. Pour retourner le personnage, écris par exemple `Graphics.DrawSpriteFrame(0, x, y, pose, flipX: true)`.
 - `void DrawSprite(int slot, int x, int y, bool flipX = false, bool flipY = false)` — Place la tuile 0 de la planche dans l’emplacement numero (0 à 127), aux coordonnées x et y en pixels. Utilise la palette OBJ 0, la priorité 3, la petite taille configurée et les symétries demandées. Pour les deux méthodes, `flipX` inverse gauche et droite, et `flipY` inverse haut et bas.
 
 ## Video
@@ -150,7 +161,7 @@ Les constantes suivantes peuvent se combiner avec `|`. Pour tester un bouton mai
 - `void SetMode7Matrix(int a, int b, int c, int d, int centerX, int centerY)` — Écrit les quatre coefficients de la transformation Mode 7 et les deux coordonnées du centre. Les coefficients sont en virgule fixe avec 8 bits fractionnaires. Pour la matrice identité, utilise 256, 0, 0, 256.
 - `void SetMosaic(int size, int layerMask)` — Applique un effet de mosaïque de taille 1 à 16 sur les couches choisies par le masque (bit 0 pour BG1). La taille 1 conserve le détail pixel par pixel.
 - `void SetWindows(int left1, int right1, int left2, int right2)` — Règle les bords gauche et droit des deux fenêtres, en pixels de 0 à 255. Configure aussi les registres de sélection et les masques de fenêtre pour obtenir un effet visible.
-- `void SetSprite(int slot, int x, int y, int tile, int palette, int priority, bool flipX, bool flipY, bool large)` — Écrit les attributs du slot 0 à 127 dans la copie OAM. x utilise 9 bits et y 8 bits. tuile sélectionne l’index 0 à 511, palette la palette OBJ 0 à 7 et priorite un niveau de 0 à 3. miroirX et miroirY retournent le dessin. grand sélectionne la grande taille de la paire définie par OBSEL. Un slot hors plage est ignoré.
+- `void SetSprite(int slot, int x, int y, int tile, int palette, int priority, bool flipX, bool flipY, bool large)` — Écrit les attributs du slot 0 à 127 dans la copie OAM. x utilise 9 bits et y 8 bits. tuile sélectionne l’index 0 à 511, palette la palette OBJ 0 à 7 et priorite un niveau de 0 à 3. `flipX` et `flipY` retournent le dessin. `large` sélectionne la taille dans la paire définie par OBSEL. Après `InitializeBlank()`, `false` sélectionne 32 × 32 pixels et `true` sélectionne 64 × 64 pixels. Un slot hors plage est ignoré.
 
 ## Text
 
@@ -165,7 +176,7 @@ Les constantes suivantes peuvent se combiner avec `|`. Pour tester un bouton mai
 - `void Initialize()` — Installe le pilote SPC700 et initialise les registres du mixage. Appelle cette méthode une fois avant le premier accès audio.
 - `void WriteRegister(int register, int value)` — Envoie au pilote le numéro d’un registre S-DSP et une valeur sur un octet. Attend l’accusé de réception du SPC700.
 - `void Play(int voice, int instrument, int pitch, int volume)` — Déclenche un son sur la voix 0 à 7. instrument vaut 0 pour l’onde intégrée ou le numéro d’un WAV importé. hauteur est le pas de lecture du DSP (4096 pour la fréquence d’origine, plage 0 à 16383). Un volume de 0 à 127 est appliqué aux deux canaux. Avec une musique, réserve la voix 7 aux effets.
-- `void StopVoices(int voiceMask)` — Envoie un arrêt aux voix indiquées par le masque. Par exemple, Audio.Couper(1 << 7) coupe la voix 7.
+- `void StopVoices(int voiceMask)` — Envoie un arrêt aux voix indiquées par le masque. Par exemple, `Audio.StopVoices(1 << 7)` coupe la voix 7.
 
 ## Music
 
@@ -181,7 +192,7 @@ Les constantes suivantes peuvent se combiner avec `|`. Pour tester un bouton mai
 ## Dma
 
 - `void Configure(int channel, int mode, int portB, int address, int length)` — Prépare le canal 0 à 7. mode contient les bits du registre DMAP (sens, progression et motif du transfert). portB est l’octet bas du registre de destination ou de source sur le bus B. adresse désigne l’adresse 24 bits du bus A. longueur compte des octets sur 16 bits. La valeur matérielle 0 représente 65536 octets.
-- `void Transfer(int mask)` — Lance immédiatement les canaux du masque, un bit par canal. Dma.Transferer(2) lance le canal 1.
+- `void Transfer(int mask)` — Lance immédiatement les canaux du masque, un bit par canal. `Dma.Transfer(2)` lance le canal 1.
 - `void ConfigureHdma(int channel, int mode, int portB, int table, int indirectBank)` — Prépare un canal pour un transfert par ligne. table est l’adresse 24 bits de la table HDMA. banqueIndirecte est le numéro de banque des données en mode indirect. L’adresse de table, son contenu et le mode doivent correspondre.
 - `void EnableHdma(int mask)` — Écrit le masque des canaux HDMA à activer. Un masque nul les désactive tous. Coordonne les canaux avec les transferts du jeu.
 
@@ -270,7 +281,61 @@ Dans le fichier `.csproj` du jeu, les propriétés suivantes vont dans `<Propert
 | `SnesCartridge` | `Standard` | Choisit le profil de cartouche. La liste présente les cartes mémoire, les coprocesseurs et les opérations effectivement testées pour chacun. [Profils et couverture matérielle](../COUVERTURE.md) |
 | `SnesCode` | Sélection automatique | `MultiBanque` force le placement du code sur plusieurs banques. Une méthode individuelle doit tenir dans 32 Kio. |
 
-**Quel C# écrire ?** Utilise les entiers de 32 bits, les booléens, les conditions, les boucles, les classes, les champs, les constructeurs et les tableaux à une dimension. Le profil prend aussi en charge l’héritage simple et les méthodes virtuelles des classes du jeu. Alloue les objets au début d’une scène et réutilise-les. Le tas en WRAM fonctionne sans ramasse-miettes. Les flottants, génériques, interfaces, exceptions, appels récursifs, manipulations générales de chaînes et bibliothèques .NET ordinaires sont hors profil. [Profil C# et mémoire](../README.md#profil-c-et-mémoire)
+### Carte à tuiles carrées
+
+Décris le niveau dans ton jeu avec un tableau C# et un PNG. Chaque nombre sélectionne un dessin du PNG, de gauche à droite puis de haut en bas. Le premier dessin porte le numéro 1. La valeur 0 laisse la case vide.
+
+```csharp
+SnesConsole.InitializeBlank();
+var map = new Tilemap(16);
+if (!map.Load("Graphics/forest_tiles16.png", 2)) return;
+
+byte[,] level = { { 1, 2, 3 }, { 0, 1, 0 } };
+map.Draw(level);
+Ppu.SetMainScreenLayers(Layer.BG1);
+Video.SetBrightness(15);
+```
+
+Le constructeur choisit la taille matérielle des tuiles de BG1 en mode 1. Le second argument de `Load` réserve de 1 à 16 écrans de 256 pixels de large. La largeur et la hauteur du PNG doivent être multiples de la taille choisie. `Load` renvoie `false` pour une taille de 32 pixels ou une planche incompatible.
+
+| Taille | Cases dans un écran de 256 pixels de large | Dimensions d’une page matérielle de 32 × 32 entrées | Capacité de la planche dans le SDK |
+|---|---:|---|---:|
+| 8 × 8 pixels | 32 | 256 × 256 pixels | 416 dessins |
+| 16 × 16 pixels | 16 | 512 × 512 pixels | 96 dessins |
+
+Dans les deux cas, une case occupe deux octets dans la carte en VRAM. `Draw(byte[,])` efface les pages réservées à BG1 puis dessine le tableau. Un identifiant stocké dans un `byte` va de 0 à 255. `SetTile` accepte aussi les identifiants supérieurs disponibles sur une planche 8 × 8.
+
+**Modifier une case.** Le tableau utilise l’ordre `[ligne, colonne]`. La méthode de dessin utilise l’ordre `(colonne, ligne, dessin)`. Pour retirer la tuile de la colonne 2, ligne 0, mets à jour le niveau et le décor pendant le retour vertical.
+
+```csharp
+SnesConsole.WaitForFrame();
+level[0, 2] = 0;
+map.SetTile(2, 0, 0);
+```
+
+**Déplacer la caméra.** `map.SetCamera(x)` prend une position horizontale en pixels. `map.ShowPage(1)` affiche le deuxième écran de 256 pixels. Appelle ces méthodes pendant le retour vertical. Les instances de `Tilemap` partagent BG1 et la même zone vidéo.
+
+**Afficher du texte.** Pendant que l’écran est éteint, `map.LoadFont("Graphics/letters.png")` charge un PNG de 96 caractères ASCII de 8 × 8 pixels, dont le premier est un espace transparent. Vérifie sa valeur de retour. `map.WriteText(colonne, ligne, "BRAVO")` utilise une grille de caractères de 8 pixels et s’arrête au bord droit de l’écran de 256 pixels concerné. En mode 16 × 16, la police utilise BG2 et suit la caméra. Active alors `Layer.BG1 | Layer.BG2`, avec `Layer.Sprites` si nécessaire. Avec cette police, la place disponible permet dix écrans en 16 × 16.
+
+### Tableaux modifiables en RAM
+
+Utilise `byte` pour des valeurs de 0 à 255, `ushort` pour 0 à 65 535 et `int` pour les entiers signés de 32 bits. Le type choisi détermine directement la place de chaque case en RAM. La seconde dimension correspond ici aux colonnes du niveau.
+
+```csharp
+byte[,] tiles = { { 1, 1, 1 }, { 1, 2, 0 } };
+ushort[] scores = new ushort[2];
+int[,] positions = new int[4, 2];
+
+tiles[1, 1] = 0;
+scores[0] += 100;
+positions[0, 1] = -12;
+```
+
+Les indices commencent à zéro. `tiles.GetLength(0)` donne le nombre de lignes, `tiles.GetLength(1)` le nombre de colonnes et `tiles.Length` le nombre total de cases. Les nouvelles cases valent zéro sauf si tu fournis des valeurs initiales. Une écriture change la RAM du jeu. L’affichage du décor se met à jour séparément.
+
+Un tableau `new byte[14, 96]` occupe 1 352 octets, dont huit pour ses dimensions et ses métadonnées. Alloue-le une fois, puis réutilise-le dans la boucle du jeu. Les tableaux partagent le tas de la banque WRAM `$7E` avec les objets du jeu. Un indice hors limites ou une allocation trop grande déclenche l’arrêt de sécurité du runtime.
+
+**Quel C# écrire ?** Utilise les entiers de 32 bits, les booléens, les conditions, les boucles, les classes, les champs, les constructeurs et les tableaux à une dimension et les tableaux rectangulaires de `byte`, `ushort` et `int`. Le profil prend aussi en charge l’héritage simple et les méthodes virtuelles des classes du jeu. Alloue les objets au début d’une scène et réutilise-les. Le tas en WRAM fonctionne sans ramasse-miettes. Les flottants, génériques, interfaces, exceptions, appels récursifs, manipulations générales de chaînes et bibliothèques .NET ordinaires sont hors profil. [Profil C# et mémoire](../README.md#profil-c-et-mémoire)
 
 **Quelle mémoire utiliser ?** La copie OAM du SDK occupe 0x0200 à 0x041F en WRAM basse. Le tas démarre à 0x7E2000. Le canal DMA 0 sert à l’OAM, le canal 1 aux transferts vidéo du SDK et le canal 3 à la routine S-DD1. Si tu ajoutes du HDMA, choisis ses canaux en tenant compte de ces usages.
 

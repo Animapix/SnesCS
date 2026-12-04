@@ -5,7 +5,7 @@ using System.Reflection.Emit;
 // Chaque mÃ©thode possÃ¨de une zone de paramÃ¨tres et de locales en WRAM basse.
 // La pile matÃ©rielle porte les valeurs IL (mot haut puis bas) et les retours JSR.
 // Les cycles d'appels sont refusÃ©s tant que les cadres ne sont pas rÃ©entrants.
-sealed class Translator(Assembly assembly, LoRom output, Ressources assets)
+sealed partial class Translator(Assembly assembly, LoRom output, Ressources assets)
 {
     static readonly Dictionary<ushort, OpCode> Codes = typeof(OpCodes).GetFields()
         .Where(f => f.FieldType == typeof(OpCode)).Select(f => (OpCode)f.GetValue(null)!)
@@ -76,6 +76,8 @@ sealed class Translator(Assembly assembly, LoRom output, Ressources assets)
     }
     void TypeCheck(Type t)
     {
+        if (t == typeof(byte) || t == typeof(ushort)) return;
+        if (t.IsArray && t.GetArrayRank() == 2 && IsPackedNumber(t.GetElementType()!)) return;
         if (t.IsSZArray && !t.GetElementType()!.IsArray) { TypeCheck(t.GetElementType()!); return; }
         if (t == typeof(string) || t == typeof(int) || t == typeof(bool) || t == typeof(void)) return;
         if (t.IsClass && t.Assembly == assembly && !t.IsGenericType && !typeof(Delegate).IsAssignableFrom(t)
@@ -151,6 +153,11 @@ sealed class Translator(Assembly assembly, LoRom output, Ressources assets)
         Frame f = frames[m];
         rom.Label(Name(m));
         InitializeType(m.DeclaringType!,m);
+        if (m.DeclaringType.FullName == "SuperNes.Ppu" && m.Name == "SetSprite")
+        {
+            Code($"ldx #{Hex(f.Base)}|jsr set_sprite|rts");
+            return;
+        }
         for (int i = 0; i < f.Body.LocalVariables.Count * 2; i++)
             Code("stz " + Hex(f.Base + 4*f.Args + 2*i));
         using var r = new BinaryReader(new MemoryStream(f.Body.GetILAsByteArray()!));
@@ -219,30 +226,35 @@ sealed class Translator(Assembly assembly, LoRom output, Ressources assets)
                         Constant(assets.Literal(literal)); break;
                     case "ldnull": Constant(0); break;
                     case "conv.i4": case "conv.u4": break;
+                    case "conv.u1": case "conv.u2":
+                        Code("pla|tax|pla|lda #$0000|pha|txa");
+                        if (n == "conv.u1") Code("and #$00ff");
+                        Code("pha");
+                        break;
                     case "newarr":
-                        var element=m.Module.ResolveType(r.ReadInt32())!;
+                        var element = m.Module.ResolveType(r.ReadInt32())!;
                         TypeCheck(element);
-                        if(element.IsArray) throw new NotSupportedException("Tableaux imbriqués.");
-                        Store(8); Code("lda $000a"); Require("beq");
-                        Code("lda $0008|cmp #$3800"); Require("bcc");
-                        Code("asl|asl|clc|adc #$0004|clc|adc $0004"); Require("bcc");
-                        Code("ldx $0004|sta $0004|lda #$0000|pha|txa|pha");
-                        Code("lda $0008|sta.l $7e0000,x|lda #$0000|sta.l $7e0002,x|inx|inx|inx|inx");
-                        string clear=Fresh(), ready=Fresh();
-                        Code($"{clear}:|txa|cmp $0004|beq {ready}|lda #$0000|sta.l $7e0000,x|inx|inx|bra {clear}|{ready}:");
+                        if (element.IsArray) throw new NotSupportedException("Tableaux imbriqués.");
+                        AllocateArray(ElementBytes(element), false);
                         break;
                     case "ldlen":
                         Reference(); Code("lda #$0000|pha|lda.l $7e0000,x|pha"); break;
                     case "ldelem.i4": case "stelem.i4": case "ldelem.ref": case "stelem.ref":
-                    case "ldelem.u1": case "stelem.i1":
-                        bool storing=n.StartsWith("stelem");
-                        if(storing) Store(12);
-                        Store(8); Reference();
-                        Code("lda $000a"); Require("beq");
-                        Code("lda $0008|cmp.l $7e0000,x"); Require("bcc");
-                        Code("asl|asl|sta $0008|txa|clc|adc $0008|tax");
-                        if(storing) Code("lda $000c|sta.l $7e0004,x|lda $000e|sta.l $7e0006,x");
-                        else Code("lda.l $7e0006,x|pha|lda.l $7e0004,x|pha");
+                    case "ldelem.u1": case "stelem.i1": case "ldelem.u2": case "stelem.i2":
+                        int width = n[^1] switch { '1' => 1, '2' => 2, _ => 4 };
+                        ArrayAccess(width, false, n.StartsWith("stelem"));
+                        break;
+                    case "ldelema":
+                        var item = m.Module.ResolveType(r.ReadInt32())!;
+                        TypeCheck(item);
+                        ArrayAccess(ElementBytes(item), false, false, addressOnly: true);
+                        break;
+                    case "ldind.u1": case "ldind.u2": case "ldind.i4":
+                    case "stind.i1": case "stind.i2": case "stind.i4":
+                        IndirectElement(n[^1] - '0', n.StartsWith("stind"));
+                        break;
+                    case "ldtoken":
+                        InitializeArrayLiteral(m, r);
                         break;
                     case "nop": break;
                     case "dup": Store(0); Load(0); Load(0); break;
@@ -270,9 +282,10 @@ sealed class Translator(Assembly assembly, LoRom output, Ressources assets)
                         Division(n); break;
                     case "mul":
                         Store(0); Store(8);
-                        Code("stz $000c|stz $000e|ldx #$0020");
+                        // Once the unsigned multiplier is zero, no further partial products contribute.
+                        Code("stz $000c|stz $000e");
                         string loop=Fresh(),skip=Fresh();
-                        Code($"{loop}:|lsr $0002|ror $0000|bcc {skip}|clc|lda $000c|adc $0008|sta $000c|lda $000e|adc $000a|sta $000e|{skip}:|asl $0008|rol $000a|dex|bne {loop}");
+                        Code($"{loop}:|lsr $0002|ror $0000|bcc {skip}|clc|lda $000c|adc $0008|sta $000c|lda $000e|adc $000a|sta $000e|{skip}:|asl $0008|rol $000a|lda $0000|ora $0002|bne {loop}");
                         Load(12); break;
                     case "clt.un": case "cgt.un": case "clt": case "cgt": case "ceq":
                         string yes = Fresh(), end = Fresh();
@@ -347,6 +360,23 @@ sealed class Translator(Assembly assembly, LoRom output, Ressources assets)
     {
         if (target.DeclaringType == typeof(object) && target.IsConstructor && opcode == "call")
         { Code("pla|pla"); return; }
+        if (target.DeclaringType is { IsArray: true } array && array.GetArrayRank() == 2)
+        {
+            TypeCheck(array);
+            int bytes = ElementBytes(array.GetElementType()!);
+            if (opcode == "newobj" && target.GetParameters().Length == 2) AllocateArray(bytes, true);
+            else if (target.Name == "Address") ArrayAccess(bytes, true, false, addressOnly: true);
+            else if (target.Name is "Set" or "Get") ArrayAccess(bytes, true, target.Name == "Set");
+            else throw new NotSupportedException(target.ToString());
+            return;
+        }
+        if (target.DeclaringType == typeof(Array))
+        {
+            if (target.Name == "GetLength") ArrayDimension();
+            else if (target.Name == "get_Length") { Reference(); Code("lda #$0000|pha|lda.l $7e0000,x|pha"); }
+            else throw new NotSupportedException(target.ToString());
+            return;
+        }
         if(target.Module.Assembly!=assembly) throw new NotSupportedException($"Bibliothèque hors profil : {target.DeclaringType}.{target.Name}");
         if (target.DeclaringType!.FullName == "SuperNes.SnesConsole")
         { Intrinsic(target); return; }

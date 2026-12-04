@@ -53,18 +53,20 @@ Pour compiler uniquement, exécute `dotnet build` dans le dossier du jeu. La car
 Le jeu désigne ses images par leur nom. Voici le chargement du champignon de 32 × 32 pixels du modèle.
 
 ```csharp
-SnesConsole.Initialize();
-Video.ForceBlank();
+SnesConsole.InitializeBlank();
 Graphics.LoadSprite("champignon.png");
 Video.SetBrightness(15);
 ```
 
-Dans la boucle, appelle `SnesConsole.WaitForFrame()`, lis les boutons avec `SnesConsole.ReadController(0)` et place le sprite avec `Graphics.DrawSprite(0, x, y)`. Pour une animation, `Ppu.Sprite` permet de choisir la tuile de départ, la palette, la priorité, les retournements et la taille.
+Pour lire la manette, crée un `Controller` avant la boucle. À chaque image, appelle `SnesConsole.WaitForFrame()`, puis `controller.Read()`. Utilise `controller.IsButtonDown(Button.Left)` pour le déplacement et `controller.IsButtonPressed(Button.A)` pour détecter un nouvel appui. Place le sprite avec `Graphics.DrawSprite(0, x, y)`.
+
+Pour une animation de 32 × 32 pixels, charge la planche avec `Graphics.LoadSprite("Graphics/marche.png", 32)` et choisis la pose avec `Graphics.DrawSpriteFrame(0, x, y, pose)`. Ajoute `flipX: true` pour la retourner horizontalement. Pour régler directement la tuile, la palette, la priorité et la taille, utilise `Ppu.SetSprite`.
 
 ### Images, cartes et audio
 
-- Dépose les PNG dans le dossier du jeu ou sous **Ressources**. Le convertisseur accepte les PNG RGB, RGBA et indexés, non entrelacés. Utilise des dimensions multiples de huit, une transparence binaire et jusqu'à quinze couleurs opaques après conversion en BGR555. Une faute dans un nom de PNG littéral fait échouer la compilation.
-- `Graphics.LoadBackground("decor.png", motVRAM, indexCouleur)` envoie tuiles 4 bpp et palette par DMA. Pour les sprites, le kit réorganise les tuiles sur des lignes de 16 tuiles. `LoadSprite` charge une planche jusqu'à 128 × 128 dans la première page OBJ et la première palette sprite. Sa valeur de retour vaut faux si la planche dépasse ce format. Pour les mises à jour volumineuses, éteins l'affichage pendant le transfert.
+- Indique le chemin du PNG depuis le dossier du jeu. Pour les PNG à la racine ou directement sous **Ressources**, le nom seul suffit. Le convertisseur accepte les PNG RGB, RGBA et indexés, non entrelacés. Utilise des dimensions multiples de huit, une transparence binaire et jusqu'à quinze couleurs opaques après conversion en BGR555. Une faute dans un nom de PNG littéral fait échouer la compilation.
+- `Graphics.LoadBackground("decor.png", motVRAM, indexCouleur)` envoie tuiles 4 bpp et palette par DMA. Pour les sprites, le kit réorganise les tuiles sur des lignes de 16 tuiles. `LoadSprite(fileName)` charge une image jusqu'à 128 × 128 dans la première page OBJ et la première palette sprite. Sa valeur de retour vaut faux si la planche dépasse ce format. Pour les mises à jour volumineuses, éteins l'affichage pendant le transfert.
+- Pour dessiner un niveau défini dans le jeu, utilise une `Tilemap` avec un PNG et un tableau C# `byte[,]`. Elle gère les tuiles matérielles de 8 × 8 et 16 × 16 pixels en mode 1. [Exemple, caméra et mise à jour des cases](docs/SDK.md#carte-à-tuiles-carrées).
 - Un fichier texte sous **Ressources** produit une carte de 32 × 32 tuiles. L'index de caractère suit l'ASCII à partir de l'espace. Les cartes de *La Traversée* donnent des exemples de titre, niveau, victoire et défaite. Un fichier **.bin** peut contenir un niveau, une table HDMA ou des graphismes préparés dans un autre format. `RomResource` permet d'en obtenir l'adresse sur le bus.
 - Dépose les effets WAV dans **Audio**. Exporte en PCM mono 16 bits à 32 kHz. Le compilateur encode les blocs BRR et construit le répertoire du DSP. L'instrument 0 est une onde bouclée. Les WAV suivent à partir de 1, dans l'ordre ordinal des noms. `Audio.Initialize()` charge le pilote SPC700 une fois au démarrage. `Audio.Play(voice, instrument, pitch, volume)` utilise l'une des huit voix. La hauteur 4096 correspond à la fréquence de l'échantillon. Pour la musique, dépose un fichier MIDI 0 ou 1 dans **Audio**. Utilise des notes et du tempo, le programme 0 et jusqu'à sept notes simultanées. Le kit convertit les durées pour la région choisie. Appelle `Music.Play("theme.mid", true)` puis `Music.Update()` à chaque image. La voix 7 reste libre pour les effets. *La Traversée* utilise une mélodie MIDI et un impact WAV.
 
@@ -85,9 +87,9 @@ Le compilateur range les ressources en banques. Un binaire individuel peut occup
 
 ## Profil C# et mémoire
 
-Le kit prend en charge les classes, les constructeurs, les champs d'instance et statiques, les propriétés simples, les tableaux à une dimension, la composition, l'héritage simple et la répartition des appels virtuels dans les classes du jeu. Les tableaux vérifient les bornes. Le profil de calcul accepte les booléens et les entiers de 32 bits, les comparaisons, décalages, opérations binaires et les quatre opérations arithmétiques ordinaires. Les littéraux de chaîne résident en ROM. Les noms PNG sont résolus à la compilation. Text.Write permet aussi de placer une ligne ASCII dynamique dans une carte vidéo.
+Le kit prend en charge les classes, les constructeurs, les champs d'instance et statiques, les propriétés simples, les tableaux à une dimension et les tableaux rectangulaires de `byte`, `ushort` et `int`, la composition, l'héritage simple et la répartition des appels virtuels dans les classes du jeu. Les tableaux vérifient les bornes. Le profil de calcul accepte les booléens et les entiers de 32 bits, les comparaisons, décalages, opérations binaires et les quatre opérations arithmétiques ordinaires. Les littéraux de chaîne résident en ROM. Les noms PNG sont résolus à la compilation. Text.Write permet aussi de placer une ligne ASCII dynamique dans une carte vidéo.
 
-Les références et les valeurs des champs occupent quatre octets. Les tableaux ajoutent quatre octets pour leur longueur. Les classes participant au dispatch virtuel utilisent un identifiant de type. Les instances sont allouées en WRAM à partir de $7E2000. Alloue au début d'une scène et réutilise les objets. *La Traversée* garde ses trois obstacles pendant toute la partie. Le test vérifie que le tas reste à 52 octets utilisés pendant 1 800 images, redémarrages compris.
+Les références et les valeurs des champs occupent quatre octets. Un tableau de `byte`, `ushort` ou `int` utilise respectivement un, deux ou quatre octets par case. Son en-tête occupe quatre octets en 1D et huit en 2D. Un octet de bourrage termine les données si leur taille est impaire. Les classes participant au dispatch virtuel utilisent un identifiant de type. Les instances sont allouées en WRAM à partir de $7E2000. Alloue au début d'une scène et réutilise les objets. *La Traversée* garde ses trois obstacles pendant toute la partie. Le test vérifie que le tas reste à 52 octets utilisés pendant 1 800 images, redémarrages compris.
 
 La récursion, les interfaces, le ramasse-miettes, les chaînes générales, les génériques, les flottants, les exceptions et les bibliothèques générales .NET restent hors profil. Une instruction IL non reconnue dans une méthode atteignable donne un diagnostic avec la méthode, l'instruction et sa position. Une référence nulle, un indice invalide, une division impossible ou un tas épuisé déclenche l'arrêt sur fond rouge.
 

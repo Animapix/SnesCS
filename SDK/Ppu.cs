@@ -93,19 +93,7 @@ public static class Ppu
     /// <param name="flipY">Set to true to mirror the sprite vertically.</param>
     /// <param name="large">Set to true for the larger of the two configured sprite sizes, or false for the smaller size.</param>
     public static void SetSprite(int slot,int x,int y,int tile,int palette,int priority,bool flipX,bool flipY,bool large)
-    {
-        if(slot<0 || slot>=128) return;
-        int address=0x0200+(slot<<2);
-        Bus.Write8(address,x); Bus.Write8(address+1,y); Bus.Write8(address+2,tile);
-        int attributes=((tile>>8)&1)|((palette&7)<<1)|((priority&3)<<4);
-        if(flipX) attributes|=64;
-        if(flipY) attributes|=128;
-        Bus.Write8(address+3,attributes);
-        int table=0x0400+(slot>>2), shift=(slot&3)<<1;
-        int bits=(x>>8)&1;
-        if(large) bits|=2;
-        Bus.Write8(table,(Bus.Read8(table)&~(3<<shift))|(bits<<shift));
-    }
+        => throw new System.PlatformNotSupportedException();
 }
 
 public static class Dma

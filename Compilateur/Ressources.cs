@@ -55,6 +55,11 @@ sealed class Ressources
         textes.Add(value,descriptor);
         return descriptor;
     }
+    public int ArrayLiteral(int token, int offset, ReadOnlySpan<byte> data)
+    {
+        string key = $"$array/{token}/{offset}";
+        return addresses.TryGetValue(key, out int address) ? address : Add(key, data.ToArray());
+    }
     public byte[] TableAudio(byte[] image)
     {
         using var buffer=new MemoryStream();
@@ -139,6 +144,8 @@ sealed class Ressources
                 writer.Write(length);
                 writer.Write(count);
             }
+            writer.Write(width);
+            writer.Write(height);
             return Add(key,metadata.ToArray());
         }
     }

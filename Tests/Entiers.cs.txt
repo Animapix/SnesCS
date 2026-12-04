@@ -55,12 +55,20 @@ static class Game
         int large=c.Retirer(1);
         if(large/12345!=173955 || large%12345!=9171) return 8;
         if((-large)/12345!=-173955 || (-large)%12345!=-9171) return 9;
+        if (offset * 0 != 0 || offset * -2 != -131070 ||
+            offset * 65536 != -65536 || offset * int.MinValue != int.MinValue) return 11;
         return x;
     }
     static void Main()
     {
         SnesConsole.Initialize();
         int x = Calculer(65535);
+        for (int slot = 124; slot < 128; slot++)
+            Ppu.SetSprite(slot, slot - 128, slot, 511, 7, 3, true, true, true);
+        Ppu.SetSprite(125, 64, 88, 42, 2, 1, false, false, false);
+        Ppu.SetSprite(128, 0, 0, 0, 0, 0, false, false, false);
+        Ppu.SetSprite(-1, 0, 0, 0, 0, 0, false, false, false);
+        Ppu.SetSprite(65536 + 127, 0, 0, 0, 0, 0, false, false, false);
         while (true)
         {
             SnesConsole.WaitForFrame();

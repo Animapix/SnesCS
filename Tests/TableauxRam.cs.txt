@@ -1,0 +1,36 @@
+using SuperNes;
+
+static class Game
+{
+    static readonly byte[,] tiles = { { 1, 2, 3 }, { 4, 5, 6 } };
+
+    static void Main()
+    {
+        byte[] bytes = { 1, 254, 3 };
+        ushort[] words = { 10, 65535, 32768 };
+        int[] numbers = { -1, 1234567, int.MinValue };
+        ushort[,] terrain = new ushort[2, 3];
+        int[,] scores = { { -1, 2 }, { 300000, int.MinValue }, { 5, 6 } };
+        if (bytes[1] != 254 || words[2] != 32768 || numbers[2] != int.MinValue) return;
+        if (tiles[1, 0] != 4 || terrain[1, 2] != 0 || scores[2, 1] != 6) return;
+        if (tiles.Length != 6 || tiles.GetLength(0) != 2 || tiles.GetLength(1) != 3) return;
+        int value = numbers[1];
+        bytes[1] = (byte)value;
+        words[2] = (ushort)value;
+        numbers[2] = -value;
+        tiles[1, 0] = 255;
+        terrain[1, 2] = 65535;
+        scores[2, 1] = int.MinValue;
+        if (bytes[0] != 1 || bytes[1] != (value & 255) || bytes[2] != 3) return;
+        if (words[1] != 65535 || words[2] != (value & 65535) || numbers[2] != -1234567) return;
+        if (tiles[0, 2] != 3 || tiles[1, 0] != 255 || tiles[1, 1] != 5) return;
+        if (terrain[1, 1] != 0 || terrain[1, 2] != 65535 || scores[2, 1] != int.MinValue) return;
+        bytes[1]++;
+        terrain[1, 2]--;
+        scores[0, 0] += 80000;
+        if (bytes[1] != 136 || terrain[1, 2] != 65534 || scores[0, 0] != 79999) return;
+        var empty = new byte[0, 3];
+        if (empty.Length != 0 || empty.GetLength(1) != 3 || bytes.GetLength(0) != 3) return;
+        Bus.Write8(0x7f0000, 0xaa);
+    }
+}

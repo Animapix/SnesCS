@@ -98,6 +98,93 @@ clear_high:
  jsr upload
  rts
 
+; X points to the C# argument frame (four bytes per argument):
+; slot, x, y, tile, palette, priority, flipX, flipY, large.
+set_sprite:
+ lda $0002,x
+ bne sprite_ignore
+ lda $0000,x
+ cmp #$0080
+ bcc sprite_write
+sprite_ignore:
+ rts
+sprite_write:
+ asl
+ asl
+ tay
+ sep #$20
+ lda $0004,x
+ sta $0200,y
+ lda $0008,x
+ sta $0201,y
+ lda $000c,x
+ sta $0202,y
+ lda $0014,x
+ and #$03
+ asl
+ asl
+ asl
+ asl
+ sta $0000
+ lda $0010,x
+ and #$07
+ asl
+ ora $0000
+ sta $0000
+ lda $000d,x
+ and #$01
+ ora $0000
+ sta $0000
+ lda $0018,x
+ beq sprite_no_flip_x
+ lda $0000
+ ora #$40
+ sta $0000
+sprite_no_flip_x:
+ lda $001c,x
+ beq sprite_no_flip_y
+ lda $0000
+ ora #$80
+ sta $0000
+sprite_no_flip_y:
+ lda $0000
+ sta $0203,y
+ lda $0005,x
+ and #$01
+ sta $0000
+ lda $0020,x
+ beq sprite_small
+ lda $0000
+ ora #$02
+ sta $0000
+sprite_small:
+ rep #$20
+ lda $0000,x
+ lsr
+ lsr
+ tay
+ lda $0000,x
+ and #$0003
+ tax
+ sep #$20
+ lda #$03
+ cpx #$0000
+ beq sprite_merge
+sprite_shift:
+ asl
+ asl
+ asl $0000
+ asl $0000
+ dex
+ bne sprite_shift
+sprite_merge:
+ eor #$ff
+ and $0400,y
+ ora $0000
+ sta $0400,y
+ rep #$20
+ rts
+
 frame:
  sep #$20
 visible_wait:
