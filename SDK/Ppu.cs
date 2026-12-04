@@ -41,9 +41,15 @@ public static class SpriteSizePair
 
 public static class Ppu
 {
+    internal static int CurrentSpriteSizes = SpriteSizePair.Size32x32And64x64;
+
     /// <summary>Selects the global small and large sprite sizes using the SDK sprite tile layout in VRAM. Call during forced blank or vertical blank.</summary>
     /// <param name="sizes">One SpriteSizePair constant, shared by every sprite. SetSprite selects one size per slot with its large parameter.</param>
-    public static void SetSpriteSizes(int sizes) => Bus.Write8(Registers.OBSEL, (int)sizes);
+    public static void SetSpriteSizes(int sizes)
+    {
+        CurrentSpriteSizes = sizes;
+        Bus.Write8(Registers.OBSEL, sizes);
+    }
 
     /// <summary>Selects video mode 0 to 7. Bits 0 to 3 of largeTileMask enable large tiles for BG1 through BG4 in modes that support them.</summary>
     /// <param name="mode">Background mode, from 0 to 7.</param>

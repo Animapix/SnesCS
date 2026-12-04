@@ -21,6 +21,78 @@ public static class Graphics
         Video.LoadPalette(ReadInt32(p+8),colorIndex,32);
         return true;
     }
+    static int nextRow;
+    static int nextPalette;
+
+    /// <summary>Uploads one square PNG as a drawable OBJ image during forced blank. Returns null for incompatible assets or insufficient space.</summary>
+    /// <param name="fileName">Project-relative PNG path.</param>
+    public static SpriteImage LoadImage(string fileName) => LoadAsset(GetDescriptor(fileName), 0);
+
+    /// <summary>Uploads a sheet during forced blank. Frames are numbered across each PNG row. Returns null for incompatible dimensions or insufficient OBJ memory.</summary>
+    /// <param name="fileName">Project-relative PNG path.</param>
+    /// <param name="frameSize">Square frame width in pixels (8, 16, 32 or 64), matching the current sprite size pair.</param>
+    public static SpriteImage LoadSheet(string fileName, int frameSize)
+    {
+        if (frameSize <= 0) return null;
+        return LoadAsset(GetDescriptor(fileName), frameSize);
+    }
+
+    static SpriteImage LoadAsset(int descriptor, int requestedSize)
+    {
+        int size = requestedSize;
+        if (Bus.Read8(descriptor + 24) != 1 || nextPalette >= 8) return null;
+        int width = ReadInt32(descriptor + 60);
+        int height = ReadInt32(descriptor + 64);
+        if (size == 0)
+        {
+            if (width != height) return null;
+            size = width;
+        }
+        int pair = Ppu.CurrentSpriteSizes;
+        int small = pair < 0x60 ? 8 : pair < 0xA0 ? 16 : pair == 0xA0 ? 32 : 0;
+        int big = pair == 0 ? 16 : pair == 0x20 || pair == 0x60 || pair == 0xE0 ? 32 : pair == 0xC0 ? 0 : 64;
+        if (size <= 0 || (size != small && size != big)) return null;
+        if (width % size != 0 || height % size != 0) return null;
+
+        int side = size >> 3;
+        int firstRow = (nextRow + side - 1) & -side;
+        int sourceColumns = width / size;
+        int count = sourceColumns * (height / size);
+        int columns = 128 / size;
+        int layout = descriptor + (size == 32 ? 36 : 48);
+        bool packed = size >= 32 && ReadInt32(layout + 4) != 0;
+        if (!packed && sourceColumns < columns) columns = sourceColumns;
+        int endRow = firstRow + ((count + columns - 1) / columns) * side;
+        if (count < 1 || endRow > 32) return null;
+
+        var tiles = new int[count];
+        int source = ReadInt32(descriptor);
+        if (packed)
+            Video.LoadVram(ReadInt32(layout), firstRow << 8, ReadInt32(layout + 4));
+        else if (columns == sourceColumns)
+        {
+            int pitch = width * 4;
+            for (int row = 0; row < height / 8; row++)
+                Video.LoadVram(source + row * pitch, (firstRow + row) << 8, pitch);
+        }
+        for (int frame = 0; frame < count; frame++)
+        {
+            int tile = (firstRow + frame / columns * side) * 16 + frame % columns * side;
+            tiles[frame] = tile;
+            if (!packed && columns != sourceColumns)
+            {
+                int offset = (frame / sourceColumns * side * (width / 8) + frame % sourceColumns * side) * 32;
+                for (int row = 0; row < side; row++)
+                    Video.LoadVram(source + offset + row * width * 4, tile * 16 + row * 256, side * 32);
+            }
+        }
+        Video.LoadPalette(ReadInt32(descriptor + 8), 128 + nextPalette * 16, 32);
+        var image = new SpriteImage(tiles, nextPalette, size == big);
+        nextRow = endRow;
+        nextPalette++;
+        return image;
+    }
+
     static int loadedFrameCount;
     static int loadedFrameSize;
 
