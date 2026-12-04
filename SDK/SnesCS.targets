@@ -1,16 +1,16 @@
 <Project>
   <PropertyGroup>
     <SnesRoot>$(MSBuildThisFileDirectory)..</SnesRoot>
-    <SnesCompiler>$(SnesRoot)/Compilateur/bin/$(Configuration)/net10.0/Compilateur.dll</SnesCompiler>
+    <SnesCompiler>$(SnesRoot)/Compiler/bin/$(Configuration)/net10.0/Compiler.dll</SnesCompiler>
     <TargetFramework>net10.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <Optimize>true</Optimize>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="*.cs" Exclude="SnesConsole.cs"/>
-    <Compile Include="$(SnesRoot)/SnesConsole.cs;$(MSBuildThisFileDirectory)*.cs"/>
-    <ProjectReference Include="$(SnesRoot)/Compilateur/Compilateur.csproj" ReferenceOutputAssembly="false"/>
+    <Compile Include="*.cs"/>
+    <Compile Include="$(MSBuildThisFileDirectory)*.cs"/>
+    <ProjectReference Include="$(SnesRoot)/Compiler/Compiler.csproj" ReferenceOutputAssembly="false"/>
   </ItemGroup>
-  <Import Project="CompilerRom.targets"/>
+  <Import Project="CompileRom.targets"/>
 </Project>

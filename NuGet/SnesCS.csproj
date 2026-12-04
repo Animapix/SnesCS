@@ -11,21 +11,21 @@
     <EnableDefaultItems>false</EnableDefaultItems>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageOutputPath>$(MSBuildThisFileDirectory)paquets</PackageOutputPath>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)packages</PackageOutputPath>
   </PropertyGroup>
   <ItemGroup>
     <None Include="../LICENSE" Pack="true" PackagePath="/" />
     <None Include="_._" Pack="true" PackagePath="lib/net10.0/" />
-    <ProjectReference Include="../Compilateur/Compilateur.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="../Compiler/Compiler.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <None Include="SnesCS.targets" Pack="true" PackagePath="build/net10.0/" />
-    <None Include="../SDK/CompilerRom.targets" Pack="true" PackagePath="tools/" />
-    <None Include="../SnesConsole.cs;../SDK/*.cs" Pack="true" PackagePath="tools/api/" />
-    <None Include="../Natif/*" Pack="true" PackagePath="tools/Natif/" />
-    <None Include="../Outils/Asar/linux-x64/asar" Pack="true" PackagePath="tools/Outils/Asar/linux-x64/" />
-    <None Include="../Outils/Asar/linux-arm64/asar" Pack="true" PackagePath="tools/Outils/Asar/linux-arm64/" />
-    <None Include="../Outils/Asar/osx-universal/asar" Pack="true" PackagePath="tools/Outils/Asar/osx-universal/" />
-    <None Include="../Outils/Asar/*" Pack="true" PackagePath="tools/Outils/Asar/" />
-    <None Include="../Compilateur/bin/$(Configuration)/net10.0/Compilateur.dll;../Compilateur/bin/$(Configuration)/net10.0/Compilateur.runtimeconfig.json;../Compilateur/bin/$(Configuration)/net10.0/Compilateur.deps.json" Pack="true" PackagePath="tools/compiler/" />
+    <None Include="../SDK/CompileRom.targets" Pack="true" PackagePath="tools/" />
+    <None Include="../SDK/*.cs" Pack="true" PackagePath="tools/api/" />
+    <None Include="../Native/*" Pack="true" PackagePath="tools/Native/" />
+    <None Include="../Tools/Asar/linux-x64/asar" Pack="true" PackagePath="tools/Tools/Asar/linux-x64/" />
+    <None Include="../Tools/Asar/linux-arm64/asar" Pack="true" PackagePath="tools/Tools/Asar/linux-arm64/" />
+    <None Include="../Tools/Asar/osx-universal/asar" Pack="true" PackagePath="tools/Tools/Asar/osx-universal/" />
+    <None Include="../Tools/Asar/*" Pack="true" PackagePath="tools/Tools/Asar/" />
+    <None Include="../Compiler/bin/$(Configuration)/net10.0/Compiler.dll;../Compiler/bin/$(Configuration)/net10.0/Compiler.runtimeconfig.json;../Compiler/bin/$(Configuration)/net10.0/Compiler.deps.json" Pack="true" PackagePath="tools/compiler/" />
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

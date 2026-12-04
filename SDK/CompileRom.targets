@@ -1,0 +1,19 @@
+<Project>
+  <PropertyGroup>
+    <SnesCartridge Condition="'$(SnesCartridge)'==''">Standard</SnesCartridge>
+    <SnesRegion Condition="'$(SnesRegion)'==''">NTSC</SnesRegion>
+    <SnesTitle Condition="'$(SnesTitle)'==''">SNESCS</SnesTitle>
+  </PropertyGroup>
+  <Target Name="CompilerRom" AfterTargets="Build">
+    <WriteLinesToFile File="$(IntermediateOutputPath)snes-cartridge.txt" Lines="$(SnesCartridge);$(SnesRegion);$(SnesTitle);$(SnesCode)" Overwrite="true" Encoding="UTF-8"/>
+    <WriteLinesToFile File="$(IntermediateOutputPath)snes-sheets.txt" Lines="@(SnesSpriteSheet->'%(FullPath)|%(FrameSize)')" Overwrite="true" Encoding="UTF-8"/>
+    <Exec ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" Command="dotnet &quot;$(SnesCompiler)&quot; &quot;$(TargetPath)&quot; &quot;$(SnesRoot)&quot; &quot;$(MSBuildProjectDirectory)&quot; &quot;$(MSBuildProjectDirectory)/$(IntermediateOutputPath)snes-cartridge.txt&quot; &quot;$(MSBuildProjectDirectory)/$(IntermediateOutputPath)snes-sheets.txt&quot;">
+      <Output TaskParameter="ConsoleOutput" ItemName="_SnesCompilerOutput" />
+      <Output TaskParameter="ExitCode" PropertyName="_SnesCompilerExitCode" />
+    </Exec>
+    <Error Condition="'$(_SnesCompilerExitCode)' != '0' and '@(_SnesCompilerOutput->Count())' != '0'" Code="SNES001" Text="@(_SnesCompilerOutput, ' ')" />
+    <Error Condition="'$(_SnesCompilerExitCode)' != '0' and '@(_SnesCompilerOutput->Count())' == '0'" Code="SNES001" Text="Le compilateur SnesCS a quitté avec le code $(_SnesCompilerExitCode)." />
+  </Target>
+</Project>
+
+

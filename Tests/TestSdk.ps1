@@ -1,0 +1,112 @@
+param([Parameter(Mandatory=$true)][string]$Mesen)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+$dotnet = (Get-Command dotnet.exe).Source
+$Mesen = (Resolve-Path -LiteralPath $Mesen).ProviderPath
+$work = Join-Path ([IO.Path]::GetTempPath()) ("SnesCS test " + [guid]::NewGuid())
+$template = Join-Path $root 'Templates/Game'
+$project = Join-Path $work 'Templates/Game'
+New-Item -ItemType Directory -Force -Path $project | Out-Null
+function Build-Rom {
+    & $dotnet build SnesGame.csproj --disable-build-servers --nologo
+    if ($LASTEXITCODE) { throw "Echec de compilation dans $project" }
+}
+function Test-Rom($script) {
+    $rom = 'bin/Debug/net10.0/SnesGame.sfc'
+    $p = Start-Process -FilePath $Mesen -WorkingDirectory $project -WindowStyle Hidden -Wait -PassThru -ArgumentList "--testRunner --timeout=12 $rom $script"
+    if ($p.ExitCode -ne 0) { throw "Mesen : code $($p.ExitCode) ($script)" }
+}
+Push-Location $project
+try {
+    Copy-Item "$template/*.cs","$template/SnesGame.csproj","$template/Directory.Build.targets" .
+    Copy-Item -LiteralPath "$template/Resources" -Destination $project -Recurse
+    Copy-Item -LiteralPath "$root/NuGet/NuGet.Config" -Destination $work
+    New-Item -ItemType Directory -Path "$work/Compiler" | Out-Null
+    Copy-Item "$root/Compiler/*.cs","$root/Compiler/*.csproj" "$work/Compiler"
+    Copy-Item -LiteralPath "$root/SDK","$root/Native" -Destination $work -Recurse
+    $env:PATH = "$(Split-Path $dotnet);$env:SystemRoot\System32;$env:SystemRoot"
+    $env:DOTNET_CLI_HOME = Join-Path $work 'profil'
+    $env:NUGET_PACKAGES = Join-Path $work 'packages'
+    $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+    $env:DOTNET_NOLOGO = '1'
+    foreach ($name in 'SNES_BASH','PVSNESLIB_HOME','MSYSTEM','MESEN_EXE') {
+        [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+    }
+    $source = [IO.File]::ReadAllText("$project\Player.cs")
+    $pattern = 'const int Speed\s*=\s*\d+\s*;'
+    if ($source -notmatch $pattern) { throw 'Constante Speed introuvable dans Player.cs' }
+    $lua = [IO.File]::ReadAllText("$PSScriptRoot\Gameplay\two-players.lua")
+    foreach ($speed in 2,4) {
+        [IO.File]::WriteAllText("$project\Player.cs", ($source -replace $pattern,"const int Speed = $speed;"))
+        [IO.File]::WriteAllText("$project\test.lua", "local speed = $speed" + [Environment]::NewLine + $lua)
+        Build-Rom
+        Test-Rom 'test.lua'
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $hash = [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes("$project\bin\Debug\net10.0\SnesGame.sfc"))).Replace("-","") }
+        finally { $sha.Dispose() }
+        if ($speed -eq 2) { $original = $hash }
+        elseif ($hash -eq $original) { throw 'ROM identique apres changement de vitesse' }
+        Write-Host "Vitesse $speed validee dans Mesen. SHA-256 $hash"
+    }
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Compiler\Integers.cs.txt"))
+    Copy-Item "$PSScriptRoot\Compiler\integers.lua" integers.lua
+    Build-Rom
+    Test-Rom 'integers.lua'
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Compiler\RamArrays.cs.txt"))
+    Copy-Item "$PSScriptRoot\Compiler\ram-arrays.lua" ram-arrays.lua
+    Build-Rom
+    Test-Rom 'ram-arrays.lua'
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Graphics\Tilemap.cs.txt"))
+    Copy-Item "$PSScriptRoot\Graphics\tilemap.lua" tilemap.lua
+    Build-Rom
+    Test-Rom 'tilemap.lua'
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Gameplay\ActiveArea.cs.txt"))
+    Copy-Item "$PSScriptRoot\Shared\success-marker.lua" success-marker.lua
+    Build-Rom
+    Test-Rom 'success-marker.lua'
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Gameplay\CollisionGroup.cs.txt"))
+    Build-Rom
+    Test-Rom 'success-marker.lua'
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Graphics\SpriteFrames.cs.txt"))
+    Build-Rom
+    Test-Rom 'success-marker.lua'
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\LDtk\LdtkFields.cs.txt"))
+    Copy-Item "$PSScriptRoot\LDtk\LdtkFields.ldtk" Fixture.ldtk
+    Copy-Item "$PSScriptRoot\LDtk\LdtkTiles.ldtk" Tiles.ldtk
+    Copy-Item "$PSScriptRoot\LDtk\ldtk-fields.lua" ldtk-fields.lua
+    Build-Rom
+    Test-Rom 'ldtk-fields.lua'
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\LDtk\Stream.cs.txt"))
+    Copy-Item "$PSScriptRoot\LDtk\Stream.ldtk","$PSScriptRoot\LDtk\stream.lua" .
+    Build-Rom
+    Test-Rom 'stream.lua'
+    New-Item -ItemType Directory -Path "$work/Tools" | Out-Null
+    Copy-Item -LiteralPath "$root/Tools/Asar" -Destination "$work/Tools" -Recurse
+    New-Item -ItemType Directory Sounds | Out-Null
+    Copy-Item "$root\Examples\TheCrossing\Audio\impact.wav" Sounds
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Audio\AudioWav.cs.txt"))
+    Copy-Item "$PSScriptRoot\Audio\audio-wav.lua" audio-wav.lua
+    Build-Rom
+    Test-Rom 'audio-wav.lua'
+    Copy-Item "$PSScriptRoot\Audio\Chord.mid" Sounds
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Audio\MusicChord.cs.txt"))
+    Copy-Item "$PSScriptRoot\Audio\music-chord.lua" music-chord.lua
+    Build-Rom
+    Test-Rom 'music-chord.lua'
+    Write-Host 'Entiers 32 bits, division, tableaux, champs statiques, appels virtuels et allocations valides.'
+    [IO.File]::WriteAllText("$project\Game.cs", 'class Game { static void Main() => System.Console.WriteLine("PC"); }')
+    $diagnostic = & $dotnet build SnesGame.csproj --disable-build-servers --nologo
+    if ($LASTEXITCODE -eq 0 -or ($diagnostic -join ' ') -notmatch 'Game.Main, IL_[0-9A-F]+') {
+        throw 'Diagnostic IL attendu pour le programme hors profil.'
+    }
+    Write-Host 'Instruction hors profil refusee avec methode et position IL.'
+    $success = $true
+}
+finally {
+    Pop-Location
+    if ($success -and (Split-Path $work -Parent) -eq ([IO.Path]::GetTempPath().TrimEnd('\'))) {
+        Remove-Item -LiteralPath $work -Recurse -Force
+    } else { Write-Host "Copie de diagnostic : $work" }
+}
+
+

@@ -178,7 +178,7 @@ Une cadence répartit du travail sur plusieurs mises à jour du jeu. Elle démar
 
 - `bool Play(string fileName, bool loop)` — Sélectionne le MIDI par son chemin relatif au projet, arrête la séquence précédente et prépare la lecture. repeter active la boucle. Renvoie true pour une séquence reconnue et false si le descripteur est d’un autre type.
 - `void Stop()` — Coupe les voix actives de la séquence et remet la lecture à l’arrêt.
-- `void Update()` — Envoie aux voix 0 à 6 les événements arrivés à échéance selon l’horloge du SPC700. Appeler après chaque `WaitForFrame()`. Un appel tardif rattrape le temps écoulé, mais les attaques sont émises au moment de cet appel. Le compteur matériel du pilote standard boucle après 2,56 secondes. Pour une suspension prolongée, arrêter puis relancer la musique. Avec un pilote personnalisé `ProgrammeAudio.spc`, le séquenceur conserve une avance d’une image par appel.
+- `void Update()` — Envoie aux voix 0 à 6 les événements arrivés à échéance selon l’horloge du SPC700. Appeler après chaque `WaitForFrame()`. Un appel tardif rattrape le temps écoulé, mais les attaques sont émises au moment de cet appel. Le compteur matériel du pilote standard boucle après 2,56 secondes. Pour une suspension prolongée, arrêter puis relancer la musique. Avec un pilote personnalisé `AudioDriver.spc`, le séquenceur conserve une avance d’une image par appel.
 
 ### Banque d’instruments MIDI
 
@@ -213,7 +213,7 @@ Le compilateur accepte un point de boucle WAV au format RIFF `smpl` (une boucle 
 
 ## Registers
 
-Chaque constante est une adresse entière en banque 00. Les noms figurent dans l’ordre des adresses. Pour un registre de DMA du canal n, ajoute `n << 4` à l’adresse du canal 0. Consulte le manuel matériel pour le sens de chaque bit et les restrictions de lecture et d’écriture. [Couverture et références matérielles](../COUVERTURE.md)
+Chaque constante est une adresse entière en banque 00. Les noms figurent dans l’ordre des adresses. Pour un registre de DMA du canal n, ajoute `n << 4` à l’adresse du canal 0. Consulte le manuel matériel pour le sens de chaque bit et les restrictions de lecture et d’écriture. [Couverture et références matérielles](HARDWARE-COVERAGE.md)
 
 | Adresses | Constantes successives de Registers |
 |---|---|
@@ -337,13 +337,15 @@ Les champs publics `X` et `Y` contiennent les coordonnées du pivot en pixels. L
 
 ## Ressources
 
-Les PNG sont référencés par leur chemin relatif au projet. Un PNG situé à la racine ou directement dans `Ressources` est également accessible par son nom de fichier.
+Les PNG sont référencés par leur chemin relatif au projet. Un PNG situé à la racine ou directement dans `Resources` est également accessible par son nom de fichier.
+
+Les projets existants peuvent conserver les dossiers `Ressources`, `Assembleur`, `Programmes` et `Cartouches`. Le compilateur les lit comme leurs équivalents `Resources`, `Assembly`, `Programs` et `Cartridges`. Il accepte aussi les anciens noms de fichiers `ProgrammeAudio.spc` et `DonneesPuce.bin`. Si les deux versions d’un même fichier facultatif sont présentes à la racine du jeu, `AudioDriver.spc` et `ChipData.bin` ont priorité.
 
 | Fichier du projet | Préparation et utilisation |
 |---|---|
-| `Ressources/*.png` | PNG non entrelacé, RGB/RGBA 8 bits ou indexé. Largeur et hauteur multiples de 8, au plus 65 536 pixels. Utilise une transparence binaire et jusqu’à 15 couleurs opaques après conversion en couleur 15 bits. Un PNG à la racine du jeu est aussi accepté. |
-| `Ressources/*.txt` | Jusqu’à 32 lignes de 32 caractères ASCII imprimables. Produit un fichier `.map` de même nom, une carte de 2 048 octets. Charge séparément les tuiles de la police, dans l’ordre ASCII à partir de l’espace, et configure la couche de fond pour afficher la carte. |
-| `Ressources/*.bin` | Données brutes de 1 à 32 768 octets. Obtiens leur adresse avec `[RomResource(fileName)]` et lis-les avec `Bus.Read8`, ou transfère-les par DMA. |
+| `Resources/*.png` | PNG non entrelacé, RGB/RGBA 8 bits ou indexé. Largeur et hauteur multiples de 8, au plus 65 536 pixels. Utilise une transparence binaire et jusqu’à 15 couleurs opaques après conversion en couleur 15 bits. Un PNG à la racine du jeu est aussi accepté. |
+| `Resources/*.txt` | Jusqu’à 32 lignes de 32 caractères ASCII imprimables. Produit un fichier `.map` de même nom, une carte de 2 048 octets. Charge séparément les tuiles de la police, dans l’ordre ASCII à partir de l’espace, et configure la couche de fond pour afficher la carte. |
+| `Resources/*.bin` | Données brutes de 1 à 32 768 octets. Obtiens leur adresse avec `[RomResource(fileName)]` et lis-les avec `Bus.Read8`, ou transfère-les par DMA. |
 | `*.wav` | WAV PCM mono 16 bits à 22 050, 32 000 ou 44 100 Hz. Le compilateur rééchantillonne les sources à 22 050 et 44 100 Hz vers 32 000 Hz avant l’encodage BRR. Les WAV directement sous `Audio/` conservent leurs indices à partir de 1 dans l’ordre ordinal des noms. Les WAV des autres dossiers sont inclus sur référence et accessibles par chemin. L’instrument 0 est réservé à l’onde intégrée. L’ensemble doit tenir en RAM audio. |
 | `*.mid`, `*.midi` | MIDI 0 ou 1 en ticks par noire. Exporte les notes et le tempo avec le programme 0, au plus sept notes simultanées et des fins de notes explicites. Le compilateur convertit les durées pour la région choisie. |
 
@@ -358,7 +360,7 @@ Ces deux attributs décrivent une méthode au compilateur de ROM. Leur argument 
 
 Les ressources PNG génèrent les suffixes `.tiles` (tuiles) et `.pal` (palette).
 
-Les fichiers `Assembleur/*.asm` sont liés au code 65816. Une routine appelée par attribut entre et sort avec A, X et Y sur 16 bits, DBR et page directe à zéro, et retourne par RTS. Un gestionnaire d’interruption doit préserver les registres et retourner par RTI. Les programmes destinés à un autre processeur vont sous `Programmes/*.asm` et sont assemblés séparément avec Asar. [Interruptions et modes vidéo](../Exemples/ModesVideo) · [Programme pour le Super FX](../Exemples/CartoucheSuperFX)
+Les fichiers `Assembly/*.asm` sont liés au code 65816. Une routine appelée par attribut entre et sort avec A, X et Y sur 16 bits, DBR et page directe à zéro, et retourne par RTS. Un gestionnaire d’interruption doit préserver les registres et retourner par RTI. Les programmes destinés à un autre processeur vont sous `Programs/*.asm` et sont assemblés séparément avec Asar. [Interruptions et modes vidéo](../Examples/VideoModes) · [Programme pour le Super FX](../Tests/Hardware/SuperFXCartridge)
 
 ## Compilation
 
@@ -368,7 +370,7 @@ Dans le fichier `.csproj` du jeu, les propriétés suivantes vont dans `<Propert
 |---|---|---|
 | `SnesTitle` | `SNESCS` | Titre ASCII dans l’en-tête, jusqu’à 21 caractères. Le nom du fichier de sortie suit le nom de l’assembly du projet. |
 | `SnesRegion` | `NTSC` | Choisis `PAL` ou `NTSC`. Un déplacement exprimé en pixels par image dépend de la cadence de la console. |
-| `SnesCartridge` | `Standard` | Choisit le profil de cartouche. La liste présente les cartes mémoire, les coprocesseurs et les opérations effectivement testées pour chacun. [Profils et couverture matérielle](../COUVERTURE.md) |
+| `SnesCartridge` | `Standard` | Choisit le profil de cartouche. La liste présente les cartes mémoire, les coprocesseurs et les opérations effectivement testées pour chacun. [Profils et couverture matérielle](HARDWARE-COVERAGE.md) |
 | `SnesCode` | Sélection automatique | `MultiBanque` force le placement du code sur plusieurs banques. Une méthode individuelle doit tenir dans 32 Kio. |
 
 ## Mémoire

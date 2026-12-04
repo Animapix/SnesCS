@@ -65,7 +65,7 @@ try:
         raise RuntimeError("WRAM indisponible")
     wram=(c.c_ubyte*size).from_address(core.retro_get_memory_data(2))
     print(info.name.decode(),info.version.decode(),rom.stem,"résultat",wram[0x12004],"signature",wram[0x12005],"pic PCM",peak)
-    if rom.stem=="LaTraversee":
+    if rom.stem=="TheCrossing":
         if peak<100: raise RuntimeError("Sortie PCM silencieuse")
     elif tuple(wram[0x12004:0x12006])!=(42,0xa7):
         raise RuntimeError("Résultat de cartouche incorrect")

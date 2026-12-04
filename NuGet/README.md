@@ -47,4 +47,4 @@ Un calque de tuiles LDtk peut mesurer jusqu’à 8 192 × 256 pixels. Au-delà d
 
 ## Licence et sources
 
-[Sources du SDK et contributions](https://github.com/Animapix/SnesCS). Les fichiers Animapix sont sous MPL 2.0. Les notices d’Asar sont incluses sous `tools/Outils/Asar`.
+[Sources du SDK et contributions](https://github.com/Animapix/SnesCS). Les fichiers Animapix sont sous MPL 2.0. Les notices d’Asar sont incluses sous `tools/Tools/Asar`.

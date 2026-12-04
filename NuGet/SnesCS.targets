@@ -1,11 +1,11 @@
 <Project>
   <PropertyGroup>
     <SnesRoot>$(MSBuildThisFileDirectory)../../tools</SnesRoot>
-    <SnesCompiler>$(SnesRoot)/compiler/Compilateur.dll</SnesCompiler>
+    <SnesCompiler>$(SnesRoot)/compiler/Compiler.dll</SnesCompiler>
     <Optimize>true</Optimize>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(SnesRoot)/api/*.cs" Link="SnesCS/%(Filename)%(Extension)" />
   </ItemGroup>
-  <Import Project="$(SnesRoot)/CompilerRom.targets" />
+  <Import Project="$(SnesRoot)/CompileRom.targets" />
 </Project>

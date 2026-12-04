@@ -1,0 +1,8 @@
+<Project>
+  <!-- Compile the checked-out demo against this SDK. The NuGet template ships only SnesGame.csproj. -->
+  <ItemGroup>
+    <PackageReference Remove="SnesCS" />
+    <Compile Remove="@(Compile)" />
+  </ItemGroup>
+  <Import Project="../../SDK/SnesCS.targets" />
+</Project>

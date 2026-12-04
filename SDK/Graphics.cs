@@ -8,7 +8,7 @@ public static class Graphics
         Bus.Read8(p) | (Bus.Read8(p+1)<<8) | (Bus.Read8(p+2)<<16) | (Bus.Read8(p+3)<<24);
 
     /// <summary>Loads PNG tiles into VRAM at the given word address and loads their 16 colors starting at colorIndex. Returns true if the tiles were loaded. Call during vertical blank or forced blank.</summary>
-    /// <param name="fileName">Project-relative PNG path or the file name of a PNG in the project root or Ressources folder.</param>
+    /// <param name="fileName">Project-relative PNG path or the file name of a PNG in the project root or Resources folder.</param>
     /// <param name="vramWordAddress">Destination tile address in VRAM, measured in 16-bit words.</param>
     /// <param name="colorIndex">First palette entry for the 16 background colors.</param>
     public static bool LoadBackground(string fileName,int vramWordAddress,int colorIndex)
@@ -143,7 +143,7 @@ public static class Graphics
     public static bool CullSprite(int slot, int x, int y, int width, int height) => throw new System.PlatformNotSupportedException();
 
     /// <summary>Loads PNG sprite tiles at the start of VRAM and their palette at color index 128. Returns false if the resource has no sprite tiles. Call during vertical blank or forced blank.</summary>
-    /// <param name="fileName">Project-relative PNG path, such as Graphics/hero.png, or the file name of a PNG in the project root or Ressources folder.</param>
+    /// <param name="fileName">Project-relative PNG path, such as Graphics/hero.png, or the file name of a PNG in the project root or Resources folder.</param>
     public static bool LoadSprite(string fileName)
     {
         int p=GetDescriptor(fileName);
@@ -154,7 +154,7 @@ public static class Graphics
     }
 
     /// <summary>Loads a PNG sheet of square frames, ordered left to right and then top to bottom. Call during forced or vertical blank. Returns false if the sheet does not fit the requested layout.</summary>
-    /// <param name="fileName">Project-relative PNG path, or a PNG file name in the project root or Ressources folder.</param>
+    /// <param name="fileName">Project-relative PNG path, or a PNG file name in the project root or Resources folder.</param>
     /// <param name="frameSize">Width and height of each frame in pixels. Use 32 for up to 16 frames or 64 for up to 4.</param>
     public static bool LoadSprite(string fileName, int frameSize)
     {

@@ -1,4 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><SnesCartridge>SA1</SnesCartridge><SnesTitle>SNESCS SA1</SnesTitle></PropertyGroup>
-  <Import Project="../../SDK/SnesCS.targets"/>
-</Project>

@@ -3,7 +3,7 @@ namespace SuperNes;
 
 public static class Audio
 {
-    [Routine65816("installer_audio")]
+    [Routine65816("install_audio_driver")]
     static void Install() => throw new System.PlatformNotSupportedException();
 
     /// <summary>Installs the audio driver on the SPC700 and initializes the mixer. Call once before playing the first sound.</summary>

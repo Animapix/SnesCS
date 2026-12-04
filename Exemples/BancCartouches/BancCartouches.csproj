@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <SnesCartridge Condition="'$(SnesCartridge)'==''">OBC1</SnesCartridge>
-    <SnesTitle>SNESCS TEST PUCE</SnesTitle>
-    <DefineConstants>$(DefineConstants);$(SnesCartridge.Replace('-','_'))</DefineConstants>
-    <AssemblyName>Banc-$(SnesCartridge)</AssemblyName>
-  </PropertyGroup>
-  <Import Project="../../SDK/SnesCS.targets"/>
-</Project>

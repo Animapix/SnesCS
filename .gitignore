@@ -1,11 +1,13 @@
 bin/
 obj/
+Games/
 Mes jeux/
-NuGet/paquets/*
-!NuGet/paquets/.gitkeep
+NuGet/packages/*
+!NuGet/packages/.gitkeep
 *.nupkg
 *.sfc
 .vs/
+.vscode/
 *.user
 __pycache__/
 Thumbs.db

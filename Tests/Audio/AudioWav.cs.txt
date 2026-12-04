@@ -1,0 +1,14 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Audio.Initialize();
+        if (Audio.Play(6, "mushroom.png", 4096, 80)) return;
+        if (!Audio.Play("Sounds/impact.wav")) return;
+        if (!Audio.Play(6, "Sounds/impact.wav", 3072, 60)) return;
+        Bus.Write8(0x7f0000, 1);
+    }
+}

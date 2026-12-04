@@ -1,4 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><SnesTitle>SNESCS DEUX JOUEURS</SnesTitle></PropertyGroup>
-  <Import Project="SDK/SnesCS.targets"/>
-</Project>

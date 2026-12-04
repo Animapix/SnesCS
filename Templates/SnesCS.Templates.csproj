@@ -17,10 +17,10 @@
     <NoDefaultExcludes>true</NoDefaultExcludes>
   </PropertyGroup>
   <ItemGroup>
-    <None Include="Jeu/.template.config/template.json" Pack="true" PackagePath="content/jeu/.template.config/" />
-    <None Include="Jeu/README.md;Jeu/Game.cs;Jeu/JeuSnes.csproj;Jeu/Player.cs" Pack="true" PackagePath="content/jeu/" />
-    <None Include="../Ressources/champignon.png" Pack="true" PackagePath="content/jeu/Ressources/" />
-    <None Include="../LICENSE" Pack="true" PackagePath="content/jeu/" />
+    <None Include="Game/.template.config/template.json" Pack="true" PackagePath="content/game/.template.config/" />
+    <None Include="Game/README.md;Game/Game.cs;Game/SnesGame.csproj;Game/Player.cs" Pack="true" PackagePath="content/game/" />
+    <None Include="Game/Resources/mushroom.png" Pack="true" PackagePath="content/game/Resources/" />
+    <None Include="../LICENSE" Pack="true" PackagePath="content/game/" />
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

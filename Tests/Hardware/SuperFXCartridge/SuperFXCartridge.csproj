@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><SnesCartridge>SuperFX</SnesCartridge><SnesTitle>SNESCS SUPERFX</SnesTitle></PropertyGroup>
+  <Import Project="../../../SDK/SnesCS.targets"/>
+</Project>

@@ -10,11 +10,28 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - run: dotnet build Exemples/LaTraversee/LaTraversee.csproj -c Release
+      - run: dotnet build Examples/TheCrossing/TheCrossing.csproj -c Release
       - run: dotnet pack NuGet/SnesCS.csproj -c Release -o dist
       - run: dotnet pack Templates/SnesCS.Templates.csproj -c Release -o dist
+      - name: Compiler la démo du dépôt et le projet créé avec dotnet new
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:NUGET_PACKAGES = Join-Path $env:RUNNER_TEMP 'template-packages'
+          dotnet build Templates/Game/SnesGame.csproj -c Release
+          $feed = (Resolve-Path dist).Path
+          $template = (Get-ChildItem "$feed/SnesCS.Templates.*.nupkg").FullName
+          $project = Join-Path $env:RUNNER_TEMP 'TemplateGame'
+          dotnet new install $template
+          dotnet new snes -n TemplateGame -o $project
+          dotnet restore "$project/TemplateGame.csproj" --source $feed
+          dotnet build "$project/TemplateGame.csproj" -c Release --no-restore
+          $sourceRom = Get-FileHash Templates/Game/bin/Release/net10.0/SnesGame.sfc
+          $packageRom = Get-FileHash "$project/bin/Release/net10.0/TemplateGame.sfc"
+          if ($sourceRom.Hash -ne $packageRom.Hash) { throw 'La ROM du modèle diffère de celle des sources.' }
       - shell: pwsh
-        run: (Get-FileHash Exemples/LaTraversee/bin/Release/net10.0/LaTraversee.sfc).Hash | Set-Content dist/rom.sha256
+        run: (Get-FileHash Examples/TheCrossing/bin/Release/net10.0/TheCrossing.sfc).Hash | Set-Content dist/rom.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: distribution
@@ -41,10 +58,10 @@ jobs:
           $ErrorActionPreference='Stop'
           $PSNativeCommandUseErrorActionPreference=$true
           $feed=(Get-Item dist).FullName
-          $project=Join-Path $env:RUNNER_TEMP 'Jeu avec audio'
-          Copy-Item Exemples/LaTraversee $project -Recurse
+          $project=Join-Path $env:RUNNER_TEMP 'Game with audio'
+          Copy-Item Examples/TheCrossing $project -Recurse
           Set-Location $project
-          [xml]$xml=Get-Content LaTraversee.csproj -Raw
+          [xml]$xml=Get-Content TheCrossing.csproj -Raw
           $xml.Project.RemoveChild($xml.Project.Import) | Out-Null
           $group=$xml.CreateElement('ItemGroup')
           $ref=$xml.CreateElement('PackageReference')
@@ -55,9 +72,9 @@ jobs:
           $xml.Project.AppendChild($group) | Out-Null
           $xml.Project.PropertyGroup.AppendChild($xml.CreateElement('TargetFramework')).InnerText='net10.0'
           $xml.Project.PropertyGroup.AppendChild($xml.CreateElement('OutputType')).InnerText='Exe'
-          $xml.Save((Join-Path $project 'LaTraversee.csproj'))
+          $xml.Save((Join-Path $project 'TheCrossing.csproj'))
           dotnet restore --source $feed
           dotnet build -c Release --no-restore
-          $actual=(Get-FileHash bin/Release/net10.0/LaTraversee.sfc).Hash
+          $actual=(Get-FileHash bin/Release/net10.0/TheCrossing.sfc).Hash
           if ($actual -ne (Get-Content "$feed/rom.sha256")) { throw "ROM différente : $actual" }
           Write-Host "ROM audio identique : $actual"

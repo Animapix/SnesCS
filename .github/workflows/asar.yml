@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'Outils/Asar/asar-v1.91-sources.zip'
+      - 'Tools/Asar/asar-v1.91-sources.zip'
       - '.github/workflows/asar.yml'
 permissions:
   contents: read
@@ -22,7 +22,7 @@ jobs:
         shell: bash
         run: |
           cd "$RUNNER_TEMP"
-          unzip -q "$GITHUB_WORKSPACE/Outils/Asar/asar-v1.91-sources.zip"
+          unzip -q "$GITHUB_WORKSPACE/Tools/Asar/asar-v1.91-sources.zip"
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             flags=("-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64" "-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0")
           else

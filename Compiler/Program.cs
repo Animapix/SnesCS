@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MPL-2.0
+using System.Reflection;
+
+try
+{
+    if(args.Length==2 && args[0]=="--verifier-65816")
+    {
+        var test=new LoRom();
+        test.Label("reset"); test.Label("interrupt");
+        var expected=new List<byte>();
+        var seen=new HashSet<byte>();
+        foreach(string row in File.ReadLines(args[1]))
+        {
+            var fields=row.Split(' ',2);
+            byte[] pattern=Convert.FromHexString(fields[0]);
+            expected.AddRange(pattern); seen.Add(pattern[0]); test.Emit(fields[1]);
+        }
+        byte[] binary=test.Finish(Cartridge.Profil("Standard"),"TEST",false,[],"");
+        if(seen.Count!=256 || !binary.AsSpan(0,expected.Count).SequenceEqual(expected.ToArray()))
+            throw new InvalidDataException("Encodage 65816 incorrect.");
+        Console.WriteLine("256 opcodes 65816 vérifiés, opérandes compris.");
+        return 0;
+    }
+    string[] settings=File.ReadAllLines(args[3]);
+    if(settings.Length is <3 or >4) throw new InvalidDataException("Paramètres de cartouche invalides.");
+    if(settings.Length==4 && settings[3]!="MultiBanque") throw new InvalidDataException("SnesCode accepte MultiBanque ou une valeur vide.");
+    var assembly = Assembly.LoadFile(Path.GetFullPath(args[0]));
+    string native = Path.Combine(args[1], "Native");
+    byte[] Construire(bool multiBanque)
+    {
+        var rom = new LoRom(multiBanque);
+        rom.Emit(File.ReadAllText(Path.Combine(native, "console.asm")));
+        var cart = Cartridge.Profil(settings[0]);
+        var assets = new Resources(args[2],cart,settings[1]=="PAL", args.Length > 4 ? args[4] : null);
+        new Translator(assembly, rom, assets).Generate();
+        string project = args[2];
+        if (rom.References("install_audio_driver"))
+        {
+            byte[] audio=AudioCompiler.Construire(project,args[1],assets.WaveFiles);
+            rom.Define("audio_image_size",audio.Length);
+            rom.Emit(File.ReadAllText(Path.Combine(native,"audio.asm")));
+            rom.Label("audio_block_table");
+            rom.Data(assets.TableAudio(audio));
+        }
+        foreach (var file in ProjectFiles.FilesIn(project, "*.asm", "Assembly", "Assembleur"))
+        {
+            try { rom.Emit(File.ReadAllText(file)); }
+            catch(Exception e) { throw new InvalidDataException($"{file} : {e.Message}",e); }
+        }
+        foreach (var file in ProjectFiles.FilesIn(project, "*.asm", "Programs", "Programmes"))
+        {
+            rom.Label(Path.GetFileNameWithoutExtension(file));
+            rom.Data(Asar.Assembler(args[1],file));
+        }
+        if (settings[1] is not ("PAL" or "NTSC")) throw new InvalidDataException($"Région inconnue : {settings[1]}");
+        string chipFile = ProjectFiles.FirstFile(project, "ChipData.bin", "DonneesPuce.bin");
+        if (cart.DonneesSPC7110 && chipFile == null)
+            chipFile = ProjectFiles.FirstFile(project, "Cartridges/SPC7110.bin", "Cartouches/SPC7110.bin");
+        return rom.Finish(cart,settings[2],settings[1]=="PAL",assets.Banks,chipFile);
+    }
+    byte[] image;
+    bool force=settings.Length==4;
+    try { image=Construire(force); }
+    catch(BanquePleineException) when(!force) { image=Construire(true); }
+    string output = Path.ChangeExtension(args[0], ".sfc");
+    string temporary = output + "." + Guid.NewGuid() + ".tmp";
+    try { File.WriteAllBytes(temporary, image); File.Move(temporary, output, true); }
+    finally { File.Delete(temporary); }
+    Console.WriteLine($"ROM Super NES : {output} ({image.Length} octets)");
+    return 0;
+}
+catch (Exception error)
+{
+    Console.Error.WriteLine(error.Message);
+    return 1;
+}
