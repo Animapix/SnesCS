@@ -2,7 +2,7 @@
 
 Ce SDK permet de créer un jeu Super NES en C# avec .NET 10. À partir du code du jeu et de ses ressources, il produit une ROM au format `.sfc`. Le compilateur prend en charge un sous-ensemble de C#. La [couverture matérielle](COUVERTURE.md) indique ce qui a été testé en émulation.
 
-Pour retrouver une fonction, ses paramètres et un exemple de boucle de jeu, consulte la [documentation du SDK et la référence des fonctions](docs/SDK.md).
+Pour retrouver une fonction, ses paramètres et sa valeur de retour, consulte la [documentation du SDK et la référence des fonctions](docs/SDK.md).
 
 ## Mon premier jeu Super NES
 
@@ -66,8 +66,8 @@ Pour une animation de 32 × 32 pixels, charge la planche avec `Graphics.LoadSpri
 
 - Indique le chemin du PNG depuis le dossier du jeu. Pour les PNG à la racine ou directement sous **Ressources**, le nom seul suffit. Le convertisseur accepte les PNG RGB, RGBA et indexés, non entrelacés. Utilise des dimensions multiples de huit, une transparence binaire et jusqu'à quinze couleurs opaques après conversion en BGR555. Une faute dans un nom de PNG littéral fait échouer la compilation.
 - `Graphics.LoadBackground("decor.png", motVRAM, indexCouleur)` envoie tuiles 4 bpp et palette par DMA. Pour les sprites, le kit réorganise les tuiles sur des lignes de 16 tuiles. `LoadSprite(fileName)` charge une image jusqu'à 128 × 128 dans la première page OBJ et la première palette sprite. Sa valeur de retour vaut faux si la planche dépasse ce format. Pour les mises à jour volumineuses, éteins l'affichage pendant le transfert.
-- Pour dessiner un niveau défini dans le jeu, utilise une `Tilemap` avec un PNG et un tableau C# `byte[,]`. Elle gère les tuiles matérielles de 8 × 8 et 16 × 16 pixels en mode 1. [Exemple, caméra et mise à jour des cases](docs/SDK.md#carte-à-tuiles-carrées).
-- Pour peindre un niveau dans LDtk, utilise un calque Tiles et son tileset PNG. Le SDK les importe à la compilation. [Charger, afficher et interroger un calque LDtk](docs/SDK.md#importer-un-calque-ldtk).
+- Pour dessiner un niveau défini dans le jeu, utilise une `Tilemap` avec un PNG et un tableau C# `byte[,]`. Elle gère les tuiles matérielles de 8 × 8 et 16 × 16 pixels en mode 1. [Référence de Tilemap](docs/SDK.md#tilemap).
+- Pour peindre un niveau dans LDtk, utilise un calque Tiles et son tileset PNG. Le SDK les importe à la compilation. [Référence de l’import LDtk](docs/SDK.md#import-ldtk).
 - Un fichier texte sous **Ressources** produit une carte de 32 × 32 tuiles. L'index de caractère suit l'ASCII à partir de l'espace. Les cartes de *La Traversée* donnent des exemples de titre, niveau, victoire et défaite. Un fichier **.bin** peut contenir un niveau, une table HDMA ou des graphismes préparés dans un autre format. `RomResource` permet d'en obtenir l'adresse sur le bus.
 - Dépose les effets WAV dans **Audio**. Exporte en PCM mono 16 bits à 32 kHz. Le compilateur encode les blocs BRR et construit le répertoire du DSP. L'instrument 0 est une onde bouclée. Les WAV suivent à partir de 1, dans l'ordre ordinal des noms. `Audio.Initialize()` charge le pilote SPC700 une fois au démarrage. `Audio.Play(voice, instrument, pitch, volume)` utilise l'une des huit voix. La hauteur 4096 correspond à la fréquence de l'échantillon. Pour la musique, dépose un fichier MIDI 0 ou 1 dans **Audio**. Utilise des notes et du tempo, le programme 0 et jusqu'à sept notes simultanées. Le kit convertit les durées pour la région choisie. Appelle `Music.Play("theme.mid", true)` puis `Music.Update()` à chaque image. La voix 7 reste libre pour les effets. *La Traversée* utilise une mélodie MIDI et un impact WAV.
 

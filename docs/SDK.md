@@ -1,103 +1,34 @@
-# Programmer avec SnesCS
+# Référence technique du SDK SnesCS
 
-Ce guide décrit les sources du SDK sur la branche `dev`. Pour suivre les exemples avec cette version, importe le fichier `SDK/SnesCS.targets` du dépôt local dans ton projet. Les types du SDK appartiennent à l’espace de noms `SuperNes`. Dans un fichier C# de ton jeu, ajoute `using SuperNes;`.
+Les types publics appartiennent à l’espace de noms `SuperNes`. Les coordonnées et tailles sont indiquées en pixels sauf mention contraire. Les adresses de VRAM sont exprimées en mots de 16 bits.
 
-## Du projet à l’écran
+## Index
 
-Si tu préfères travailler avec un paquet local, utilise un paquet construit à partir des mêmes sources. Avec le SDK .NET 10 installé, ouvre PowerShell dans le dossier où tu ranges tes jeux. Indique le dossier contenant `SnesCS.0.3.0.nupkg`, crée un projet console, puis ajoute le paquet local.
-
-```powershell
-$paquets = 'C:\chemin\vers\SnesCS\NuGet\paquets'
-dotnet new console -n MonJeu -f net10.0 --no-restore
-cd MonJeu
-dotnet add package SnesCS --version 0.3.0 --source "$paquets"
-```
-
-Remplace le contenu de `Program.cs` par ce premier programme, qui affiche un fond vert.
-
-```csharp
-using SuperNes;
-
-static class Game
-{
-    static void Main()
-    {
-        SnesConsole.InitializeBlank();
-        Palette.SetColor(0, 0, 31, 0);
-        Video.SetBrightness(15);
-
-        while (true)
-            SnesConsole.WaitForFrame();
-    }
-}
-```
-
-Compile avec `dotnet build --no-restore -p:SnesRegion=PAL`, puis ouvre `bin/Debug/net10.0/MonJeu.sfc` dans Mesen.
-
-### Déplacer un sprite
-
-Crée un dossier `Ressources` à côté du fichier projet et copie-y le [sprite champignon](../Ressources/champignon.png). Remplace le contenu de `Program.cs` par ce code. Tu verras un seul champignon, que tu pourras déplacer à droite ou à gauche.
-
-```csharp
-using SuperNes;
-
-static class Game
-{
-    static void Main()
-    {
-        SnesConsole.InitializeBlank();
-        if (!Graphics.LoadSprite("champignon.png")) return;
-        var controller = new Controller();
-        int x = 64;
-        Graphics.DrawSprite(0, x, 96);
-        SnesConsole.WaitForFrame();
-        Video.SetBrightness(15);
-
-        while (true)
-        {
-            SnesConsole.WaitForFrame();
-            controller.Read();
-            if (controller.IsButtonDown(Button.Left) && x > 0) x--;
-            if (controller.IsButtonDown(Button.Right) && x < 224) x++;
-            Graphics.DrawSprite(0, x, 96);
-        }
-    }
-}
-```
-
-Le chargement copie le dessin en mémoire vidéo une fois. Dans la boucle, le numéro `0` désigne le même sprite à chaque image. Sa position change en pixels, depuis le coin supérieur gauche. Pour un dessin de 32 pixels sur un écran large de 256 pixels, la dernière position entièrement visible est 224. Le SDK prépare les positions en mémoire et les transmet à la console au prochain `WaitForFrame()`.
-
-## Trouver une fonction
-
-| Je veux… | Consulter |
+| Domaine | Types et rubriques |
 |---|---|
-| Démarrer le jeu, lire les boutons ou détecter un appui | [SnesConsole](#snesconsole), [Controller](#controller), [Button](#button), [Input](#input) |
-| Charger un PNG, placer un sprite ou régler ses attributs | [Graphics](#graphics), [Ppu](#ppu) |
-| Dessiner un fond, changer une couleur ou écrire du texte | [Video](#video), [Palette](#palette), [Text](#text) |
-| Tester si deux objets se touchent | [Collision](#collision) |
-| Jouer un bruitage ou une musique | [Audio](#audio), [Music](#music) |
-| Accéder à la mémoire, transférer des données ou utiliser une puce | [Bus](#bus), [Dma](#dma), [Sdd1](#sdd1), [Spc7110](#spc7110), [Registers](#registers) |
-| Ajouter des fichiers au jeu ou appeler une routine assembleur | [Ressources](#ressources), [Attributs](#attributs) |
-| Choisir une cartouche, comprendre une erreur ou les limites du C# | [Compilation](#compilation) |
-
-Les signatures ci-dessous se lisent avec le nom de la classe devant la méthode, par exemple `Video.SetBrightness(15)`. `void` indique une action sans valeur de retour. `bool` indique un résultat vrai ou faux. Un masque rassemble plusieurs choix dans un entier, à raison d’un bit par choix.
-
+| Initialisation et entrées | [SnesConsole](#snesconsole), [Controller](#controller), [Button](#button), [Input](#input) |
+| Vidéo | [Graphics](#graphics), [Video](#video), [Palette](#palette), [Ppu](#ppu), [Text](#text), [Tilemap](#tilemap) |
+| Import LDtk | [Format](#import-ldtk), [LdtkLayer](#ldtklayer), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
+| Géométrie | [Collision](#collision) |
+| Audio | [Audio](#audio), [Music](#music) |
+| Matériel | [Bus](#bus), [Dma](#dma), [Sdd1](#sdd1), [Spc7110](#spc7110), [Registers](#registers) |
+| Compilation et exécution | [Ressources](#ressources), [Attributs](#attributs), [Compilation](#compilation), [Mémoire](#mémoire) |
 
 ## SnesConsole
 
 - `void Initialize()` — À appeler une fois au démarrage. Initialise la vidéo, la mémoire des sprites et la lecture automatique des manettes, puis active l’affichage.
-- `void InitializeBlank()` prépare la vidéo, les sprites et les manettes en gardant l’écran éteint. Charge tes graphismes avec `Graphics.LoadSprite`, place ton sprite avec `Graphics.DrawSprite`, puis appelle `WaitForFrame()` et `Video.SetBrightness(15)` pour révéler la scène.
+- `void InitializeBlank()` prépare la vidéo, les sprites et les manettes en gardant l’écran éteint.
 - `void WaitForFrame()` — Attend le prochain intervalle de retour vertical (VBlank), la fin de la lecture des manettes et transfère la copie des sprites vers l’OAM par DMA. Appelle cette méthode une fois par tour de boucle.
 - `int ReadController(int port)` — Renvoie le masque des boutons actuellement enfoncés. Port 0 pour la première manette, 1 pour la seconde. Un autre numéro déclenche l’arrêt de la ROM.
 - `void SetSpritePosition(int slot, int x, int y)` — Place un sprite de la planche du jeu dans un emplacement de 0 à 127. Cette routine historique impose la tuile 4 et retourne horizontalement les emplacements impairs. Pour un PNG chargé avec LoadSprite, utilise Graphics.DrawSprite.
 
 ## Controller
 
-Crée une instance par joueur avant la boucle de jeu. L’objet mémorise deux lectures successives pour distinguer un bouton maintenu d’un nouvel appui.
+Chaque instance correspond à un port et mémorise deux lectures successives pour distinguer un bouton maintenu d’un nouvel appui.
 
-- `Controller(int port = 0)` sélectionne la première manette par défaut. Utilise `new Controller(1)` pour le deuxième joueur.
+- `Controller(int port = 0)` sélectionne la première manette par défaut. Le port 1 désigne la seconde manette.
 - `void Read()` prend un nouvel échantillon. Appelle cette méthode une fois par image, après `SnesConsole.WaitForFrame()`.
-- `bool IsButtonDown(int button)` vaut vrai tant que le bouton est enfoncé, par exemple pour déplacer le personnage.
+- `bool IsButtonDown(int button)` vaut vrai tant que le bouton est enfoncé.
 - `bool IsButtonPressed(int button)` vaut vrai à la première lecture où le bouton est enfoncé après avoir été relâché. Les boutons commencent relâchés. Plusieurs appels entre deux lectures donnent le même résultat.
 
 ## Button
@@ -131,9 +62,9 @@ Les constantes suivantes peuvent se combiner avec `|`. Pour tester un bouton mai
 
 - `bool LoadBackground(string fileName, int vramWordAddress, int colorIndex)` — Transfère les tuiles 4 bpp du PNG à l’adresse VRAM indiquée en mots et ses 16 couleurs à partir de indexCouleur en CGRAM. Renvoie true après le transfert, false pour un descripteur incompatible ou vide. Configure ensuite la carte et la base des tuiles du fond.
 - `bool LoadSprite(string fileName)` — Charge le PNG à l’adresse VRAM 0 et sa palette à l’index CGRAM 128. Renvoie true en cas de succès, false si la ressource ne fournit pas de planche OBJ (par exemple au-delà de 128 × 128). Un second chargement réutilise ces destinations.
-- `bool LoadSprite(string fileName, int frameSize)` charge une planche pendant le blanking. Passe son chemin et le côté d’une pose en pixels, par exemple `Graphics.LoadSprite("Graphics/marche.png", 32)`. Le PNG peut être horizontal ou réparti sur plusieurs lignes. Ses dimensions doivent être des multiples de la taille de pose. Une page accepte jusqu’à 16 poses de 32 × 32 ou 4 poses de 64 × 64, avec une palette commune. La méthode renvoie `false` si la taille ou la disposition demandée est incompatible.
+- `bool LoadSprite(string fileName, int frameSize)` charge une planche pendant le blanking. Passe son chemin et le côté d’une pose en pixels. Le PNG peut être horizontal ou réparti sur plusieurs lignes. Ses dimensions doivent être des multiples de la taille de pose. Une page accepte jusqu’à 16 poses de 32 × 32 ou 4 poses de 64 × 64, avec une palette commune. La méthode renvoie `false` si la taille ou la disposition demandée est incompatible.
 - `int FrameCount` donne le nombre de poses de la dernière planche chargée avec succès, ou zéro pour un sprite ordinaire.
-- `void DrawSpriteFrame(int slot, int x, int y, int frame, bool flipX = false, bool flipY = false)` affiche une pose, numérotée de gauche à droite puis de haut en bas à partir de zéro. Un index hors plage est ignoré. Le SDK choisit la taille de sprite d’après la taille de pose. Pour retourner le personnage, écris par exemple `Graphics.DrawSpriteFrame(0, x, y, pose, flipX: true)`.
+- `void DrawSpriteFrame(int slot, int x, int y, int frame, bool flipX = false, bool flipY = false)` affiche une pose, numérotée de gauche à droite puis de haut en bas à partir de zéro. Un index hors plage est ignoré. Le SDK choisit la taille de sprite d’après la taille de pose.
 - `void DrawSprite(int slot, int x, int y, bool flipX = false, bool flipY = false)` — Place la tuile 0 de la planche dans l’emplacement numero (0 à 127), aux coordonnées x et y en pixels. Utilise la palette OBJ 0, la priorité 3, la petite taille configurée et les symétries demandées. Pour les deux méthodes, `flipX` inverse gauche et droite, et `flipY` inverse haut et bas.
 
 ## Video
@@ -146,15 +77,15 @@ Les constantes suivantes peuvent se combiner avec `|`. Pour tester un bouton mai
 
 ## Palette
 
-- `void SetColor(int index, int red, int green, int blue)` — Modifie une couleur de la CGRAM à l’index 0 à 255. Chaque composante rouge, vert, bleu se donne de 0 à 31. Écris pendant le VBlank ou écran éteint. Palette.SetColor(0, 31, 0, 0) donne un fond rouge si le pixel affiche la couleur de fond.
-- `void SetColorRgb8(int index, int red, int green, int blue)` accepte les couleurs d’un sélecteur RGB, avec des composantes de 0 à 255. Le SDK arrondit chaque composante au niveau SNES le plus proche. Pour l’orange `#FF8000`, écris `Palette.SetColorRgb8(0, 255, 128, 0)`.
+- `void SetColor(int index, int red, int green, int blue)` — Modifie une couleur de la CGRAM à l’index 0 à 255. Chaque composante rouge, vert, bleu se donne de 0 à 31. Écris pendant le VBlank ou écran éteint.
+- `void SetColorRgb8(int index, int red, int green, int blue)` accepte les couleurs d’un sélecteur RGB, avec des composantes de 0 à 255. Le SDK arrondit chaque composante au niveau SNES le plus proche.
 
-- `Palette.SetColorHex(0, "#FF8000")` utilise directement une couleur de sélecteur au format `#RRGGBB`. Les lettres majuscules et minuscules sont acceptées. La méthode renvoie `true` si la couleur a été appliquée et `false` si le format est invalide.
+- `bool SetColorHex(int index, string color)` applique à l’index CGRAM indiqué une couleur au format `#RRGGBB`. Les lettres majuscules et minuscules sont acceptées. La méthode renvoie `true` si la couleur a été appliquée et `false` si le format est invalide.
 
 ## Ppu
 
 - `void SetMode(int mode, int largeTileMask)` — Sélectionne le mode de fond de 0 à 7. grandesTuiles est un masque des couches BG1 à BG4 (bits 0 à 3) pour sélectionner leurs grandes tuiles dans les modes concernés.
-- `Ppu.SetMainScreenLayers(Layer.BG1 | Layer.Sprites)` affiche le premier décor et les sprites sur l’écran principal. Combine les constantes `Layer.BG1` à `Layer.BG4` et `Layer.Sprites` avec `|`. Chaque appel remplace la sélection précédente. Utilise `Layer.None` pour masquer toutes ces couches. L’écran secondaire conserve son réglage.
+- `void SetMainScreenLayers(int layers)` sélectionne les couches visibles sur l’écran principal. Combine les constantes `Layer.BG1` à `Layer.BG4` et `Layer.Sprites` avec `|`. Chaque appel remplace la sélection précédente. Utilise `Layer.None` pour masquer toutes ces couches. L’écran secondaire conserve son réglage.
 - `void SetScreens(int mainScreen, int subScreen)` — Affecte les couches aux écrans principal et secondaire. Dans chaque masque, les bits 0 à 3 activent BG1 à BG4, le bit 4 active les sprites. Le masque 0x11 active BG1 et les sprites.
 - `void SetTilemap(int layer, int wordAddress, int size)` — Définit la carte de la couche 0 à 3 (BG1 à BG4). adresseMot est une base VRAM alignée sur 0x400 mots. taille vaut 0 pour 32 × 32 tuiles, 1 pour 64 × 32, 2 pour 32 × 64 et 3 pour 64 × 64.
 - `void SetScroll(int layer, int x, int y)` — Règle le défilement en pixels de la couche 0 à 3. La routine effectue les doubles écritures des registres horizontal et vertical.
@@ -176,7 +107,7 @@ Les constantes suivantes peuvent se combiner avec `|`. Pour tester un bouton mai
 - `void Initialize()` — Installe le pilote SPC700 et initialise les registres du mixage. Appelle cette méthode une fois avant le premier accès audio.
 - `void WriteRegister(int register, int value)` — Envoie au pilote le numéro d’un registre S-DSP et une valeur sur un octet. Attend l’accusé de réception du SPC700.
 - `void Play(int voice, int instrument, int pitch, int volume)` — Déclenche un son sur la voix 0 à 7. instrument vaut 0 pour l’onde intégrée ou le numéro d’un WAV importé. hauteur est le pas de lecture du DSP (4096 pour la fréquence d’origine, plage 0 à 16383). Un volume de 0 à 127 est appliqué aux deux canaux. Avec une musique, réserve la voix 7 aux effets.
-- `void StopVoices(int voiceMask)` — Envoie un arrêt aux voix indiquées par le masque. Par exemple, `Audio.StopVoices(1 << 7)` coupe la voix 7.
+- `void StopVoices(int voiceMask)` — Envoie un arrêt aux voix indiquées par le masque. Le bit n sélectionne la voix n.
 
 ## Music
 
@@ -207,7 +138,7 @@ Les constantes suivantes peuvent se combiner avec `|`. Pour tester un bouton mai
 
 ## Registers
 
-Chaque constante est une adresse entière en banque 00. Les noms figurent dans l’ordre des adresses. Par exemple, `Bus.Write8(Registers.TM, 0x11)` active BG1 et les sprites sur l’écran principal. Pour un registre de DMA du canal n, ajoute `n << 4` à l’adresse du canal 0. Consulte le manuel matériel pour le sens de chaque bit et les restrictions de lecture et d’écriture. [Couverture et références matérielles](../COUVERTURE.md)
+Chaque constante est une adresse entière en banque 00. Les noms figurent dans l’ordre des adresses. Pour un registre de DMA du canal n, ajoute `n << 4` à l’adresse du canal 0. Consulte le manuel matériel pour le sens de chaque bit et les restrictions de lecture et d’écriture. [Couverture et références matérielles](../COUVERTURE.md)
 
 | Adresses | Constantes successives de Registers |
 |---|---|
@@ -234,21 +165,94 @@ Chaque constante est une adresse entière en banque 00. Les noms figurent dans l
 | `0x4300` à `0x4304` | `DMAP0`, `BBAD0`, `A1T0L`, `A1T0H`, `A1B0` |
 | `0x4305` à `0x430a` | `DAS0L`, `DAS0H`, `DASB0`, `A2A0L`, `A2A0H`, `NTRL0` |
 
+## Tilemap
+
+Carte de BG1 en mode 1. Les instances partagent BG1 et la même zone de VRAM. Les identifiants suivent l’ordre des dessins du PNG, de gauche à droite puis de haut en bas. Le premier dessin a l’identifiant 1. La valeur 0 désigne une case vide.
+
+| Taille | Cases dans un écran de 256 pixels de large | Dimensions d’une page matérielle de 32 × 32 entrées | Capacité de la planche dans le SDK |
+|---|---:|---|---:|
+| 8 × 8 pixels | 32 | 256 × 256 pixels | 416 dessins |
+| 16 × 16 pixels | 16 | 512 × 512 pixels | 96 dessins |
+
+| Membre | Fonction |
+|---|---|
+| `Tilemap(int tileSize)` | Taille d’une tuile carrée en pixels, 8 ou 16. |
+| `bool Load(string png, int screenCount)` | Charge l’atlas pendant le blanking et réserve de 1 à 16 écrans de 256 pixels de large. Les dimensions du PNG doivent être multiples de la taille de tuile. Renvoie `false` pour une configuration incompatible. |
+| `void Draw(byte[,] map)` | Efface les pages réservées et écrit les identifiants du tableau en VRAM. L’ordre des indices est `[ligne, colonne]`. Chaque entrée en VRAM occupe deux octets. |
+| `void SetTile(int col, int row, int id)` | Écrit une case en VRAM pendant le blanking. Accepte les identifiants de l’atlas, y compris ceux supérieurs à 255 en mode 8 × 8. |
+| `void SetCamera(int pixels)` | Règle le défilement horizontal en pixels pendant le retour vertical. |
+| `void ShowPage(int page)` | Sélectionne un écran de 256 pixels de large, numéroté à partir de zéro. |
+| `bool LoadFont(string png)` | Charge pendant le blanking une police de 96 caractères ASCII de 8 × 8 pixels commençant par un espace transparent. Renvoie `false` si la configuration est incompatible. En mode 16 × 16, la police utilise BG2 et limite la carte à dix écrans. |
+| `void WriteText(int column, int row, string text)` | Écrit sur une grille de caractères de 8 pixels jusqu’au bord droit de la page. En mode 16 × 16, BG2 suit le défilement de BG1. |
+
+## Import LDtk
+
+Le compilateur lit le fichier `.ldtk` et le PNG référencé par le tileset pendant `dotnet build`. Le niveau doit être inclus dans le fichier projet LDtk. Les chemins sont relatifs au projet C# et les identifiants respectent la casse.
+
+### LdtkLayer
+
+Importe un calque **Tiles** peint manuellement. La grille accepte des tuiles de 8 ou 16 pixels et un atlas sans marge ni espacement. Le décor peut atteindre 4 096 × 256 pixels, dans les limites de `Tilemap`. Les tuiles doivent être alignées, sans retournement ni opacité partielle. En cas de superposition, la tuile supérieure doit couvrir tous les pixels visibles de la tuile inférieure. Les diagnostics localisent les cases en pixels depuis l’origine du calque. Les calques automatiques et IntGrid ne sont pas pris en charge.
+
+| Membre | Fonction |
+|---|---|
+| `LdtkLayer(string resource)` | Ouvre un calque avec la clé `chemin.ldtk#niveau/calque`. |
+| `Rows`, `Columns`, `TileSize` | Nombre de lignes et de colonnes en tuiles, puis côté d’une tuile en pixels. |
+| `Map` | Instance de `Tilemap` associée au calque. |
+| `bool Draw()` | Charge l’atlas et écrit le calque sur BG1 pendant le blanking forcé. Renvoie `true` si le chargement réussit. |
+| `int GetTile(int row, int column)` | Lit une case en ROM (un octet par case). Renvoie l’identifiant de la tuile, ou 0 pour une case vide ou hors limites. |
+| `bool HasTag(int row, int column, string tag)` | Indique si la tuile porte la valeur d’énumération `tag`. Renvoie `false` pour un tag inconnu ou une case vide ou hors limites. |
+
+Les indices de ligne et de colonne commencent à zéro. Les tags proviennent de l’énumération locale associée au tileset dans **Enum for tile marking**. Les associations sont stockées en ROM par tuile du tileset. Une tuile peut porter plusieurs tags.
+
+### LdtkEntities
+
+La collection regroupe les instances de tous les calques **Entities** d’un niveau, dans l’ordre importé. Les coordonnées désignent le pivot en pixels depuis l’origine du niveau, décalage du calque inclus. Les indices commencent à zéro.
+
+| Membre | Résultat |
+|---|---|
+| `LdtkEntities(string level)` | Ouvre la collection du niveau avec la clé `chemin.ldtk#niveau`. |
+| `int Count` | Nombre total d’instances. |
+| `Get(string identifier)` | Première instance de la définition nommée, ou `null`. |
+| `GetAll(string identifier)` | Nouveau tableau `LdtkEntity[]` des instances de la définition nommée, vide si aucune ne correspond. |
+| `GetAll()` | Nouveau tableau `LdtkEntity[]` de toutes les instances, vide si le niveau n’en contient aucune. |
+| `GetAt(int index)` | Instance à l’indice indiqué, ou `null` hors limites. |
+| `Find(string identifier, int startIndex = 0)` | Indice de la première correspondance à partir de `startIndex` inclus, ou −1. |
+| `GetX(int index)`, `GetY(int index)` | Coordonnée du pivot lue en ROM, ou 0 hors limites. |
+| `GetPosition(string identifier, int fallbackX = 0, int fallbackY = 0)` | Objet `LdtkPosition` contenant `X` et `Y` de la première correspondance, ou les coordonnées de repli. |
+| `Resolve(LdtkEntityRef reference)` | Instance désignée dans cette collection, ou `null` si la référence est nulle ou la cible absente. |
+
+Chaque appel à `GetAll` alloue le tableau et les objets retournés en WRAM. Les lectures par indice avec `Find`, `GetX` et `GetY` accèdent directement aux placements en ROM.
+
+### LdtkEntity
+
+Les champs publics `X` et `Y` contiennent les coordonnées du pivot en pixels. Les accesseurs identifient les champs personnalisés par leur nom exact (`name`). Le paramètre facultatif `index` vaut −1 pour un champ scalaire et commence à zéro pour un élément de tableau. En cas de champ absent, de valeur nulle, de type incompatible ou d’indice invalide, les méthodes qui acceptent `fallback` renvoient cette valeur. Les autres accesseurs d’objets renvoient `null`.
+
+| Type LDtk | Signature | Valeur |
+|---|---|---|
+| Integer | `int GetInt(string name, int fallback = 0, int index = -1)` | Entier signé de 32 bits. |
+| Boolean | `bool GetBool(string name, bool fallback = false, int index = -1)` | Booléen. |
+| Float | `int GetFloatBits(string name, int fallback = 0, int index = -1)` | Bits IEEE 754 simple précision. |
+| Float | `int GetFixed16(string name, int fallback = 0, int index = -1)` | Virgule fixe signée Q16.16. Renvoie le repli en cas de dépassement. |
+| String, Multilines | `string GetString(string name, string fallback = null, int index = -1)` | Texte UTF-8 conservant les sauts de ligne. |
+| Color | `int GetColor(string name, int fallback = 0, int index = -1)` | Entier RVB au format `0xRRGGBB`. |
+| Enum | `string GetEnum(string name, string fallback = null, int index = -1)` | Identifiant de la valeur. |
+| File path | `string GetFilePath(string name, string fallback = null, int index = -1)` | Chemin enregistré dans LDtk. |
+| Point | `LdtkPoint GetPoint(string name, int index = -1)` | `X`, `Y` en cases de grille. |
+| Tile | `LdtkTile GetTile(string name, int index = -1)` | `TilesetUid` et rectangle `X`, `Y`, `Width`, `Height` en pixels dans le tileset. |
+| Entity ref | `LdtkEntityRef GetEntityRef(string name, int index = -1)` | Identifiants `EntityIid`, `LayerIid`, `LevelIid`, `WorldIid`. |
+| Array | `int GetArrayLength(string name)` | Nombre d’éléments, valeurs nulles comprises. Renvoie 0 pour un champ scalaire ou absent. |
+
 ## Ressources
 
-Le compilateur prépare les ressources pendant `dotnet build`. Utilise le nom du fichier avec son extension dans ton code, par exemple `"champignon.png"`. Pour un PNG rangé dans un dossier de ton choix, passe son chemin depuis le projet, par exemple `Graphics.LoadSprite("Graphics/Personnages/champignon.png")`. Deux dossiers peuvent ainsi contenir des sprites du même nom. Les PNG placés directement dans `Ressources` ou à la racine restent accessibles par leur nom seul.
+Les PNG sont référencés par leur chemin relatif au projet. Un PNG situé à la racine ou directement dans `Ressources` est également accessible par son nom de fichier.
 
 | Fichier du projet | Préparation et utilisation |
 |---|---|
-| `Ressources/champignon.png` | PNG non entrelacé, RGB/RGBA 8 bits ou indexé. Largeur et hauteur multiples de 8, au plus 65 536 pixels. Utilise une transparence binaire et jusqu’à 15 couleurs opaques après conversion en couleur 15 bits. Un PNG à la racine du jeu est aussi accepté. |
-| `Ressources/titre.txt` | Jusqu’à 32 lignes de 32 caractères ASCII imprimables. Produit `titre.map`, une carte de 2 048 octets. Charge séparément les tuiles de la police, dans l’ordre ASCII à partir de l’espace, et configure la couche de fond pour afficher la carte. |
-| `Ressources/niveau.bin` | Données brutes de 1 à 32 768 octets. Obtiens leur adresse avec `[RomResource("niveau.bin")]` et lis-les avec `Bus.Read8`, ou transfère-les par DMA. |
-| `Audio/impact.wav` | WAV PCM mono 16 bits à 32 000 Hz. Le compilateur encode les échantillons en BRR. Les WAV sont numérotés à partir de 1 dans l’ordre ordinal des noms. L’instrument 0 est réservé à l’onde intégrée. L’ensemble doit tenir en RAM audio. |
-| `Audio/theme.mid` | MIDI 0 ou 1 en ticks par noire. Exporte les notes et le tempo avec le programme 0, au plus sept notes simultanées et des fins de notes explicites. Le compilateur convertit les durées pour la région choisie. |
-
-Pour afficher une carte, choisis trois emplacements compatibles entre eux : la base des tuiles en VRAM, la base de la carte en VRAM et le début de la palette en CGRAM. Le jeu **La Traversée** fournit une configuration complète. Il charge la police, active BG1 et les sprites, copie la carte de titre puis écrit une ligne de texte. [Code et ressources de La Traversée](../Exemples/LaTraversee)
-
-Pour ajouter du son, appelle `Audio.Initialize()` après le démarrage. Lance ensuite `Music.Play("theme.mid", true)` une fois au début de la scène, puis `Music.Update()` à chaque image. Avec un unique WAV nommé `impact.wav`, appelle `Audio.Play(7, 1, 4096, 80)` au moment de la collision.
+| `Ressources/*.png` | PNG non entrelacé, RGB/RGBA 8 bits ou indexé. Largeur et hauteur multiples de 8, au plus 65 536 pixels. Utilise une transparence binaire et jusqu’à 15 couleurs opaques après conversion en couleur 15 bits. Un PNG à la racine du jeu est aussi accepté. |
+| `Ressources/*.txt` | Jusqu’à 32 lignes de 32 caractères ASCII imprimables. Produit un fichier `.map` de même nom, une carte de 2 048 octets. Charge séparément les tuiles de la police, dans l’ordre ASCII à partir de l’espace, et configure la couche de fond pour afficher la carte. |
+| `Ressources/*.bin` | Données brutes de 1 à 32 768 octets. Obtiens leur adresse avec `[RomResource(fileName)]` et lis-les avec `Bus.Read8`, ou transfère-les par DMA. |
+| `Audio/*.wav` | WAV PCM mono 16 bits à 32 000 Hz. Le compilateur encode les échantillons en BRR. Les WAV sont numérotés à partir de 1 dans l’ordre ordinal des noms. L’instrument 0 est réservé à l’onde intégrée. L’ensemble doit tenir en RAM audio. |
+| `Audio/*.mid` | MIDI 0 ou 1 en ticks par noire. Exporte les notes et le tempo avec le programme 0, au plus sept notes simultanées et des fins de notes explicites. Le compilateur convertit les durées pour la région choisie. |
 
 ## Attributs
 
@@ -259,14 +263,7 @@ Ces deux attributs décrivent une méthode au compilateur de ROM. Leur argument 
 | `[RomResource(string fileName)]` sur une méthode `static int` sans paramètre | Un appel fournit l’adresse de la ressource sur le bus. Le nom est accessible dans la propriété en lecture seule `FileName` de `RomResourceAttribute`. |
 | `[Routine65816(string symbol)]` sur une méthode `static void` sans paramètre | Un appel exécute la routine assembleur portant ce symbole. La propriété en lecture seule `Symbol` appartient à `Routine65816Attribute`. |
 
-Par exemple, dans la classe du jeu, déclare la méthode suivante pour accéder à la carte produite depuis `Ressources/titre.txt`.
-
-```csharp
-[RomResource("titre.map")]
-static int TitleAddress() => 0;
-```
-
-Pendant le blanking, `Video.LoadVram(TitleAddress(), 0x4000, 2048)` place la carte au mot VRAM 0x4000. Les adresses de ressources PNG générées portent aussi les suffixes `.tiles` (tuiles) et `.pal` (palette).
+Les ressources PNG génèrent les suffixes `.tiles` (tuiles) et `.pal` (palette).
 
 Les fichiers `Assembleur/*.asm` sont liés au code 65816. Une routine appelée par attribut entre et sort avec A, X et Y sur 16 bits, DBR et page directe à zéro, et retourne par RTS. Un gestionnaire d’interruption doit préserver les registres et retourner par RTI. Les programmes destinés à un autre processeur vont sous `Programmes/*.asm` et sont assemblés séparément avec Asar. [Interruptions et modes vidéo](../Exemples/ModesVideo) · [Programme pour le Super FX](../Exemples/CartoucheSuperFX)
 
@@ -281,169 +278,8 @@ Dans le fichier `.csproj` du jeu, les propriétés suivantes vont dans `<Propert
 | `SnesCartridge` | `Standard` | Choisit le profil de cartouche. La liste présente les cartes mémoire, les coprocesseurs et les opérations effectivement testées pour chacun. [Profils et couverture matérielle](../COUVERTURE.md) |
 | `SnesCode` | Sélection automatique | `MultiBanque` force le placement du code sur plusieurs banques. Une méthode individuelle doit tenir dans 32 Kio. |
 
-### Carte à tuiles carrées
+## Mémoire
 
-Décris le niveau dans ton jeu avec un tableau C# et un PNG. Chaque nombre sélectionne un dessin du PNG, de gauche à droite puis de haut en bas. Le premier dessin porte le numéro 1. La valeur 0 laisse la case vide.
+Les tableaux à une ou deux dimensions de `byte`, `ushort` et `int` utilisent respectivement 1, 2 et 4 octets par élément. Un tableau rectangulaire ajoute huit octets de métadonnées. Les indices commencent à zéro. `GetLength(dimension)` renvoie la longueur de la dimension indiquée et `Length` le nombre total d’éléments. Les éléments numériques sont initialisés à zéro en l’absence d’initialiseur.
 
-```csharp
-SnesConsole.InitializeBlank();
-var map = new Tilemap(16);
-if (!map.Load("Graphics/forest_tiles16.png", 2)) return;
-
-byte[,] level = { { 1, 2, 3 }, { 0, 1, 0 } };
-map.Draw(level);
-Ppu.SetMainScreenLayers(Layer.BG1);
-Video.SetBrightness(15);
-```
-
-Le constructeur choisit la taille matérielle des tuiles de BG1 en mode 1. Le second argument de `Load` réserve de 1 à 16 écrans de 256 pixels de large. La largeur et la hauteur du PNG doivent être multiples de la taille choisie. `Load` renvoie `false` pour une taille de 32 pixels ou une planche incompatible.
-
-| Taille | Cases dans un écran de 256 pixels de large | Dimensions d’une page matérielle de 32 × 32 entrées | Capacité de la planche dans le SDK |
-|---|---:|---|---:|
-| 8 × 8 pixels | 32 | 256 × 256 pixels | 416 dessins |
-| 16 × 16 pixels | 16 | 512 × 512 pixels | 96 dessins |
-
-Dans les deux cas, une case occupe deux octets dans la carte en VRAM. `Draw(byte[,])` efface les pages réservées à BG1 puis dessine le tableau. Un identifiant stocké dans un `byte` va de 0 à 255. `SetTile` accepte aussi les identifiants supérieurs disponibles sur une planche 8 × 8.
-
-**Modifier une case.** Le tableau utilise l’ordre `[ligne, colonne]`. La méthode de dessin utilise l’ordre `(colonne, ligne, dessin)`. Pour retirer la tuile de la colonne 2, ligne 0, mets à jour le niveau et le décor pendant le retour vertical.
-
-```csharp
-SnesConsole.WaitForFrame();
-level[0, 2] = 0;
-map.SetTile(2, 0, 0);
-```
-
-**Déplacer la caméra.** `map.SetCamera(x)` prend une position horizontale en pixels. `map.ShowPage(1)` affiche le deuxième écran de 256 pixels. Appelle ces méthodes pendant le retour vertical. Les instances de `Tilemap` partagent BG1 et la même zone vidéo.
-
-**Afficher du texte.** Pendant que l’écran est éteint, `map.LoadFont("Graphics/letters.png")` charge un PNG de 96 caractères ASCII de 8 × 8 pixels, dont le premier est un espace transparent. Vérifie sa valeur de retour. `map.WriteText(colonne, ligne, "BRAVO")` utilise une grille de caractères de 8 pixels et s’arrête au bord droit de l’écran de 256 pixels concerné. En mode 16 × 16, la police utilise BG2 et suit la caméra. Active alors `Layer.BG1 | Layer.BG2`, avec `Layer.Sprites` si nécessaire. Avec cette police, la place disponible permet dix écrans en 16 × 16.
-
-### Tableaux modifiables en RAM
-
-Utilise `byte` pour des valeurs de 0 à 255, `ushort` pour 0 à 65 535 et `int` pour les entiers signés de 32 bits. Le type choisi détermine directement la place de chaque case en RAM. La seconde dimension correspond ici aux colonnes du niveau.
-
-```csharp
-byte[,] tiles = { { 1, 1, 1 }, { 1, 2, 0 } };
-ushort[] scores = new ushort[2];
-int[,] positions = new int[4, 2];
-
-tiles[1, 1] = 0;
-scores[0] += 100;
-positions[0, 1] = -12;
-```
-
-Les indices commencent à zéro. `tiles.GetLength(0)` donne le nombre de lignes, `tiles.GetLength(1)` le nombre de colonnes et `tiles.Length` le nombre total de cases. Les nouvelles cases valent zéro sauf si tu fournis des valeurs initiales. Une écriture change la RAM du jeu. L’affichage du décor se met à jour séparément.
-
-Un tableau `new byte[14, 96]` occupe 1 352 octets, dont huit pour ses dimensions et ses métadonnées. Alloue-le une fois, puis réutilise-le dans la boucle du jeu. Les tableaux partagent le tas de la banque WRAM `$7E` avec les objets du jeu. Un indice hors limites ou une allocation trop grande déclenche l’arrêt de sécurité du runtime.
-
-**Quel C# écrire ?** Utilise les entiers de 32 bits, les booléens, les conditions, les boucles, les classes, les champs, les constructeurs et les tableaux à une dimension et les tableaux rectangulaires de `byte`, `ushort` et `int`. Le profil prend aussi en charge l’héritage simple et les méthodes virtuelles des classes du jeu. Alloue les objets au début d’une scène et réutilise-les. Le tas en WRAM fonctionne sans ramasse-miettes. Les flottants, génériques, interfaces, exceptions, appels récursifs, manipulations générales de chaînes et bibliothèques .NET ordinaires sont hors profil. [Profil C# et mémoire](../README.md#profil-c-et-mémoire)
-
-**Quelle mémoire utiliser ?** La copie OAM du SDK occupe 0x0200 à 0x041F en WRAM basse. Le tas démarre à 0x7E2000. Le canal DMA 0 sert à l’OAM, le canal 1 aux transferts vidéo du SDK et le canal 3 à la routine S-DD1. Si tu ajoutes du HDMA, choisis ses canaux en tenant compte de ces usages.
-
-**Comment trouver l’origine d’une erreur ?**
-
-| Symptôme | Vérification |
-|---|---|
-| `dotnet build` signale `SNES001` | Lis le texte après le code. Pour une ressource, vérifie le nom, l’extension et le format du fichier indiqué. Pour une instruction C# hors profil, repère la méthode nommée dans le diagnostic. |
-| L’écran affiche le fond mais le champignon est invisible | Avec le PNG du modèle, charge `"champignon.png"` pendant le blanking, vérifie le retour de `LoadSprite`, puis utilise `Graphics.DrawSprite` dans la boucle. Un projet créé avec un ancien modèle garde sa copie de `Player.cs`. |
-| L’écran devient rouge pendant le jeu | Vérifie les indices de tableaux, les références nulles, les divisions et les allocations répétées. Le runtime signale ainsi un arrêt. |
-| Une modification semble sans effet | Recompile avec `dotnet build` et recharge le fichier `.sfc` du bon projet et de la bonne configuration dans Mesen. |
-
-Pour explorer les puces de cartouche, commence par les exemples exécutables. La sélection du profil configure la cartouche. Chaque puce conserve son propre protocole. Les résultats publiés concernent l’émulation et précisent les essais restant à faire sur console physique. [Banc de cartouches](../Exemples/BancCartouches) · [SA-1](../Exemples/CartoucheSA1) · [Couverture par puce](../COUVERTURE.md)
-
-### Importer un calque LDtk
-
-Dans le projet du jeu, place le fichier LDtk et le PNG de son tileset. Le compilateur retrouve le PNG grâce au lien enregistré dans LDtk. Une sauvegarde dans LDtk suivie d’une compilation suffit pour mettre à jour la ROM.
-
-```csharp
-SnesConsole.InitializeBlank();
-var terrain = new LdtkLayer("Levels/MushroomQuest.ldtk#Level_0/Terrain");
-if (!terrain.Draw()) return; // Call during forced blank.
-Ppu.SetMainScreenLayers(Layer.BG1);
-Video.SetBrightness(15);
-while (true) SnesConsole.WaitForFrame();
-```
-
-Dans LDtk, enregistre le projet après avoir peint tes tuiles. Dans Mushroom Quest, F5 recompile la ROM et ouvre Mesen. Si la compilation signale une case en erreur, les coordonnées du diagnostic sont en pixels depuis le coin supérieur gauche du calque.
-
-Après le signe `#`, indique les identifiants du niveau et du calque en respectant les majuscules. Le SDK conserve une case par octet en ROM. `GetTile` renvoie zéro pour une case vide ou hors limites, et 1 pour la première tuile du PNG. Le jeu choisit quels identifiants déclenchent une collision. Pour faire défiler le décor, utilise `terrain.Map.SetCamera(x)`.
-
-Cette première version importe un calque **Tiles** peint à la main dans un niveau inclus dans le fichier projet. Elle accepte une grille de 8 ou 16 pixels, un atlas PNG sans marge ni espacement et un décor horizontal de 4096 × 256 pixels maximum, dans les limites de la classe Tilemap. Utilise des tuiles opaques, alignées, sans retournement. Si deux tuiles occupent une case, la tuile du dessus doit masquer tous les pixels visibles de celle du dessous. Les auto-layers et les collisions IntGrid sont hors du périmètre de cette version.
-
-### Marquer les tuiles dans LDtk
-
-1. Dans **Project Enums**, crée une énumération locale, par exemple `TerrainTag`, et ajoute les valeurs dont le jeu a besoin, comme `Solid`, `PassThrough` ou `Spikes`.
-2. Dans **Project Tilesets**, sélectionne le tileset, puis choisis `TerrainTag` dans **Enum for tile marking**.
-3. Sélectionne une valeur et clique sur les tuiles qui doivent la porter. Chaque occurrence de ces tuiles dans le niveau hérite du tag. Une tuile peut en porter plusieurs, par exemple `Solid` et `Spikes`.
-4. Enregistre le projet LDtk et recompile le jeu.
-
-En C#, interroge le calque avec `HasTag(row, column, tag)`. Les indices commencent à zéro et désignent une ligne puis une colonne de **tuiles**. Le nom du tag respecte les majuscules. La méthode renvoie `false` pour une case vide, une position hors limites ou un tag inconnu. Les associations sont stockées en ROM par tuile du tileset.
-
-#### Exemple de plateforme traversable
-
-Le jeu peut réserver `Solid` aux blocs pleins et attribuer uniquement `PassThrough` aux plateformes que le personnage peut traverser en sautant. Dans la routine de déplacement, une fois la case cible identifiée, les tests peuvent s’écrire ainsi :
-
-```csharp
-bool solid = terrain.HasTag(row, column, "Solid");
-bool blocksSideOrCeiling = solid;
-bool supportsLanding = solid || terrain.HasTag(row, column, "PassThrough");
-```
-
-Utilise `blocksSideOrCeiling` pour arrêter le personnage contre un mur ou un plafond. Utilise `supportsLanding` à la descente, quand les pieds franchissent le bord supérieur de la case. Cette condition laisse le personnage monter à travers une plateforme puis atterrir dessus. Le SDK fournit les tags et le jeu applique les règles de mouvement.
-
-### Placer des entités dans LDtk
-
-Crée un calque de type **Entities**, définis une entité dans **Project Entities**, puis place-la dans le niveau. Pour le départ de Mushroom Quest, utilise le nom exact `PlayerStart`, un pivot en haut à gauche et une taille de 32 × 32 pixels pour représenter le champignon. Place une seule instance au-dessus du sol. Enregistre le projet et recompile.
-
-```csharp
-var entities = new LdtkEntities("Levels/MushroomQuest.ldtk#Level_0");
-var start = entities.Get("PlayerStart");
-if (start == null) return;
-int x = start.X;
-int y = start.Y;
-int speed = start.GetInt("Speed", 3);
-int frame = start.GetInt("Frame", 0);
-```
-
-Ajoute les champs personnalisés dans la définition LDtk puis règle leurs valeurs sur chaque instance. Les méthodes ci-dessous lisent les champs par nom. Pour les entiers, booléens et textes, le paramètre facultatif `fallback` fournit la valeur à utiliser si le champ manque, est nul ou a un autre type. Les noms respectent la casse. `Get` renvoie `null` si l’entité manque. Conserve cet objet pour le réutiliser.
-
-Le compilateur rassemble les placements des calques Entities du niveau dans la ROM. Les coordonnées désignent le pivot en pixels depuis l’origine du niveau, décalage du calque inclus. Le jeu choisit quel sprite afficher et quel comportement lui donner. Au chargement du niveau, utilise `Get("PlayerStart")` pour la première instance et `GetAll("Coin")` pour toutes les pièces. Le tableau suit l’ordre des placements importés et reste vide si aucune pièce ne correspond. Conserve-le pour la boucle de jeu, car chaque appel alloue un nouveau tableau en RAM.
-
-```csharp
-var coins = entities.GetAll("Coin");
-foreach (var coin in coins)
-{
-    // coin.X et coin.Y donnent la position de cette pièce dans le niveau.
-}
-```
-
-Pour des objets à ramasser, crée aussi un tableau `var collected = new bool[coins.Length];` au chargement du niveau. Chaque indice correspond à une pièce. Quand le joueur touche la pièce `i`, passe `collected[i]` à `true` et masque son sprite. Les autres pièces conservent leur état.
-
-`GetAll()` récupère les placements de tous les types. Pour parcourir les données en ROM sans créer de tableau, utilise `Find("Coin", startIndex)` avec `GetX(index)` et `GetY(index)`.
-
-#### Lire les champs personnalisés
-
-| Type dans LDtk | Lecture depuis une entité | Résultat |
-|---|---|---|
-| Integer, Boolean | `GetInt("Life")`, `GetBool("Active")` | Entier signé sur 32 bits ou booléen |
-| Float | `GetFixed16("Speed")`, `GetFloatBits("Speed")` | Entier en virgule fixe Q16.16 ou bits IEEE 754 simple précision |
-| String, Multilines | `GetString("Message")` | Texte UTF-8 avec les retours à la ligne enregistrés |
-| Color | `GetColor("Tint")` | Entier RVB au format `0xRRGGBB` |
-| Enum | `GetEnum("Behavior")` | Identifiant de la valeur, comparable à une chaîne comme `"Patrol"` |
-| File path | `GetFilePath("Image")` | Chemin tel que sauvegardé par LDtk. Le champ seul ne charge aucune ressource |
-| Point | `GetPoint("Goal")` | Objet avec `X` et `Y` en cases de grille |
-| Tile | `GetTile("Icon")` | `TilesetUid`, `X`, `Y`, `Width`, `Height`. Le rectangle est en pixels dans le tileset |
-| Entity ref | `GetEntityRef("Target")` | Identifiants `EntityIid`, `LayerIid`, `LevelIid`, `WorldIid`. Passe la référence à `entities.Resolve(reference)` sur la collection du niveau cible pour obtenir l’objet |
-
-Pour un champ **Array**, `GetArrayLength` donne le nombre de cases, y compris les éléments nuls. Utilise le même accesseur avec un index à partir de zéro :
-
-```csharp
-int count = enemy.GetArrayLength("Frames");
-if (count > 0)
-{
-    int firstFrame = enemy.GetInt("Frames", index: 0);
-}
-```
-
-Un point, une tuile ou une référence absente renvoie `null`. Lis ces objets lors de l’initialisation et conserve-les si tu les utilises à chaque image. La police du SDK affiche les glyphes ASCII imprimables. Pour un texte UTF-8 multiligne, le jeu gère les lignes et les glyphes de sa police.
-
-Pour une vitesse de 1,5 pixel par image, `GetFixed16` donne 98304. Ajoute cette vitesse à une position en Q16.16 puis utilise `position >> 16` pour dessiner en pixels. Si la valeur dépasse l’intervalle du Q16.16 signé, cette méthode renvoie le paramètre `fallback`. `GetFloatBits` permet aussi de récupérer la représentation simple précision.
+Les objets et tableaux sont alloués sur le tas en WRAM à partir de `$7E2000`, sans ramasse-miettes. Un dépassement de capacité ou un indice hors limites déclenche l’arrêt de sécurité du runtime. La copie OAM occupe les adresses `$0200` à `$041F` de la WRAM basse. Les canaux DMA utilisés par le SDK sont le 0 pour l’OAM, le 1 pour la vidéo et le 3 pour S-DD1. [Profil C# et mémoire](../README.md#profil-c-et-mémoire)
