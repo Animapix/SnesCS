@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
+#nullable enable
+using System.Diagnostics.CodeAnalysis;
+
 namespace SuperNes;
 
 /// <summary>A placed LDtk entity with its pivot coordinates and custom fields.</summary>
@@ -65,7 +68,8 @@ public sealed class LdtkEntity
     /// <param name="name">Case-sensitive LDtk field identifier.</param>
     /// <param name="fallback">Value used for missing, null or mismatched fields.</param>
     /// <param name="index">Zero-based array index. Omit for a scalar field.</param>
-    public string GetString(string name, string fallback = null, int index = -1)
+    [return: NotNullIfNotNull(nameof(fallback))]
+    public string? GetString(string name, string? fallback = null, int index = -1)
     {
         int p = ValueAddress(name, 4, index);
         if (p == 0) return fallback;
@@ -87,7 +91,8 @@ public sealed class LdtkEntity
     /// <param name="name">Case-sensitive LDtk field identifier.</param>
     /// <param name="fallback">Value used for missing, null or mismatched fields.</param>
     /// <param name="index">Zero-based array index. Omit for a scalar field.</param>
-    public string GetFilePath(string name, string fallback = null, int index = -1)
+    [return: NotNullIfNotNull(nameof(fallback))]
+    public string? GetFilePath(string name, string? fallback = null, int index = -1)
     {
         int p = ValueAddress(name, 6, index);
         if (p == 0) return fallback;
@@ -97,7 +102,7 @@ public sealed class LdtkEntity
     /// <summary>Reads the grid point.</summary>
     /// <param name="name">Case-sensitive LDtk field identifier.</param>
     /// <param name="index">Zero-based array index. Omit for a scalar field.</param>
-    public LdtkPoint GetPoint(string name, int index = -1)
+    public LdtkPoint? GetPoint(string name, int index = -1)
     {
         int p = ValueAddress(name, 7, index);
         if (p == 0) return null;
@@ -107,7 +112,7 @@ public sealed class LdtkEntity
     /// <summary>Reads the tileset rectangle.</summary>
     /// <param name="name">Case-sensitive LDtk field identifier.</param>
     /// <param name="index">Zero-based array index. Omit for a scalar field.</param>
-    public LdtkTile GetTile(string name, int index = -1)
+    public LdtkTile? GetTile(string name, int index = -1)
     {
         int p = ValueAddress(name, 8, index);
         if (p == 0) return null;
@@ -117,7 +122,7 @@ public sealed class LdtkEntity
     /// <summary>Reads the entity reference.</summary>
     /// <param name="name">Case-sensitive LDtk field identifier.</param>
     /// <param name="index">Zero-based array index. Omit for a scalar field.</param>
-    public LdtkEntityRef GetEntityRef(string name, int index = -1)
+    public LdtkEntityRef? GetEntityRef(string name, int index = -1)
     {
         int p = ValueAddress(name, 9, index);
         if (p == 0) return null;
@@ -128,7 +133,8 @@ public sealed class LdtkEntity
     /// <param name="name">Case-sensitive LDtk field identifier.</param>
     /// <param name="fallback">Value used for missing, null or mismatched fields.</param>
     /// <param name="index">Zero-based array index. Omit for a scalar field.</param>
-    public string GetEnum(string name, string fallback = null, int index = -1)
+    [return: NotNullIfNotNull(nameof(fallback))]
+    public string? GetEnum(string name, string? fallback = null, int index = -1)
     {
         int p = ValueAddress(name, 10, index);
         if (p == 0) return fallback;

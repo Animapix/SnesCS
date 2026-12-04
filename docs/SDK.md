@@ -279,7 +279,9 @@ Le compilateur lit le fichier `.ldtk` et le PNG référencé par le tileset pend
 
 ### LdtkLayer
 
-Importe un calque **Tiles** peint manuellement. La grille accepte des tuiles de 8 ou 16 pixels et un atlas sans marge ni espacement. Le décor peut atteindre 8 192 × 256 pixels, soit 32 écrans de large. Les tuiles doivent être alignées, sans retournement ni opacité partielle. En cas de superposition, la tuile supérieure doit couvrir tous les pixels visibles de la tuile inférieure. Les diagnostics localisent les cases en pixels depuis l’origine du calque. Les calques automatiques et IntGrid ne sont pas pris en charge.
+Importe un calque **Tiles** peint à la main (`gridTiles`) ou le résultat des règles d’un calque **IntGrid** ou **AutoLayer** associé à un tileset (`autoLayerTiles`). LDtk applique les règles à l’enregistrement du projet. Le compilateur utilise les tuiles ainsi obtenues, y compris leurs retournements horizontaux et verticaux. Une cellule IntGrid dont les règles ne produisent aucune tuile reste vide pour `GetTile` et `HasTag`.
+
+La grille accepte des tuiles de 8 ou 16 pixels et un atlas sans marge ni espacement. Le décor peut atteindre 8 192 × 256 pixels, soit 32 écrans de large. Les tuiles doivent être alignées sur la grille et leur opacité réglée à 100 %. En cas de superposition, la tuile supérieure doit couvrir tous les pixels visibles des tuiles inférieures après retournement. C’est son identifiant et ses tags que lit le SDK. Les diagnostics localisent les cases en pixels depuis l’origine du calque.
 
 | Membre | Fonction |
 |---|---|

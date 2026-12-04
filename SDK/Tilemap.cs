@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+#nullable enable
 namespace SuperNes;
 
 /// <summary>A horizontally scrolling Mode 1 background made from square PNG tiles. Instances share the console's BG1 layer and VRAM allocation; load the active instance before drawing.</summary>
@@ -13,7 +14,7 @@ public sealed class Tilemap
     readonly int cellPixels;
     int cellsPerPage, pages, tileCount, mapBlocks, textMap, cameraX, maxCamera, columns;
     bool fontLoaded;
-    TilemapStream stream;
+    TilemapStream? stream;
     int FirstGraphic => cellPixels == 16 ? 128 : FirstTile;
     int FontOffset => cellPixels == 16 ? 32 : 0;
 
@@ -122,6 +123,16 @@ public sealed class Tilemap
 
     static int LargeCharacter(int index) => 128 + ((index >> 3) << 5) + ((index & 7) << 1);
 
+    int TileEntry(int id) => 0x0400 | (cellPixels == 16 ? LargeCharacter(id - 1) : FirstTile + id - 1);
+
+    static int CellAddress(int col, int row) => MapBase + ((col >> 5) << 10) + (row << 5) + (col & 31);
+
+    // The importer has already validated this nonempty cell on a resident BG1 map.
+    internal void DrawLayerTile(int col, int row, int id, int flip)
+    {
+        WriteMapEntry(CellAddress(col, row), TileEntry(id) | (flip << 14));
+    }
+
     /// <summary>Clears the reserved pages and draws a row-major array during forced blank. Zero clears a cell and 1 is the top-left atlas tile.</summary>
     /// <param name="map">Tile IDs indexed by row and column, within the reserved 256 by 256 pixel pages.</param>
     public void Draw(byte[,] map)
@@ -155,9 +166,7 @@ public sealed class Tilemap
     public void SetTile(int col, int row, int id)
     {
         if (col < 0 || col >= columns || row < 0 || row >= cellsPerPage || id < 0 || id > tileCount) return;
-        int character = 0;
-        if (id > 0) character = cellPixels == 16 ? LargeCharacter(id - 1) : FirstTile + id - 1;
-        int entry = character | 0x0400;
+        int entry = id == 0 ? 0x0400 : TileEntry(id);
         int physical = col;
         if (stream != null)
         {
@@ -165,8 +174,7 @@ public sealed class Tilemap
             if (!stream.SetEntry(col, row, entry)) return;
             physical = col & (2 * cellsPerPage - 1);
         }
-        int address = MapBase + ((physical >> 5) << 10) + (row << 5) + (physical & 31);
-        WriteMapEntry(address, entry);
+        WriteMapEntry(CellAddress(physical, row), entry);
     }
 
     static void WriteMapEntry(int address, int entry)

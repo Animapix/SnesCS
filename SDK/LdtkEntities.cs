@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+#nullable enable
 namespace SuperNes;
 
 /// <summary>Reads entity placements from all Entities layers of a single embedded LDtk level.</summary>
@@ -21,7 +22,7 @@ public sealed class LdtkEntities
 
     /// <summary>Resolves an entity reference against placements in this level. Returns null when the target is absent.</summary>
     /// <param name="reference">Reference returned by an entity field.</param>
-    public LdtkEntity Resolve(LdtkEntityRef reference)
+    public LdtkEntity? Resolve(LdtkEntityRef? reference)
     {
         if (reference == null) return null;
         int target = Text.GetDescriptor(reference.EntityIid);
@@ -32,14 +33,14 @@ public sealed class LdtkEntities
 
     /// <summary>Returns the first matching entity, or null if none exists. Store the result for reuse.</summary>
     /// <param name="identifier">Case-sensitive entity definition identifier.</param>
-    public LdtkEntity Get(string identifier) => GetAt(Find(identifier));
+    public LdtkEntity? Get(string identifier) => GetAt(Find(identifier));
 
     /// <summary>Returns every placement in level order. Cache the array at level load.</summary>
     public LdtkEntity[] GetAll()
     {
         var placements = new LdtkEntity[Count];
         for (int i = 0; i < Count; i++)
-            placements[i] = GetAt(i);
+            placements[i] = GetAt(i)!; // i is within the immutable placement table.
         return placements;
     }
 
@@ -56,7 +57,7 @@ public sealed class LdtkEntities
         for (int i = 0; i < count; i++)
         {
             int index = Find(identifier, next);
-            placements[i] = GetAt(index);
+            placements[i] = GetAt(index)!; // The first pass counted these same matches in ROM.
             next = index + 1;
         }
         return placements;
@@ -64,7 +65,7 @@ public sealed class LdtkEntities
 
     /// <summary>Returns the entity at the given index, or null for an invalid index.</summary>
     /// <param name="index">Zero-based index, for example a result of Find.</param>
-    public LdtkEntity GetAt(int index)
+    public LdtkEntity? GetAt(int index)
     {
         if (index < 0 || index >= Count) return null;
         return new LdtkEntity(GetX(index), GetY(index), Graphics.ReadInt32(records + index * 20 + 12));

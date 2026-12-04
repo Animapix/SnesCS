@@ -38,6 +38,8 @@ dotnet build Examples/TheCrossing/TheCrossing.csproj
 
 Ouvre `Examples/TheCrossing/bin/Debug/net10.0/TheCrossing.sfc`. Appuie sur **Start**, puis utilise la croix pour atteindre le bord droit en évitant les obstacles.
 
+Pour essayer **TheCrossing** ou **VideoModes** en dehors du dépôt, copie le dossier complet de l’exemple avec ses ressources. Ouvre un terminal dans ce dossier et lance `dotnet build`. Le projet utilise les sources du SDK dans le dépôt et restaure le paquet NuGet SnesCS quand il est copié seul.
+
 ![La Traversée en émulation](images/TheCrossing.png)
 
 ## Lancer un jeu dans Mesen sous Windows

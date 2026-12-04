@@ -4,6 +4,10 @@
       "uid": 1, "relPath": "Resources/mushroom.png", "pxWid": 32, "pxHei": 32,
       "tileGridSize": 8, "padding": 0, "spacing": 0,
       "enumTags": [{ "enumValueId": "Solid", "tileIds": [15] }]
+    }, {
+      "uid": 2, "relPath": "Resources/mushroom.png", "pxWid": 32, "pxHei": 32,
+      "tileGridSize": 16, "padding": 0, "spacing": 0,
+      "enumTags": [{ "enumValueId": "Solid", "tileIds": [1] }]
     }]
   },
   "levels": [{
@@ -15,6 +19,16 @@
         { "px": [0, 0], "t": 0, "f": 0 },
         { "px": [2048, 8], "t": 3, "f": 0 },
         { "px": [4088, 248], "t": 15, "f": 0 }
+      ]
+    }, {
+      "__identifier": "Platform", "__type": "IntGrid", "__gridSize": 16, "__tilesetDefUid": 2,
+      "__cWid": 5, "__cHei": 2, "__pxTotalOffsetX": 0, "__pxTotalOffsetY": 0,
+      "intGridCsv": [0,0,0,0,0,1,1,1,1,1], "gridTiles": [],
+      "autoLayerTiles": [
+        { "px": [0,16], "t": 1, "f": 0 },
+        { "px": [16,16], "t": 1, "f": 1 },
+        { "px": [32,16], "t": 1, "f": 2 },
+        { "px": [48,16], "t": 1, "f": 3 }
       ]
     }]
   }]

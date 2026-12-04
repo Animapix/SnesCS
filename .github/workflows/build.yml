@@ -26,7 +26,7 @@ jobs:
           dotnet new install $template
           dotnet new snes -n TemplateGame -o $project
           dotnet restore "$project/TemplateGame.csproj" --source $feed
-          dotnet build "$project/TemplateGame.csproj" -c Release --no-restore
+          dotnet build "$project/TemplateGame.csproj" -c Release --no-restore -p:Nullable=enable -p:WarningsAsErrors=nullable
           $sourceRom = Get-FileHash Templates/Game/bin/Release/net10.0/SnesGame.sfc
           $packageRom = Get-FileHash "$project/bin/Release/net10.0/TemplateGame.sfc"
           if ($sourceRom.Hash -ne $packageRom.Hash) { throw 'La ROM du modèle diffère de celle des sources.' }
@@ -61,18 +61,7 @@ jobs:
           $project=Join-Path $env:RUNNER_TEMP 'Game with audio'
           Copy-Item Examples/TheCrossing $project -Recurse
           Set-Location $project
-          [xml]$xml=Get-Content TheCrossing.csproj -Raw
-          $xml.Project.RemoveChild($xml.Project.Import) | Out-Null
-          $group=$xml.CreateElement('ItemGroup')
-          $ref=$xml.CreateElement('PackageReference')
-          $ref.SetAttribute('Include','SnesCS')
-          $version=([regex]::Match((Get-ChildItem "$feed/SnesCS.[0-9]*.nupkg").Name,'SnesCS\.(.+)\.nupkg')).Groups[1].Value
-          $ref.SetAttribute('Version',$version)
-          $group.AppendChild($ref) | Out-Null
-          $xml.Project.AppendChild($group) | Out-Null
-          $xml.Project.PropertyGroup.AppendChild($xml.CreateElement('TargetFramework')).InnerText='net10.0'
-          $xml.Project.PropertyGroup.AppendChild($xml.CreateElement('OutputType')).InnerText='Exe'
-          $xml.Save((Join-Path $project 'TheCrossing.csproj'))
+          $env:NUGET_PACKAGES=Join-Path $env:RUNNER_TEMP 'audio-packages'
           dotnet restore --source $feed
           dotnet build -c Release --no-restore
           $actual=(Get-FileHash bin/Release/net10.0/TheCrossing.sfc).Hash

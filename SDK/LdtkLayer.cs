@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
+#nullable enable
 namespace SuperNes;
 
-/// <summary>A manually painted LDtk tile layer backed by read-only cartridge memory.</summary>
+/// <summary>A painted or rule-generated LDtk tile layer backed by read-only cartridge memory.</summary>
 public sealed class LdtkLayer
 {
-    readonly int cells, rowTable, displayColumns, atlas, tags, tagStride;
+    readonly int cells, rowTable, displayColumns, flips, atlas, tags, tagStride;
     int cachedTagName, cachedTileBits;
-    TilemapStream stream;
+    TilemapStream? stream;
     /// <summary>Number of tile rows.</summary>
     public readonly int Rows;
     /// <summary>Number of tile columns.</summary>
@@ -28,6 +29,7 @@ public sealed class LdtkLayer
             Rows = Graphics.ReadInt32(p + 8);
             rowTable = Graphics.ReadInt32(p + 32);
             displayColumns = Graphics.ReadInt32(p + 36);
+            flips = Graphics.ReadInt32(p + 40);
             Columns = Graphics.ReadInt32(p + 12);
             TileSize = Graphics.ReadInt32(p + 16);
             tags = Graphics.ReadInt32(p + 20);
@@ -81,12 +83,14 @@ public sealed class LdtkLayer
             return Map.LoadColumns(atlas, stream, Columns);
         }
         if (!Map.LoadAtlas(atlas, (Columns * TileSize + 255) / 256)) return false;
-        int source = cells;
+        int cell = 0;
         for (int row = 0; row < Rows; row++)
-            for (int col = 0; col < Columns; col++)
+            for (int col = 0; col < Columns; col++, cell++)
             {
-                int id = Bus.Read8(source++);
-                if (id != 0) Map.SetTile(col, row, id);
+                int id = Bus.Read8(cells + cell);
+                if (id == 0) continue;
+                int flip = flips == 0 ? 0 : (Bus.Read8(flips + (cell >> 2)) >> ((cell & 3) * 2)) & 3;
+                Map.DrawLayerTile(col, row, id, flip);
             }
         return true;
     }

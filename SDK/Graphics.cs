@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+#nullable enable
 namespace SuperNes;
 
 public static class Graphics
@@ -25,7 +26,7 @@ public static class Graphics
     /// <param name="fileName">Project-relative PNG path. Width must divide 256 and both dimensions must be multiples of eight.</param>
     /// <param name="layer">Layer.BG2 for up to fifteen opaque colors or Layer.BG3 for up to three.</param>
     /// <param name="top">Vertical position of the strip in screen pixels, within the 256-pixel map.</param>
-    public static BackgroundLayer LoadBackdrop(string fileName, int layer, int top = 0)
+    public static BackgroundLayer? LoadBackdrop(string fileName, int layer, int top = 0)
     {
         if (layer != Layer.BG2 && layer != Layer.BG3) return null;
         int p = GetDescriptor(fileName);
@@ -57,18 +58,18 @@ public static class Graphics
 
     /// <summary>Uploads one square PNG as a drawable OBJ image during forced blank. Returns null for incompatible assets or insufficient space.</summary>
     /// <param name="fileName">Project-relative PNG path.</param>
-    public static SpriteImage LoadImage(string fileName) => LoadAsset(GetDescriptor(fileName), 0);
+    public static SpriteImage? LoadImage(string fileName) => LoadAsset(GetDescriptor(fileName), 0);
 
     /// <summary>Uploads a sheet during forced blank. Frames are numbered across each PNG row. Returns null for incompatible dimensions or insufficient OBJ memory.</summary>
     /// <param name="fileName">Project-relative PNG path.</param>
     /// <param name="frameSize">Square frame width in pixels (8, 16, 32 or 64), matching the current sprite size pair.</param>
-    public static SpriteImage LoadSheet(string fileName, int frameSize)
+    public static SpriteImage? LoadSheet(string fileName, int frameSize)
     {
         if (frameSize <= 0) return null;
         return LoadAsset(GetDescriptor(fileName), frameSize);
     }
 
-    static SpriteImage LoadAsset(int descriptor, int requestedSize)
+    static SpriteImage? LoadAsset(int descriptor, int requestedSize)
     {
         int size = requestedSize;
         if (Bus.Read8(descriptor + 24) != 1 || nextPalette >= 8) return null;
