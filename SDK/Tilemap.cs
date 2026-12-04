@@ -4,6 +4,9 @@ namespace SuperNes;
 /// <summary>A horizontally scrolling Mode 1 background made from square PNG tiles. Instances share the console's BG1 layer and VRAM allocation; load the active instance before drawing.</summary>
 public sealed class Tilemap
 {
+    internal static int ActiveMapEnd;
+    internal static int FontLayers;
+    internal static int BackdropLayers;
     const int TilesBase = 0x2000;
     const int MapBase = 0x4000;
     const int FirstTile = 96; // Reserve the first 96 characters for an optional ASCII font.
@@ -64,6 +67,9 @@ public sealed class Tilemap
         tileCount = cellPixels == 16 ? characters >> 2 : characters;
         mapBlocks = cellPixels == 16 ? (pages + 1) >> 1 : pages;
         textMap = cellPixels == 16 ? MapBase + mapBlocks * 1024 : MapBase;
+        ActiveMapEnd = MapBase + mapBlocks * 1024;
+        FontLayers = 0;
+        BackdropLayers = 0;
         fontLoaded = false;
         Ppu.SetMode(1, cellPixels == 16 ? 1 : 0);
         Bus.Write8(Registers.BG12NBA, cellPixels == 16 ? 0x22 : 0x02);
@@ -169,10 +175,12 @@ public sealed class Tilemap
     /// <param name="png">PNG with 96 consecutive 8 by 8 glyphs starting at a transparent space.</param>
     public bool LoadFont(string png)
     {
-        if (pages == 0 || (cellPixels == 16 && mapBlocks + pages > 16)) return false;
+        int requiredLayers = cellPixels == 16 ? Layer.BG2 | Layer.BG3 : Layer.BG3;
+        if ((BackdropLayers & requiredLayers) != 0 || pages == 0 || (cellPixels == 16 && mapBlocks + pages > 16)) return false;
         if (Graphics.ReadInt32(Graphics.GetDescriptor(png) + 4) != 96 * 32) return false;
         if (!Graphics.LoadBackground(png, TilesBase + FontOffset * 16, 0)) return false;
         if (cellPixels == 16 && !fontLoaded) Clear(textMap, pages * 2048);
+        FontLayers = requiredLayers;
         fontLoaded = true;
         SetCamera(cameraX);
         return true;

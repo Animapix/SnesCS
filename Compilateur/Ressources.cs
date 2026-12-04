@@ -216,7 +216,11 @@ sealed partial class Ressources
             }
             writer.Write(width);
             writer.Write(height);
-            return Add(key,metadata.ToArray());
+            bool eligible = width <= 256 && 256 % width == 0 && height <= 256;
+            if (eligible) writer.Write(new byte[16]);
+            int descriptor = Add(key,metadata.ToArray());
+            if (eligible) backdropCandidates.Add((key, tiles, width, Banks[^1].AsMemory(used - 16, 16)));
+            return descriptor;
         }
     }
 

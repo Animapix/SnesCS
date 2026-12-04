@@ -29,6 +29,10 @@ public static class Music
         if(activeVoices!=0) Audio.StopVoices(activeVoices);
         activeVoices=0;position=0;
     }
+    // The compiler unpacks the four ROM bytes directly into the voice command.
+    static void PlayNote(int voice, int data) =>
+        Audio.Play(voice, Bus.Read8(data + 3), Bus.Read8(data) | (Bus.Read8(data + 1) << 8), Bus.Read8(data + 2));
+
     /// <summary>Dispatches due notes on voices 0 to 6. Call after WaitForFrame. The standard SPC700 driver keeps time between calls. A custom driver advances the sequence by one frame per call.</summary>
     public static void Update()
     {
@@ -57,8 +61,8 @@ public static class Music
             }
             else
             {
-                int pitch=Bus.Read8(position+5)|(Bus.Read8(position+6)<<8);
-                Audio.Play(cmd,Bus.Read8(position+8),pitch,Bus.Read8(position+7));activeVoices|=1<<cmd;
+                PlayNote(cmd, position + 5);
+                activeVoices |= 1 << cmd;
             }
             if(cmd!=255) position+=9;
             nextEvent=Graphics.ReadInt32(position);

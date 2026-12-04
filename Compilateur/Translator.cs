@@ -114,6 +114,8 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
         rom.Label("main");
         Code($"{(parent.MultiBanque?"jsl":"jsr")} {Name(main)}|jmp stop");
         while (pending.TryDequeue(out var method)) { rom=parent.SectionMethode(); Emit(method); }
+        if (frames.Keys.Any(method => method.DeclaringType?.FullName == "SuperNes.Graphics" && method.Name == "LoadBackdrop"))
+            assets.PrepareBackdrops();
         rom=parent;
         foreach(string native in nativeCalls) Code($"passerelle_{native}:|jsr {native}|rtl");
         if(staticFields.Count+initializers.Count>0)
@@ -140,12 +142,16 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
         return [..Fields(t.BaseType!),..t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic |
             BindingFlags.DeclaredOnly).OrderBy(f=>f.MetadataToken)];
     }
-    void Load(int addr) => Code($"lda {Hex(addr+2)}|pha|lda {Hex(addr)}|pha");
+    void Load(int addr)
+    {
+        if (addr <= 0xfc) Code($"pei (${addr+2:x2})|pei (${addr:x2})");
+        else Code($"lda {Hex(addr+2)}|pha|lda {Hex(addr)}|pha");
+    }
     void Store(int addr) => Code($"pla|sta {Hex(addr)}|pla|sta {Hex(addr+2)}");
-    void Constant(int value) => Code($"lda #{Hex((int)((uint)value >> 16))}|pha|lda #{Hex(value & 65535)}|pha");
+    void Constant(int value) => Code($"pea {Hex((int)((uint)value >> 16))}|pea {Hex(value & 65535)}");
     void Reference()
     {
-        Code("pla|tax|pla|txa");
+        Code("plx|pla|txa");
         Require("bne");
     }
     void Emit(MethodBase m)
@@ -153,11 +159,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
         Frame f = frames[m];
         rom.Label(Name(m));
         InitializeType(m.DeclaringType!,m);
-        if (m.DeclaringType.FullName == "SuperNes.Ppu" && m.Name == "SetSprite")
-        {
-            Code($"ldx #{Hex(f.Base)}|jsr set_sprite|rts");
-            return;
-        }
+        if (EmitSdkBody(m, f)) return;
         for (int i = 0; i < f.Body.LocalVariables.Count * 2; i++)
             Code("stz " + Hex(f.Base + 4*f.Args + 2*i));
         using var r = new BinaryReader(new MemoryStream(f.Body.GetILAsByteArray()!));
@@ -272,7 +274,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
                         Store(0);
                         string operation = n switch { "add" => "adc", "sub" => "sbc", "or" => "ora", "xor" => "eor", _ => "and" };
                         if (n is "add" or "sub") Code(n == "add" ? "clc" : "sec");
-                        Code($"pla|{operation} $0000|sta $0000|pla|{operation} $0002|pha|lda $0000|pha");
+                        Code($"pla|{operation} $00|tay|pla|{operation} $02|pha|phy");
                         break;
                     case "not":
                         Store(0); Code("lda $0002|eor #$ffff|pha|lda $0000|eor #$ffff|pha"); break;
@@ -282,10 +284,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
                         Division(n); break;
                     case "mul":
                         Store(0); Store(8);
-                        // Once the unsigned multiplier is zero, no further partial products contribute.
-                        Code("stz $000c|stz $000e");
-                        string loop=Fresh(),skip=Fresh();
-                        Code($"{loop}:|lsr $0002|ror $0000|bcc {skip}|clc|lda $000c|adc $0008|sta $000c|lda $000e|adc $000a|sta $000e|{skip}:|asl $0008|rol $000a|lda $0000|ora $0002|bne {loop}");
+                        Code("jsr multiply_i32");
                         Load(12); break;
                     case "clt.un": case "cgt.un": case "clt": case "cgt": case "ceq":
                         string yes = Fresh(), end = Fresh();
@@ -311,11 +310,15 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
         if(signed)
         {
             string safe=Fresh(),positiveA=Fresh(),positiveB=Fresh();
+            // Nonnegative word-sized operands need neither overflow checks nor negation.
+            string normalize = Fresh(), magnitudesReady = Fresh();
+            Code($"lda $000a|ora $0002|bne {normalize}|stz {Hex(quotient ? 28 : 30)}|bra {magnitudesReady}|{normalize}:");
             Code($"lda $000a|cmp #$8000|bne {safe}|lda $0008|bne {safe}|lda $0000|and $0002|cmp #$ffff");
             Require("bne"); rom.Label(safe);
             Code("lda $000a|sta $001e|eor $0002|sta $001c");
             Code($"lda $000a|bpl {positiveA}"); NegateAt(8); rom.Label(positiveA);
             Code($"lda $0002|bpl {positiveB}"); NegateAt(0); rom.Label(positiveB);
+            rom.Label(magnitudesReady);
         }
         // Work on unsigned magnitudes. The shared epilogue restores the C# result sign.
         string general = Fresh(), calculated = Fresh();
@@ -344,14 +347,21 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
     }
     void Compare(string test, string target)
     {
-        Store(0); Store(8); // opÃ©rande droit, puis gauche
+        Store(0);
         if (test is "beq" or "bne.un")
         {
-            string unequal = Fresh();
-            Code($"lda $0008|cmp $0000|bne {unequal}|lda $000a|cmp $0002|{unequal}:");
+            Code("pla|eor $0000|sta $0000|pla|eor $0002|ora $0000");
             Require(test == "beq" ? "bne" : "beq", target);
             return;
         }
+        if (test is "blt" or "bge")
+        {
+            string noOverflow = Fresh();
+            Code($"pla|cmp $0000|pla|sbc $0002|bvc {noOverflow}|eor #$8000|{noOverflow}:");
+            Require(test == "blt" ? "bpl" : "bmi", target);
+            return;
+        }
+        Store(8);
         if (test.EndsWith(".un"))
         {
             bool invert=test is "bgt.un" or "ble.un";
@@ -417,7 +427,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
         { Intrinsic(target); return; }
         if (target.DeclaringType.FullName is "SuperNes.Graphics" or "SuperNes.Text" or "SuperNes.Music" && target.Name=="GetDescriptor")
         {
-            Store(0); Code("lda $0000|ora $0002"); Require("bne"); Load(0); return;
+            Code("lda $01,s|ora $03,s"); Require("bne"); return;
         }
         var asset = target.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "SuperNes.RomResourceAttribute");
         if (asset != null)

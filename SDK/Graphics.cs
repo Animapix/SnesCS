@@ -21,6 +21,37 @@ public static class Graphics
         Video.LoadPalette(ReadInt32(p+8),colorIndex,32);
         return true;
     }
+    /// <summary>Loads a repeating PNG strip on BG2 or BG3 during forced blank, after the Mode 1 terrain. Returns null for incompatible images or layouts.</summary>
+    /// <param name="fileName">Project-relative PNG path. Width must divide 256 and both dimensions must be multiples of eight.</param>
+    /// <param name="layer">Layer.BG2 for up to fifteen opaque colors or Layer.BG3 for up to three.</param>
+    /// <param name="top">Vertical position of the strip in screen pixels, within the 256-pixel map.</param>
+    public static BackgroundLayer LoadBackdrop(string fileName, int layer, int top = 0)
+    {
+        if (layer != Layer.BG2 && layer != Layer.BG3) return null;
+        int p = GetDescriptor(fileName);
+        if (Bus.Read8(p + 24) != 1) return null;
+        int width = ReadInt32(p + 60);
+        int height = ReadInt32(p + 64);
+        if (width > 256 || (width & (width - 1)) != 0 || top < 0 || top > 256 - height) return null;
+
+        bool isBg2 = layer == Layer.BG2;
+        int source = ReadInt32(p + (isBg2 ? 68 : 72));
+        int tileBase = isBg2 ? 0x6000 : 0x7000;
+        if (source == 0 || Tilemap.ActiveMapEnd > tileBase || (Tilemap.FontLayers & layer) != 0) return null;
+        int map = isBg2 ? 0x7C00 : 0x7800;
+        int index = isBg2 ? 1 : 2;
+        Video.LoadVram(source, tileBase, ReadInt32(p + 76) * (isBg2 ? 32 : 16));
+        Video.LoadVram(ReadInt32(p + 80), map, 2048);
+        // Keep color zero (the main backdrop color) and unrelated palettes intact.
+        Video.LoadPalette(ReadInt32(p + 8) + 2, isBg2 ? 33 : 9, isBg2 ? 30 : 6);
+        if (isBg2) Bus.Write8(Registers.BG12NBA, 0x62);
+        else Bus.Write8(Registers.BG34NBA, 7);
+        Ppu.SetTilemap(index, map, 0);
+        Ppu.SetScroll(index, 0, -top - 1);
+        Tilemap.BackdropLayers |= layer;
+        return new BackgroundLayer(isBg2 ? Registers.BG2HOFS : Registers.BG3HOFS);
+    }
+
     static int nextRow;
     static int nextPalette;
 

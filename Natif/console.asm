@@ -317,3 +317,133 @@ upload:
  lda #$01
  sta $420b
  rts
+
+; A is 8-bit. Publish the command after both data ports are ready, and wait
+; for the matching SPC700 acknowledgement, including token rollover.
+audio_commit_register:
+ lda $2140
+ inc
+ sta $2140
+audio_commit_wait:
+ cmp $2140
+ bne audio_commit_wait
+ rts
+
+; X points at four Int32 arguments: voice, instrument, pitch and volume.
+; Write the same nine DSP registers as individual commands, preserving their
+; order and acknowledgement. The game may also use its own SPC driver.
+audio_play_voice:
+ lda $0000,x
+ and #$0007
+ tay
+ asl
+ asl
+ asl
+ asl
+ sep #$20
+ sta $0000
+ sta $2141
+ lda $000c,x
+ sta $2142
+ jsr audio_commit_register
+ ; CPU reads of $2141 come from the SPC, so keep the register base in WRAM.
+ lda $0000
+ inc
+ sta $2141
+ lda $000c,x
+ sta $2142
+ jsr audio_commit_register
+ lda $0000
+ ora #$02
+ sta $2141
+ lda $0008,x
+ sta $2142
+ jsr audio_commit_register
+ lda $0000
+ ora #$03
+ sta $2141
+ lda $0009,x
+ sta $2142
+ jsr audio_commit_register
+ lda $0000
+ ora #$04
+ sta $2141
+ lda $0004,x
+ sta $2142
+ jsr audio_commit_register
+ lda $0000
+ ora #$05
+ sta $2141
+ stz $2142
+ jsr audio_commit_register
+ lda $0000
+ ora #$07
+ sta $2141
+ lda #$7f
+ sta $2142
+ jsr audio_commit_register
+ lda #$5c
+ sta $2141
+ stz $2142
+ jsr audio_commit_register
+ lda #$4c
+ sta $2141
+ tyx
+ lda.l audio_voice_masks,x
+ sta $2142
+ jsr audio_commit_register
+ rep #$20
+ rts
+audio_voice_masks:
+ .byte $01,$02,$04,$08,$10,$20,$40,$80
+
+; Low 32 bits of $08 * $00, returned at $0c. Avoid the hardware multiplier:
+; user code may own its registers. Two byte-sized operands fit in a word.
+multiply_i32:
+ lda $0000
+ ora $0008
+ and #$ff00
+ ora $0002
+ ora $000a
+ bne multiply_i32_wide
+ lda $0008
+ cmp $0000
+ bcs multiply_bytes
+ ldx $0000
+ sta $0000
+ stx $0008
+multiply_bytes:
+ lda #$0000
+multiply_bytes_loop:
+ lsr $0000
+ bcc multiply_bytes_next
+ clc
+ adc $0008
+multiply_bytes_next:
+ asl $0008
+ ldx $0000
+ bne multiply_bytes_loop
+ sta $000c
+ stz $000e
+ rts
+multiply_i32_wide:
+ stz $000c
+ stz $000e
+multiply_i32_loop:
+ lsr $0002
+ ror $0000
+ bcc multiply_i32_next
+ clc
+ lda $000c
+ adc $0008
+ sta $000c
+ lda $000e
+ adc $000a
+ sta $000e
+multiply_i32_next:
+ asl $0008
+ rol $000a
+ lda $0000
+ ora $0002
+ bne multiply_i32_loop
+ rts

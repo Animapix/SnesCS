@@ -64,6 +64,14 @@ try {
     Copy-Item "$PSScriptRoot\ldtk-fields.lua" ldtk-fields.lua
     Build-Rom
     Test-Rom 'ldtk-fields.lua'
+    New-Item -ItemType Directory Outils | Out-Null
+    Copy-Item "$root\Outils\Asar" Outils -Recurse
+    New-Item -ItemType Directory Sounds | Out-Null
+    Copy-Item "$root\Exemples\LaTraversee\Audio\impact.wav" Sounds
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\AudioWav.cs.txt"))
+    Copy-Item "$PSScriptRoot\audio-wav.lua" audio-wav.lua
+    Build-Rom
+    Test-Rom 'audio-wav.lua'
     Write-Host 'Entiers 32 bits, division, tableaux, champs statiques, appels virtuels et allocations valides.'
     [IO.File]::WriteAllText("$project\Game.cs", 'class Game { static void Main() => System.Console.WriteLine("PC"); }')
     $diagnostic = & $dotnet build MonJeu.csproj --disable-build-servers --nologo

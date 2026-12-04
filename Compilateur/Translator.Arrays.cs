@@ -55,24 +55,29 @@ sealed partial class Translator
     void ArrayAccess(int bytes, bool rectangular, bool write, bool addressOnly = false)
     {
         if (write) Store(12);
-        Store(8); // column or flat index
-        if (rectangular) Store(16); // row
-        Reference();
-        Code("lda $000a"); Require("beq");
-        Code(rectangular ? "lda $0008|cmp.l $7e0006,x" : "lda $0008|cmp.l $7e0000,x");
-        Require("bcc");
         if (rectangular)
         {
+            Store(8); // column
+            Store(16); // row
+            Reference();
+            Code("lda $000a"); Require("beq");
+            Code("lda $0008|cmp.l $7e0006,x"); Require("bcc");
             Code("lda $0012"); Require("beq");
             Code("lda $0010|cmp.l $7e0004,x"); Require("bcc");
             Code("lda.l $7e0006,x|sta $0012");
             MultiplyDimensions();
             Code("clc|adc $0008");
         }
-        else Code("lda $0008");
+        else
+        {
+            // Keep the low index in Y while checking its high word and the array reference.
+            Code("ply|pla"); Require("beq");
+            Reference();
+            Code("tya|cmp.l $7e0000,x"); Require("bcc");
+        }
         if (bytes >= 2) Code("asl");
         if (bytes == 4) Code("asl");
-        Code("sta $0008|txa|clc|adc $0008|tax");
+        Code("stx $0008|clc|adc $0008|tax");
         string data = rectangular ? "$7e0008,x" : "$7e0004,x";
         string high = rectangular ? "$7e000a,x" : "$7e0006,x";
         if (addressOnly)

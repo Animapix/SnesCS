@@ -36,6 +36,8 @@ static class Game
     static bool DivisionNonSigneeValide(int a, int b, int quotient, int reste) =>
         (int)((uint)a / (uint)b) == quotient && (int)((uint)a % (uint)b) == reste;
 
+    static bool ProduitValide(int a, int b, int attendu) => a * b == attendu;
+
     static int Calculer(int offset)
     {
         if(passages++!=0 || origine!=offset) return 10;
@@ -70,6 +72,10 @@ static class Game
         if((-large)/12345!=-173955 || (-large)%12345!=-9171) return 9;
         if (offset * 0 != 0 || offset * -2 != -131070 ||
             offset * 65536 != -65536 || offset * int.MinValue != int.MinValue) return 11;
+        if (!ProduitValide(255, 255, 65025) || !ProduitValide(0, 255, 0) ||
+            !ProduitValide(7, 243, 1701) || !ProduitValide(243, 7, 1701) ||
+            !ProduitValide(256, 255, 65280) || !ProduitValide(-1, 255, -255) ||
+            !ProduitValide(int.MinValue, 2, 0)) return 13;
         return x;
     }
     static void Main()
