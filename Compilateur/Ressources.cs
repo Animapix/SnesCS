@@ -41,9 +41,12 @@ sealed partial class Ressources
     {
         if (value.Contains(".ldtk#", StringComparison.OrdinalIgnoreCase)) return ImportLdtk(value);
         if(value.EndsWith(".png",StringComparison.OrdinalIgnoreCase) || value.EndsWith(".mid",StringComparison.OrdinalIgnoreCase)) return Adresse(value);
+        return TextLiteral(value);
+    }
+    int TextLiteral(string value)
+    {
         if(textes.TryGetValue(value,out int descriptor)) return descriptor;
-        if(value.Any(c=>c<' ' || c>'~')) throw new NotSupportedException("Texte hors de la police ASCII 32 à 126.");
-        int address=Add("$texte/"+textes.Count,System.Text.Encoding.ASCII.GetBytes(value+"\0"));
+        int address=Add("$texte/"+textes.Count,System.Text.Encoding.UTF8.GetBytes(value+"\0"));
         byte[] data=new byte[28]; data[24]=3;
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(20),address);
         // A text descriptor keeps its ASCII pointer at offset 20. Cache picker colors

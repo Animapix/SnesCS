@@ -23,8 +23,8 @@ sealed partial class Ressources
         {
             int separator = reference.IndexOf(".ldtk#", StringComparison.OrdinalIgnoreCase) + 5;
             string[] names = reference[(separator + 1)..].Split('/');
-            if (names.Length != 2 || names.Any(string.IsNullOrWhiteSpace))
-                throw new InvalidDataException("Expected project.ldtk#Level/Layer.");
+            if (names.Length > 2 || names.Any(string.IsNullOrWhiteSpace))
+                throw new InvalidDataException("Expected project.ldtk#Level or project.ldtk#Level/Layer.");
             string file = ProjectFile(projectDirectory, reference[..separator]);
             using var json = JsonDocument.Parse(File.ReadAllBytes(file));
             var root = json.RootElement;
@@ -32,6 +32,12 @@ sealed partial class Ressources
             var layers = level.GetProperty("layerInstances");
             if (layers.ValueKind != JsonValueKind.Array)
                 throw new InvalidDataException("Save levels inside the LDtk project for this importer.");
+            if (names.Length == 1)
+            {
+                address = PackEntities(layers, "$ldtk/" + ldtkLayers.Count);
+                ldtkLayers.Add(reference, address);
+                return address;
+            }
             var layer = Named(layers, "__identifier", names[1]);
             if (layer.GetProperty("__type").GetString() != "Tiles")
                 throw new InvalidDataException("Expected a manually painted Tiles layer.");
@@ -96,6 +102,33 @@ sealed partial class Ressources
         {
             throw new InvalidDataException($"{reference}: {ex.Message}", ex);
         }
+    }
+
+    // Entity records contain an interned identifier and the level-local pivot in pixels.
+    int PackEntities(JsonElement layers, string key)
+    {
+        using var records = new MemoryStream();
+        using var writer = new BinaryWriter(records);
+        foreach (var layer in layers.EnumerateArray())
+        {
+            if (layer.GetProperty("__type").GetString() != "Entities") continue;
+            int dx = Number(layer, "__pxTotalOffsetX"), dy = Number(layer, "__pxTotalOffsetY");
+            foreach (var entity in layer.GetProperty("entityInstances").EnumerateArray())
+            {
+                var px = entity.GetProperty("px");
+                writer.Write(Literal(entity.GetProperty("__identifier").GetString()!));
+                writer.Write(checked(px[0].GetInt32() + dx));
+                writer.Write(checked(px[1].GetInt32() + dy));
+                writer.Write(PackEntityFields(entity, key + "/fields/" + records.Position));
+                writer.Write(entity.TryGetProperty("iid", out var iid) ? TextLiteral(iid.GetString()!) : 0);
+            }
+        }
+        int count = (int)records.Length / 20;
+        int data = count == 0 ? 0 : Add(key + "/entities", records.ToArray());
+        using var metadata = new MemoryStream();
+        using var descriptor = new BinaryWriter(metadata);
+        foreach (int value in new[] { data, count, 0, 0, 0, 0, 5 }) descriptor.Write(value);
+        return Add(key, metadata.ToArray());
     }
 
     // OR the four SNES bitplanes to get an 8-pixel opacity mask (palette index zero is transparent).

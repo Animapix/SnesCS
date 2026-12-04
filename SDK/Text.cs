@@ -3,6 +3,7 @@ namespace SuperNes;
 
 public static class Text
 {
+    internal static string FromDescriptor(int address) => throw new System.PlatformNotSupportedException();
     internal static int GetDescriptor(string text) => throw new System.PlatformNotSupportedException();
     /// <summary>Writes ASCII text to a 32 by 32 tilemap starting at the given column and row (0 to 31). The VRAM base address is in words. Text stops at the right edge. Font tile 0 must represent a space.</summary>
     /// <param name="tilemap">Tilemap base address in VRAM, measured in 16-bit words.</param>

@@ -367,7 +367,7 @@ Dans LDtk, enregistre le projet après avoir peint tes tuiles. Dans Mushroom Que
 
 Après le signe `#`, indique les identifiants du niveau et du calque en respectant les majuscules. Le SDK conserve une case par octet en ROM. `GetTile` renvoie zéro pour une case vide ou hors limites, et 1 pour la première tuile du PNG. Le jeu choisit quels identifiants déclenchent une collision. Pour faire défiler le décor, utilise `terrain.Map.SetCamera(x)`.
 
-Cette première version importe un calque **Tiles** peint à la main dans un niveau inclus dans le fichier projet. Elle accepte une grille de 8 ou 16 pixels, un atlas PNG sans marge ni espacement et un décor horizontal de 4096 × 256 pixels maximum, dans les limites de la classe Tilemap. Utilise des tuiles opaques, alignées, sans retournement. Si deux tuiles occupent une case, la tuile du dessus doit masquer tous les pixels visibles de celle du dessous. Les entités, les auto-layers et les collisions IntGrid sont hors du périmètre de cette version.
+Cette première version importe un calque **Tiles** peint à la main dans un niveau inclus dans le fichier projet. Elle accepte une grille de 8 ou 16 pixels, un atlas PNG sans marge ni espacement et un décor horizontal de 4096 × 256 pixels maximum, dans les limites de la classe Tilemap. Utilise des tuiles opaques, alignées, sans retournement. Si deux tuiles occupent une case, la tuile du dessus doit masquer tous les pixels visibles de celle du dessous. Les auto-layers et les collisions IntGrid sont hors du périmètre de cette version.
 
 ### Marquer les tuiles dans LDtk
 
@@ -389,3 +389,49 @@ bool supportsLanding = solid || terrain.HasTag(row, column, "PassThrough");
 ```
 
 Utilise `blocksSideOrCeiling` pour arrêter le personnage contre un mur ou un plafond. Utilise `supportsLanding` à la descente, quand les pieds franchissent le bord supérieur de la case. Cette condition laisse le personnage monter à travers une plateforme puis atterrir dessus. Le SDK fournit les tags et le jeu applique les règles de mouvement.
+
+### Placer des entités dans LDtk
+
+Crée un calque de type **Entities**, définis une entité dans **Project Entities**, puis place-la dans le niveau. Pour le départ de Mushroom Quest, utilise le nom exact `PlayerStart`, un pivot en haut à gauche et une taille de 32 × 32 pixels pour représenter le champignon. Place une seule instance au-dessus du sol. Enregistre le projet et recompile.
+
+```csharp
+var entities = new LdtkEntities("Levels/MushroomQuest.ldtk#Level_0");
+var start = entities.Get("PlayerStart");
+if (start == null) return;
+int x = start.X;
+int y = start.Y;
+int speed = start.GetInt("Speed", 3);
+int frame = start.GetInt("Frame", 0);
+```
+
+Ajoute les champs personnalisés dans la définition LDtk puis règle leurs valeurs sur chaque instance. Les méthodes ci-dessous lisent les champs par nom. Pour les entiers, booléens et textes, le paramètre facultatif `fallback` fournit la valeur à utiliser si le champ manque, est nul ou a un autre type. Les noms respectent la casse. `Get` renvoie `null` si l’entité manque. Conserve cet objet pour le réutiliser.
+
+Le compilateur rassemble les placements des calques Entities du niveau dans la ROM. Les coordonnées désignent le pivot en pixels depuis l’origine du niveau, décalage du calque inclus. Le jeu choisit quel sprite afficher et quel comportement lui donner. Utilise `GetAt(index)` pour récupérer chaque instance trouvée. Pour parcourir plusieurs pièces, cherche `Find("Coin")` puis `Find("Coin", index + 1)` jusqu’au résultat `-1`. Un niveau sans calque Entities donne une collection vide.
+
+#### Lire les champs personnalisés
+
+| Type dans LDtk | Lecture depuis une entité | Résultat |
+|---|---|---|
+| Integer, Boolean | `GetInt("Life")`, `GetBool("Active")` | Entier signé sur 32 bits ou booléen |
+| Float | `GetFixed16("Speed")`, `GetFloatBits("Speed")` | Entier en virgule fixe Q16.16 ou bits IEEE 754 simple précision |
+| String, Multilines | `GetString("Message")` | Texte UTF-8 avec les retours à la ligne enregistrés |
+| Color | `GetColor("Tint")` | Entier RVB au format `0xRRGGBB` |
+| Enum | `GetEnum("Behavior")` | Identifiant de la valeur, comparable à une chaîne comme `"Patrol"` |
+| File path | `GetFilePath("Image")` | Chemin tel que sauvegardé par LDtk. Le champ seul ne charge aucune ressource |
+| Point | `GetPoint("Goal")` | Objet avec `X` et `Y` en cases de grille |
+| Tile | `GetTile("Icon")` | `TilesetUid`, `X`, `Y`, `Width`, `Height`. Le rectangle est en pixels dans le tileset |
+| Entity ref | `GetEntityRef("Target")` | Identifiants `EntityIid`, `LayerIid`, `LevelIid`, `WorldIid`. Passe la référence à `entities.Resolve(reference)` sur la collection du niveau cible pour obtenir l’objet |
+
+Pour un champ **Array**, `GetArrayLength` donne le nombre de cases, y compris les éléments nuls. Utilise le même accesseur avec un index à partir de zéro :
+
+```csharp
+int count = enemy.GetArrayLength("Frames");
+if (count > 0)
+{
+    int firstFrame = enemy.GetInt("Frames", index: 0);
+}
+```
+
+Un point, une tuile ou une référence absente renvoie `null`. Lis ces objets lors de l’initialisation et conserve-les si tu les utilises à chaque image. La police du SDK affiche les glyphes ASCII imprimables. Pour un texte UTF-8 multiligne, le jeu gère les lignes et les glyphes de sa police.
+
+Pour une vitesse de 1,5 pixel par image, `GetFixed16` donne 98304. Ajoute cette vitesse à une position en Q16.16 puis utilise `position >> 16` pour dessiner en pixels. Si la valeur dépasse l’intervalle du Q16.16 signé, cette méthode renvoie le paramètre `fallback`. `GetFloatBits` permet aussi de récupérer la représentation simple précision.

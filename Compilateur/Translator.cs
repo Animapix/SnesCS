@@ -377,7 +377,17 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
             else throw new NotSupportedException(target.ToString());
             return;
         }
+        if (target.DeclaringType == typeof(string) && target.Name is "op_Equality" or "op_Inequality")
+        {
+            // Text literals and imported field values share interned ROM descriptors.
+            string yes = Fresh(), end = Fresh();
+            Compare(target.Name == "op_Equality" ? "beq" : "bne.un", yes);
+            Constant(0); Code($"jmp {end}|{yes}:"); Constant(1); rom.Label(end);
+            return;
+        }
         if(target.Module.Assembly!=assembly) throw new NotSupportedException($"Bibliothèque hors profil : {target.DeclaringType}.{target.Name}");
+        // ROM string descriptors already have the representation of a string on the evaluation stack.
+        if (target.DeclaringType!.FullName == "SuperNes.Text" && target.Name == "FromDescriptor") return;
         if (target.DeclaringType!.FullName == "SuperNes.SnesConsole")
         { Intrinsic(target); return; }
         if (target.DeclaringType.FullName is "SuperNes.Graphics" or "SuperNes.Text" or "SuperNes.Music" && target.Name=="GetDescriptor")

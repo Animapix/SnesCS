@@ -59,6 +59,11 @@ try {
     Copy-Item "$PSScriptRoot\tilemap.lua" tilemap.lua
     Build-Rom
     Test-Rom 'tilemap.lua'
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\LdtkFields.cs.txt"))
+    Copy-Item "$PSScriptRoot\LdtkFields.ldtk" Fixture.ldtk
+    Copy-Item "$PSScriptRoot\ldtk-fields.lua" ldtk-fields.lua
+    Build-Rom
+    Test-Rom 'ldtk-fields.lua'
     Write-Host 'Entiers 32 bits, division, tableaux, champs statiques, appels virtuels et allocations valides.'
     [IO.File]::WriteAllText("$project\Game.cs", 'class Game { static void Main() => System.Console.WriteLine("PC"); }')
     $diagnostic = & $dotnet build MonJeu.csproj --disable-build-servers --nologo

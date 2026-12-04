@@ -1,0 +1,40 @@
+using SuperNes;
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        var level = new LdtkEntities("Fixture.ldtk#Test");
+        var e = level.Get("Player");
+        if (!(e.GetInt("I") == -73)) return;
+        if (!(e.GetInt("Is", index: 1) == -73)) return;
+        if (!(e.GetBool("B", fallback: true) == false)) return;
+        if (!(e.GetBool("Bs", fallback: true, index: 1) == false)) return;
+        if (!(e.GetFixed16("F") == -98304)) return;
+        if (!(e.GetFixed16("Fs", index: 1) == -98304)) return;
+        if (!(e.GetString("S") == "Été")) return;
+        if (!(e.GetString("Ss", index: 1) == "Été")) return;
+        if (!(e.GetString("M") == "été\nforêt")) return;
+        if (!(e.GetString("Ms", index: 1) == "été\nforêt")) return;
+        if (!(e.GetColor("C") == 0xff8000)) return;
+        if (!(e.GetColor("Cs", index: 1) == 0xff8000)) return;
+        if (!(e.GetEnum("E") == "Patrol")) return;
+        if (!(e.GetEnum("Es", index: 1) == "Patrol")) return;
+        if (!(e.GetFilePath("P") != null)) return;
+        if (!(e.GetFilePath("Ps", index: 1) != null)) return;
+        if (!(e.GetPoint("G").X == -3)) return;
+        if (!(e.GetPoint("Gs", index: 1).X == -3)) return;
+        if (!(e.GetTile("T").Height == 8)) return;
+        if (!(e.GetTile("Ts", index: 1).Height == 8)) return;
+        if (!(e.GetEntityRef("R").LevelIid == "lvl")) return;
+        if (!(e.GetEntityRef("Rs", index: 1).LevelIid == "lvl")) return;
+        var path = e.GetFilePath("P");
+        int data = Graphics.ReadInt32(Text.GetDescriptor(path) + 20);
+        if (Bus.Read8(data) != 71 || Bus.Read8(data+7) != 115 || Bus.Read8(data+8) != 47 || Bus.Read8(data+19) != 0) return;
+        if (level.Resolve(e.GetEntityRef("R")).X != 88) return;
+        if (e.GetFloatBits("F") != -1077936128 || e.GetArrayLength("Rs") != 2 || e.GetArrayLength("Empty") != 0) return;
+        if (e.GetPoint("Gs", 0) != null || e.GetInt("Is", 99, 2) != 99 || e.GetInt("B", 3) != 3) return;
+        Bus.Write8(0x7f0000,77);
+        while(true) SnesConsole.WaitForFrame();
+    }
+}

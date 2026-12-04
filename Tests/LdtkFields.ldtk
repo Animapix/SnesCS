@@ -1,0 +1,211 @@
+{
+  "levels": [
+    {
+      "identifier": "Test",
+      "layerInstances": [
+        {
+          "__type": "Entities",
+          "__pxTotalOffsetX": 0,
+          "__pxTotalOffsetY": 0,
+          "entityInstances": [
+            {
+              "__identifier": "Player",
+              "px": [
+                24,
+                48
+              ],
+              "iid": "player",
+              "fieldInstances": [
+                {
+                  "__identifier": "I",
+                  "__type": "Int",
+                  "__value": -73
+                },
+                {
+                  "__identifier": "Is",
+                  "__type": "Array<Int>",
+                  "__value": [
+                    null,
+                    -73
+                  ]
+                },
+                {
+                  "__identifier": "B",
+                  "__type": "Bool",
+                  "__value": false
+                },
+                {
+                  "__identifier": "Bs",
+                  "__type": "Array<Bool>",
+                  "__value": [
+                    null,
+                    false
+                  ]
+                },
+                {
+                  "__identifier": "F",
+                  "__type": "Float",
+                  "__value": -1.5
+                },
+                {
+                  "__identifier": "Fs",
+                  "__type": "Array<Float>",
+                  "__value": [
+                    null,
+                    -1.5
+                  ]
+                },
+                {
+                  "__identifier": "S",
+                  "__type": "String",
+                  "__value": "Été"
+                },
+                {
+                  "__identifier": "Ss",
+                  "__type": "Array<String>",
+                  "__value": [
+                    null,
+                    "Été"
+                  ]
+                },
+                {
+                  "__identifier": "M",
+                  "__type": "Multilines",
+                  "__value": "été\nforêt"
+                },
+                {
+                  "__identifier": "Ms",
+                  "__type": "Array<Multilines>",
+                  "__value": [
+                    null,
+                    "été\nforêt"
+                  ]
+                },
+                {
+                  "__identifier": "C",
+                  "__type": "Color",
+                  "__value": "#FF8000"
+                },
+                {
+                  "__identifier": "Cs",
+                  "__type": "Array<Color>",
+                  "__value": [
+                    null,
+                    "#FF8000"
+                  ]
+                },
+                {
+                  "__identifier": "E",
+                  "__type": "LocalEnum.Behavior",
+                  "__value": "Patrol"
+                },
+                {
+                  "__identifier": "Es",
+                  "__type": "Array<LocalEnum.Behavior>",
+                  "__value": [
+                    null,
+                    "Patrol"
+                  ]
+                },
+                {
+                  "__identifier": "P",
+                  "__type": "FilePath",
+                  "__value": "Graphics/absent.png"
+                },
+                {
+                  "__identifier": "Ps",
+                  "__type": "Array<FilePath>",
+                  "__value": [
+                    null,
+                    "Graphics/absent.png"
+                  ]
+                },
+                {
+                  "__identifier": "G",
+                  "__type": "Point",
+                  "__value": {
+                    "cx": -3,
+                    "cy": 5
+                  }
+                },
+                {
+                  "__identifier": "Gs",
+                  "__type": "Array<Point>",
+                  "__value": [
+                    null,
+                    {
+                      "cx": -3,
+                      "cy": 5
+                    }
+                  ]
+                },
+                {
+                  "__identifier": "T",
+                  "__type": "Tile",
+                  "__value": {
+                    "tilesetUid": 87,
+                    "x": 16,
+                    "y": 32,
+                    "w": 16,
+                    "h": 8
+                  }
+                },
+                {
+                  "__identifier": "Ts",
+                  "__type": "Array<Tile>",
+                  "__value": [
+                    null,
+                    {
+                      "tilesetUid": 87,
+                      "x": 16,
+                      "y": 32,
+                      "w": 16,
+                      "h": 8
+                    }
+                  ]
+                },
+                {
+                  "__identifier": "R",
+                  "__type": "EntityRef",
+                  "__value": {
+                    "entityIid": "target",
+                    "levelIid": "lvl",
+                    "worldIid": "world",
+                    "layerIid": "layer"
+                  }
+                },
+                {
+                  "__identifier": "Rs",
+                  "__type": "Array<EntityRef>",
+                  "__value": [
+                    null,
+                    {
+                      "entityIid": "target",
+                      "levelIid": "lvl",
+                      "worldIid": "world",
+                      "layerIid": "layer"
+                    }
+                  ]
+                },
+                {
+                  "__identifier": "Empty",
+                  "__type": "Array<Int>",
+                  "__value": []
+                }
+              ]
+            },
+            {
+              "__identifier": "Coin",
+              "px": [
+                88,
+                96
+              ],
+              "iid": "target",
+              "fieldInstances": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
