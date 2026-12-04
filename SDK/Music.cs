@@ -20,7 +20,7 @@ public static class Music
         clockRate=Bus.Read8(p+8);
         lastTick=Bus.Read8(0x2142);
         remainder=0;
-        nextEvent=Graphics.ReadInt32(position);
+        nextEvent=ReadEventFrame(position);
         return true;
     }
     /// <summary>Stops the current music sequence and releases its active voices.</summary>
@@ -33,6 +33,33 @@ public static class Music
     static void PlayNote(int voice, int data) =>
         Audio.Play(voice, Bus.Read8(data + 3), Bus.Read8(data) | (Bus.Read8(data + 1) << 8), Bus.Read8(data + 2));
 
+    // Every nine-byte event, including its little-endian timestamp, is in one ROM bank.
+    static int ReadEventFrame(int address) => Graphics.ReadInt32(address);
+
+    // Called with at least one event due. Return true at a due end marker.
+    static bool DispatchNotes()
+    {
+        do
+        {
+            int command = Bus.Read8(position + 4);
+            if (command == 255) return true;
+            int bit = 1 << (command & 7);
+            if (command >= 128)
+            {
+                Audio.StopVoices(bit);
+                activeVoices &= ~bit;
+            }
+            else
+            {
+                PlayNote(command, position + 5);
+                activeVoices |= bit;
+            }
+            position += 9;
+            nextEvent = ReadEventFrame(position);
+        } while (nextEvent <= frame);
+        return false;
+    }
+
     /// <summary>Dispatches due notes on voices 0 to 6. Call after WaitForFrame. The standard SPC700 driver keeps time between calls. A custom driver advances the sequence by one frame per call.</summary>
     public static void Update()
     {
@@ -42,30 +69,25 @@ public static class Music
             int now=Bus.Read8(0x2142);
             int ticks=(now-lastTick)&255;
             lastTick=now;
-            remainder+=ticks*clockRate;
-            while(remainder>=100){remainder-=100;frame++;}
-        }
-        while(nextEvent<=frame)
-        {
-            int cmd=Bus.Read8(position+4);
-            if(cmd==255)
+            if (clockRate == 50)
             {
-                if(!looping || nextEvent==0){Stop();return;}
-                frame-=nextEvent;
-                position=start;
-            }
-            else if(cmd>=128)
-            {
-                int bit=1<<(cmd&7);
-                Audio.StopVoices(bit);activeVoices&=~bit;
+                // Two 100 Hz ticks per PAL frame. Carry an odd tick across calls.
+                int elapsed = remainder + ticks;
+                frame += elapsed >> 1;
+                remainder = elapsed & 1;
             }
             else
             {
-                PlayNote(cmd, position + 5);
-                activeVoices |= 1 << cmd;
+                remainder+=ticks*clockRate;
+                while(remainder>=100){remainder-=100;frame++;}
             }
-            if(cmd!=255) position+=9;
-            nextEvent=Graphics.ReadInt32(position);
+        }
+        while(nextEvent<=frame && DispatchNotes())
+        {
+            if(!looping || nextEvent==0){Stop();return;}
+            frame-=nextEvent;
+            position=start;
+            nextEvent=ReadEventFrame(position);
         }
         if(clockRate==0) frame++;
     }

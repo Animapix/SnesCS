@@ -4,8 +4,9 @@ namespace SuperNes;
 /// <summary>A manually painted LDtk tile layer backed by read-only cartridge memory.</summary>
 public sealed class LdtkLayer
 {
-    readonly int cells, atlas, tags, tagStride;
+    readonly int cells, rowTable, displayColumns, atlas, tags, tagStride;
     int cachedTagName, cachedTileBits;
+    TilemapStream stream;
     /// <summary>Number of tile rows.</summary>
     public readonly int Rows;
     /// <summary>Number of tile columns.</summary>
@@ -25,6 +26,8 @@ public sealed class LdtkLayer
             cells = Graphics.ReadInt32(p);
             atlas = Graphics.ReadInt32(p + 4);
             Rows = Graphics.ReadInt32(p + 8);
+            rowTable = Graphics.ReadInt32(p + 32);
+            displayColumns = Graphics.ReadInt32(p + 36);
             Columns = Graphics.ReadInt32(p + 12);
             TileSize = Graphics.ReadInt32(p + 16);
             tags = Graphics.ReadInt32(p + 20);
@@ -39,7 +42,7 @@ public sealed class LdtkLayer
     public int GetTile(int row, int column)
     {
         if (row < 0 || column < 0 || row >= Rows || column >= Columns) return 0;
-        return Bus.Read8(cells + row * Columns + column);
+        return Bus.Read8(Graphics.ReadInt32(rowTable + row * 4) + column);
     }
 
     /// <summary>Returns whether the tile at this position carries the named LDtk tileset tag. Empty cells, out-of-range positions and unknown tags return false.</summary>
@@ -67,10 +70,17 @@ public sealed class LdtkLayer
         return (Bus.Read8(cachedTileBits + (tile >> 3)) & (1 << (tile & 7))) != 0;
     }
 
-    /// <summary>Loads the referenced PNG and paints BG1 during forced blank. Returns true on success.</summary>
+    /// <summary>Loads the atlas and initializes BG1 during forced blank. Layers wider than 4096 pixels stream columns as Map.SetCamera moves. Returns true on success.</summary>
     public bool Draw()
     {
-        if (atlas == 0 || !Map.LoadAtlas(atlas, (Columns * TileSize + 255) / 256)) return false;
+        if (atlas == 0) return false;
+        if (displayColumns != 0)
+        {
+            if (stream == null) stream = new TilemapStream(displayColumns, Columns, Rows, TileSize);
+            else stream.Reset();
+            return Map.LoadColumns(atlas, stream, Columns);
+        }
+        if (!Map.LoadAtlas(atlas, (Columns * TileSize + 255) / 256)) return false;
         int source = cells;
         for (int row = 0; row < Rows; row++)
             for (int col = 0; col < Columns; col++)

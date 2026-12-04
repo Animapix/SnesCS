@@ -1,0 +1,92 @@
+using SuperNes;
+
+static class Game
+{
+    static bool Check(ActiveArea area, int x, int y, int width, int height, int expected, int exits)
+    {
+        area.SetActiveArea(x, y, width, height);
+        int seen = 0;
+        for (int i = 0; i < area.ActiveCount; i++)
+        {
+            int bit = 1 << area.GetActiveId(i);
+            if ((seen & bit) != 0) return false;
+            seen |= bit;
+        }
+        if (seen != expected) return false;
+        int left = 0;
+        for (int i = 0; i < area.ExitedCount; i++)
+        {
+            int bit = 1 << area.GetExitedId(i);
+            if ((left & bit) != 0) return false;
+            left |= bit;
+        }
+        return left == exits;
+    }
+
+    static void Main()
+    {
+        var area = new ActiveArea(4);
+        area.Set(0, -8, 0, 8, 8);
+        area.Set(1, 0, 0, 8, 8);
+        area.Set(2, 4, 8, 40, 8);
+        area.Set(3, 0, 0, 2, 2);
+        if (!Check(area, 0, 0, 8, 8, 10, 0)) return;
+        if (!Check(area, 2, 0, 8, 8, 2, 8)) return;
+        if (!Check(area, -1, 0, 8, 8, 11, 0)) return;
+        if (!Check(area, 40, 8, 4, 8, 4, 11)) return;
+        area.Set(2, 80, 8, 40, 8);
+        if (!Check(area, 40, 8, 4, 8, 0, 4)) return;
+        if (!Check(area, 100, 8, 1, 1, 4, 0)) return;
+        area.Remove(2);
+        if (area.ActiveCount != 1 || area.GetActiveId(0) != 2) return;
+        if (!Check(area, 100, 8, 1, 1, 0, 4)) return;
+        if (!Check(area, 100, 8, 1, 1, 0, 0)) return;
+        area.Set(2, 0, 0, 4, 4);
+        if (!Check(area, 0, 0, 4, 4, 14, 0)) return;
+        if (!Check(area, 0, 0, 0, 4, 0, 14)) return;
+        if (!Check(area, 0, 0, 4, 4, 14, 0)) return;
+        area.Remove(1);
+        area.Remove(1);
+        area.Remove(2);
+        area.Set(1, 0, 0, 4, 4);
+        if (!Check(area, 0, 0, 4, 4, 10, 4)) return;
+        area.Remove(1);
+        area.Set(1, 30, 0, 4, 4);
+        area.Remove(1);
+        if (!Check(area, 32, 0, 4, 4, 0, 10)) return;
+        if (!Check(area, 0, 0, 4, 4, 8, 0)) return;
+        area.Set(2, 0, 0, 4, 4);
+        if (!Check(area, 0, 0, 4, 4, 12, 0)) return;
+        // A movement and a camera change can cancel each other before the next snapshot.
+        area.Set(0, 40, 0, 4, 4);
+        area.Set(1, 40, 0, 4, 4);
+        if (!Check(area, 40, 0, 4, 4, 3, 12)) return;
+        area.Set(0, 44, 0, 4, 4);
+        if (!Check(area, 42, 0, 4, 4, 3, 0)) return;
+        area.Set(1, 45, 0, 4, 4);
+        if (!Check(area, 48, 0, 2, 4, 2, 1)) return;
+        area.Set(1, 45, 4, 4, 4);
+        if (!Check(area, 48, 0, 2, 4, 0, 2)) return;
+        area.Set(1, 45, 0, 4, 4);
+        area.Remove(1);
+        if (!Check(area, 48, 0, 2, 4, 0, 0)) return;
+        area.Set(0, 32767, 1, 9, 8);
+        area.Set(1, 65536, 1, 9, 8);
+        if (!Check(area, 32767, 0, 300, 10, 1, 0)) return;
+        area.Set(1, 32767, 1, 9, 8);
+        if (!Check(area, 32768, 0, 300, 10, 3, 0)) return;
+        area.Set(0, -65536, 0, 4, 8);
+        if (!Check(area, 32768, 0, 300, 10, 2, 1)) return;
+        area.Set(0, int.MinValue + 2, 0, 16, 16);
+        if (!Check(area, int.MinValue + 2, 0, 256, 224, 1, 2)) return;
+        area.Set(0, int.MaxValue - 4, 0, 3, 10);
+        if (!Check(area, int.MaxValue - 5, 0, 10, 10, 1, 0)) return;
+        area.Set(0, int.MaxValue, int.MaxValue, 1, 1);
+        if (!Check(area, int.MaxValue, int.MaxValue, 1, 1, 1, 0)) return;
+        area.Remove(0);
+        if (!Check(area, int.MaxValue, int.MaxValue, 1, 1, 0, 1)) return;
+        area.Set(0, 1, 1, 2, 2);
+        if (!Check(area, 1, 1, 1, 1, 13, 0)) return;
+        Bus.Write8(0x7f0000, 0xaa);
+    }
+}

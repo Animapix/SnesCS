@@ -1,11 +1,12 @@
-# Couverture matérielle de SnesCS 0.2
+# Couverture matérielle de SnesCS 0.4.0
 
-État des essais du 3 décembre 2026. **Mesen** désigne Mesen 2.2.1 sous Windows. **Snes9x** désigne le cœur libretro Snes9x 1.63 révision 204ea1c. Les résultats portent sur les opérations précisées dans les tableaux. La validation sur console physique reste à effectuer.
+État des essais au 4 décembre 2026. **Mesen** désigne Mesen 2 sous Windows. **Snes9x** désigne le cœur libretro Snes9x 1.63 révision 204ea1c. Les résultats portent sur les opérations précisées dans les tableaux.
 
 ## Console standard
 
 | Domaine | Fonction disponible | Preuve et portée |
 |---|---|---|
+| BG1 et défilement LDtk | Calque de 8 192 × 256 pixels au maximum. Transfert des colonnes entrantes dans les deux sens et rechargement de la vue après un saut de caméra. | Sur un parcours PAL de 32 écrans avec tuiles de 16 pixels, Mesen a mesuré 2 960 mises à jour consécutives sans rafraîchissement manqué, demi-tours et réapparition compris. Le test NTSC en tuiles de 8 pixels contrôle aussi les entrées de VRAM et la fin des transferts pendant le VBlank. La mesure du parcours de 32 écrans a été réalisée en émulation. |
 | CPU 5A22 / 65816 | 256 opcodes, modes d'adressage, branchements courts et longs, appels entre banques | 256 vecteurs d'encodage avec leurs opérandes. Les ROM exercent un sous-ensemble des instructions. Les timings de chaque opcode, les états M/X et les différences de révision demandent une campagne distincte. |
 | Bus et mémoire | Accès C# huit bits à une adresse 24 bits, deux banques de WRAM accessibles, allocation d'objets, accès registre sans cache | Les tests échangent des données entre le C#, la WRAM, la PPU et les puces de cartouche. La WRAM basse est partagée avec l'allocateur et la pile. |
 | Interruptions | Vecteurs natifs et d'émulation configurables, routines assembleur | Le banc PAL observe une IRQ verticale et un NMI répétés. Les autres vecteurs sont construits mais ne disposent pas tous d'un test d'exécution. |

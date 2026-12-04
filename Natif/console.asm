@@ -98,6 +98,74 @@ clear_high:
  jsr upload
  rts
 
+; X addresses the caller's stack: flipY +1, flipX +5, frame +9.
+; $0c points to the tile index vector. Ignore invalid frames as SpriteImage.Draw does.
+draw_sheet_frame:
+ lda $000b,x
+ bne sheet_done
+ stx $0e
+ lda $0009,x
+ ldx $0c
+ cmp.l $7e0000,x
+ bcs sheet_done
+ asl
+ asl
+ clc
+ adc $0c
+ tax
+ lda.l $7e0004,x
+ and #$01ff
+ sta $0c
+ lda $08
+ and #$3e00
+ ora $0c
+ sta $08
+ ; Read booleans from the original argument stack saved by the caller.
+ ldx $0e
+ lda $0005,x
+ beq sheet_vertical
+ lda $08
+ ora #$4000
+ sta $08
+sheet_vertical:
+ lda $0001,x
+ beq sheet_draw
+ lda $08
+ ora #$8000
+ sta $08
+sheet_draw:
+ txa
+ clc
+ adc #$000c
+ tax
+ bra set_packed_sprite
+sheet_done:
+ rts
+
+; X addresses the caller's stack: y +1, x +5, slot +9, receiver +13.
+; $08 holds the resident tile/attributes and $0a the size flag.
+set_packed_sprite:
+ lda $000b,x
+ bne sprite_ignore
+ lda $0009,x
+ cmp #$0080
+ bcs sprite_ignore
+ asl
+ asl
+ tay
+ lda $08
+ sta $0202,y
+ sep #$20
+ lda $0005,x
+ sta $0200,y
+ lda $0001,x
+ sta $0201,y
+ lda $0006,x
+ and #$01
+ sta $0000
+ lda $0a
+ bra sprite_apply_size
+
 ; X points to the C# argument frame (four bytes per argument):
 ; slot, x, y, tile, palette, priority, flipX, flipY, large.
 set_sprite:
@@ -153,37 +221,39 @@ sprite_no_flip_y:
  and #$01
  sta $0000
  lda $0020,x
+sprite_apply_size:
  beq sprite_small
  lda $0000
  ora #$02
  sta $0000
 sprite_small:
+ stz $01
  rep #$20
- lda $0000,x
+ tya
+ lsr
+ lsr
+ sta $08
  lsr
  lsr
  tay
- lda $0000,x
+ lda $08
  and #$0003
+ asl
+ asl
+ ora $00
  tax
  sep #$20
- lda #$03
- cpx #$0000
- beq sprite_merge
-sprite_shift:
- asl
- asl
- asl $0000
- asl $0000
- dex
- bne sprite_shift
-sprite_merge:
- eor #$ff
+ lda.l sprite_clear_bits,x
  and $0400,y
- ora $0000
+ ora.l sprite_set_bits,x
  sta $0400,y
  rep #$20
  rts
+; Indexed by (slot modulo 4) * 4 + the two new OAM bits.
+sprite_clear_bits:
+ .byte $fc,$fc,$fc,$fc,$f3,$f3,$f3,$f3,$cf,$cf,$cf,$cf,$3f,$3f,$3f,$3f
+sprite_set_bits:
+ .byte $00,$01,$02,$03,$00,$04,$08,$0c,$00,$10,$20,$30,$00,$40,$80,$c0
 
 ; X points at the caller's stack. Int32 arguments, in reverse order:
 ; height +1, width +5, y +9, x +13, slot +17. All registers are 16-bit.
@@ -329,6 +399,30 @@ audio_commit_wait:
  bne audio_commit_wait
  rts
 
+; Standard driver MIDI command: stage sample/pitch low, then commit pitch high/volume.
+; The second acknowledgement follows KON. Restore the ordinary register-write mode.
+audio_play_note:
+ sep #$20
+ lda #$80
+ sta $2143
+ lda $0004,x
+ sta $2141
+ lda $0008,x
+ sta $2142
+ jsr audio_commit_register
+ lda $0000,x
+ and #$07
+ ora #$90
+ sta $2143
+ lda $0009,x
+ sta $2141
+ lda $000c,x
+ sta $2142
+ jsr audio_commit_register
+ stz $2143
+ rep #$20
+ rts
+
 ; X points at four Int32 arguments: voice, instrument, pitch and volume.
 ; Write the same nine DSP registers as individual commands, preserving their
 ; order and acknowledgement. The game may also use its own SPC driver.
@@ -396,6 +490,39 @@ audio_play_voice:
  rts
 audio_voice_masks:
  .byte $01,$02,$04,$08,$10,$20,$40,$80
+
+; Unsigned word magnitudes in $08 and $00. Return quotient in $08, remainder in $18.
+; Consume the numerator MSB first. Byte-sized numerators need only eight rounds.
+divide_u16:
+ lda $08
+ cmp $00
+ bcs divide_word_setup
+ sta $18
+ stz $1a
+ stz $08
+ rts
+divide_word_setup:
+ ldx #$0010
+ cmp #$0100
+ bcs divide_word_start
+ xba
+ sta $08
+ ldx #$0008
+divide_word_start:
+ lda #$0000
+divide_word_bit:
+ asl $08
+ rol
+ cmp $00
+ bcc divide_word_next
+ sbc $00
+ inc $08
+divide_word_next:
+ dex
+ bne divide_word_bit
+ sta $18
+ stz $1a
+ rts
 
 ; Low 32 bits of $08 * $00, returned at $0c. Avoid the hardware multiplier:
 ; user code may own its registers. Two byte-sized operands fit in a word.

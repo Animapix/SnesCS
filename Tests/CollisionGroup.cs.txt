@@ -1,0 +1,69 @@
+using SuperNes;
+
+static class Game
+{
+    static bool CheckAxis(CollisionGroup group, int a, int sizeA, int b, int sizeB, bool expected)
+    {
+        group.Set(0, b, 0, sizeB, 1);
+        if ((group.Find(a, 0, sizeA, 1) == 0) != expected) return false;
+        group.Set(0, 0, a, 1, sizeA);
+        return (group.Find(0, b, 1, sizeB) == 0) == expected;
+    }
+
+    static void Main()
+    {
+        var empty = new CollisionGroup(0);
+        empty.Set(0, 0, 0, 1, 1);
+        if (empty.Find(0, 0, 1, 1) != -1) return;
+        var group = new CollisionGroup(6);
+        if (group.Find(0, 0, 1, 1) != -1) return;
+        group.Set(4, 10, 10, 10, 10);
+        group.Set(1, 15, 15, 10, 10);
+        group.Set(6, 15, 15, 10, 10);
+        group.Set(-1, 15, 15, 10, 10);
+        if (group.Find(16, 16, 1, 1) != 1 || group.Find(16, 16, 1, 1, 2) != 4) return;
+        if (group.Find(16, 16, 1, 1, 5) != -1 || group.Find(16, 16, 1, 1, -1) != -1) return;
+        if (group.Find(10, 10, 0, 1) != -1 || group.Find(10, 10, 1, -1) != -1) return;
+        group.Remove(1);
+        group.Remove(1);
+        group.Remove(65536);
+        if (group.Find(16, 16, 1, 1) != 4) return;
+        group.Set(4, 5, 5, 1, 0);
+        if (group.Find(5, 5, 16, 16) != -1) return;
+        group.Set(1, -10, -10, 10, 10);
+        if (group.Find(-1, -1, 2, 2) != 1 || group.Find(0, -1, 1, 1) != -1) return;
+        group.Set(1, 5, 5, -1, 3);
+        if (group.Find(-10, -10, 20, 20) != -1) return;
+
+        if (!CheckAxis(group, 0, 5, 5, 1, false)) return;
+        if (!CheckAxis(group, -1, 2, 0, 1, true)) return;
+        if (!CheckAxis(group, -1, 1, 0, 1, false)) return;
+        if (!CheckAxis(group, -100, 1, -101, 2, true)) return;
+        if (!CheckAxis(group, 65535, 2, 65536, 1, true)) return;
+        if (!CheckAxis(group, 70000, 1, 4464, 65536, false)) return;
+        if (!CheckAxis(group, 70000, 1, 4464, 65537, true)) return;
+        if (!CheckAxis(group, -1, 9, int.MinValue, int.MaxValue, false)) return;
+        if (!CheckAxis(group, -2, 9, int.MinValue, int.MaxValue, true)) return;
+        if (!CheckAxis(group, int.MaxValue, 1, int.MaxValue, 1, true)) return;
+        if (!CheckAxis(group, int.MaxValue-7, 100, int.MinValue, int.MaxValue, false)) return;
+
+        var two = new FrameCadence(2);
+        var three = new FrameCadence(3);
+        var disabled = new FrameCadence(0);
+        var one = new FrameCadence(1);
+        for (int frame = 0; frame < 12; frame++)
+        {
+            if (two.IsDue() != ((frame & 1) == 0) || three.IsDue(-1) || disabled.IsDue() || !one.IsDue(7)) return;
+            for (int id = 0; id < 8; id++)
+            {
+                if (two.IsDue(id) != ((id & 1) == (frame & 1))) return;
+                if (three.IsDue(id) != (id % 3 == frame % 3)) return;
+            }
+            two.Advance();
+            three.Advance();
+            disabled.Advance();
+            one.Advance();
+        }
+        Bus.Write8(0x7f0000, 0xaa);
+    }
+}

@@ -9,7 +9,8 @@ Les types publics appartiennent à l’espace de noms `SuperNes`. Les coordonné
 | Initialisation et entrées | [SnesConsole](#snesconsole), [Controller](#controller), [Button](#button), [Input](#input) |
 | Vidéo | [Graphics](#graphics), [Video](#video), [Palette](#palette), [Ppu](#ppu), [Text](#text), [Tilemap](#tilemap) |
 | Import LDtk | [Format](#import-ldtk), [LdtkLayer](#ldtklayer), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
-| Géométrie | [Collision](#collision) |
+| Géométrie et sélection spatiale | [Collision](#collision), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
+| Cadence | [FrameCadence](#framecadence) |
 | Audio | [Audio](#audio), [Music](#music) |
 | Matériel | [Bus](#bus), [Dma](#dma), [Sdd1](#sdd1), [Spc7110](#spc7110), [Registers](#registers) |
 | Compilation et exécution | [Ressources](#ressources), [Attributs](#attributs), [Compilation](#compilation), [Mémoire](#mémoire) |
@@ -21,6 +22,14 @@ Les types publics appartiennent à l’espace de noms `SuperNes`. Les coordonné
 - `void WaitForFrame()` — Attend le prochain intervalle de retour vertical (VBlank), la fin de la lecture des manettes et transfère la copie des sprites vers l’OAM par DMA. Appelle cette méthode une fois par tour de boucle.
 - `int ReadController(int port)` — Renvoie le masque des boutons actuellement enfoncés. Port 0 pour la première manette, 1 pour la seconde. Un autre numéro déclenche l’arrêt de la ROM.
 - `void SetSpritePosition(int slot, int x, int y)` — Place un sprite de la planche du jeu dans un emplacement de 0 à 127. Cette routine historique impose la tuile 4 et retourne horizontalement les emplacements impairs. Pour un PNG chargé avec LoadSprite, utilise Graphics.DrawSprite.
+
+### Budget d’une image PAL
+
+À 50 images par seconde, la boucle dispose d’environ 20 ms entre deux retours verticaux. Appeler `WaitForFrame()` une fois par tour synchronise le jeu avec la vidéo. Si la boucle arrive après le retour vertical suivant, la console peut afficher une seconde fois la même image.
+
+Charge les graphismes pendant le noir initial. Pour animer un sprite déjà chargé avec `Graphics.LoadSheet`, change son numéro d’image avec `SpriteImage.Draw`. La planche reste en VRAM. Pendant le jeu, réserve le début du VBlank aux opérations qui accèdent à la VRAM, comme `Tilemap.SetTile`. La logique de déplacement et les lectures du terrain en ROM peuvent se poursuivre pendant l’affichage.
+
+`ActiveArea` permet de limiter les mises à jour aux objets qui intersectent une fenêtre. Enregistre une fois les objets fixes et appelle `Set` lorsqu’un rectangle mobile change. Pour évaluer la marge restante, mesure la durée du tour le plus chargé, en incluant les événements musicaux et les changements de décor qui peuvent tomber sur la même image.
 
 ## Controller
 
@@ -137,6 +146,25 @@ Pour régler la parallaxe, conserver la référence renvoyée par `LoadBackdrop`
 
 - `bool RectanglesOverlap(int ax, int ay, int widthA, int heightA, int bx, int by, int widthB, int heightB)` — Renvoie true si les deux rectangles alignés sur les axes se recouvrent. Donne le coin supérieur gauche et les dimensions de chaque rectangle dans la même unité. Deux bords qui se touchent ou une dimension nulle ou négative donnent false.
 
+## CollisionGroup
+
+Un groupe associe chaque identifiant à un rectangle aligné sur les axes. Toutes les coordonnées doivent utiliser le même repère. Les changements prennent effet immédiatement.
+
+- `new CollisionGroup(capacity)` réserve en RAM 16 octets par emplacement, plus les en-têtes du groupe et du tableau. Les identifiants vont de zéro à `capacity - 1`. Tous les emplacements sont initialement vides.
+- `Set(id, x, y, width, height)` ajoute un rectangle ou remplace celui de cet identifiant. `x` et `y` désignent le coin supérieur gauche. Une largeur ou une hauteur inférieure ou égale à zéro libère l’emplacement.
+- `Remove(id)` libère l’emplacement pour une réutilisation immédiate. `Set` et `Remove` ignorent les identifiants hors du groupe.
+- `int Find(x, y, width, height, start = 0)` cherche à partir de `start` inclus et renvoie le premier identifiant qui recouvre une partie de la surface demandée. Deux bords qui se touchent ne produisent aucun contact. Le résultat vaut `-1` en l’absence de contact, pour une surface vide ou pour un départ hors du groupe.
+
+Pour parcourir plusieurs contacts, relancer la même recherche avec `start = id + 1` après chaque résultat. La recherche parcourt les emplacements dans l’ordre croissant et s’arrête au premier contact. Le coût dépend du nombre d’emplacements parcourus. Les requêtes et les déplacements ne font aucune allocation.
+
+## FrameCadence
+
+Une cadence répartit du travail sur plusieurs mises à jour du jeu. Elle démarre à la phase zéro et avance uniquement sur appel de `Advance()`.
+
+- `new FrameCadence(interval)` fixe la durée du cycle en mises à jour. Avec `1`, le travail est dû à chaque mise à jour. Une valeur nulle ou négative désactive la cadence.
+- `bool IsDue(int phase = 0)` indique si la phase demandée est active. Un identifiant positif ou nul est ramené à sa position dans le cycle. Avec un intervalle de deux, les identifiants pairs sont dus à la première mise à jour, les impairs à la suivante. Une phase négative renvoie `false`. Plusieurs lectures pendant la même mise à jour donnent le même résultat.
+- `Advance()` passe à la phase suivante et revient à zéro à la fin du cycle. Appeler cette méthode une seule fois à la fin de la mise à jour, après avoir traité tous les objets qui partagent la cadence.
+
 ## Audio
 
 - `void Initialize()` — Installe le pilote SPC700 et initialise les registres du mixage. Appelle cette méthode une fois avant le premier accès audio.
@@ -232,24 +260,42 @@ Carte de BG1 en mode 1. Les instances partagent BG1 et la même zone de VRAM. Le
 | `bool LoadFont(string png)` | Charge pendant le blanking une police de 96 caractères ASCII de 8 × 8 pixels commençant par un espace transparent. Renvoie `false` si la configuration est incompatible. En mode 16 × 16, la police utilise BG2 et limite la carte à dix écrans. |
 | `void WriteText(int column, int row, string text)` | Écrit sur une grille de caractères de 8 pixels jusqu’au bord droit de la page. En mode 16 × 16, BG2 suit le défilement de BG1. |
 
+## ActiveArea
+
+Index de rectangles en coordonnées monde, utilisable quelle que soit la source des objets. Les bords droit et inférieur sont exclus. Un objet partiellement visible est actif. Une fenêtre de largeur ou de hauteur nulle est vide.
+
+- `new ActiveArea(capacity)` réserve les tableaux en RAM une fois. Les identifiants disponibles vont de 0 à `capacity - 1`.
+- `Set(id, x, y, width, height)` enregistre ou déplace un rectangle. `Remove(id)` le retire. Les changements prennent effet à la prochaine requête.
+- `SetActiveArea(x, y, width, height)` actualise la sélection. Agrandir la fenêtre permet d’activer des objets avant leur entrée à l’écran. Lors du défilement horizontal, le SDK suit les bords franchis depuis la requête précédente. Un changement de hauteur, de largeur, de position verticale, une téléportation ou la première inscription d’un identifiant déclenche une nouvelle recherche.
+- Parcourir `ActiveCount` avec `GetActiveId(i)` pour obtenir les identifiants présents, et `ExitedCount` avec `GetExitedId(i)` pour ceux qui viennent de sortir ou d’être retirés. L’ordre peut changer. Utiliser l’identifiant pour retrouver l’état d’un objet. Le jeu reste responsable du dessin et du masquage de ses sprites.
+
+Les requêtes et les déplacements réutilisent les tableaux réservés au départ. `Set` conserve l’ordre des bords horizontaux et ne décale que les voisins dépassés. Un changement de position verticale conserve les deux listes triées. Deux tableaux d’indices en RAM occupent huit octets par identifiant pour retrouver directement ses bords. `Remove` désactive le rectangle en temps constant. La requête suivante signale la sortie des objets retirés qui étaient actifs.
+
+Les coordonnées couvrent toute la plage des entiers signés de 32 bits. Si un rectangle ou la fenêtre dépasse `int.MaxValue` sur un axe, la requête parcourt les identifiants enregistrés pour comparer leurs bornes.
+
 ## Import LDtk
 
 Le compilateur lit le fichier `.ldtk` et le PNG référencé par le tileset pendant `dotnet build`. Le niveau doit être inclus dans le fichier projet LDtk. Les chemins sont relatifs au projet C# et les identifiants respectent la casse.
 
 ### LdtkLayer
 
-Importe un calque **Tiles** peint manuellement. La grille accepte des tuiles de 8 ou 16 pixels et un atlas sans marge ni espacement. Le décor peut atteindre 4 096 × 256 pixels, dans les limites de `Tilemap`. Les tuiles doivent être alignées, sans retournement ni opacité partielle. En cas de superposition, la tuile supérieure doit couvrir tous les pixels visibles de la tuile inférieure. Les diagnostics localisent les cases en pixels depuis l’origine du calque. Les calques automatiques et IntGrid ne sont pas pris en charge.
+Importe un calque **Tiles** peint manuellement. La grille accepte des tuiles de 8 ou 16 pixels et un atlas sans marge ni espacement. Le décor peut atteindre 8 192 × 256 pixels, soit 32 écrans de large. Les tuiles doivent être alignées, sans retournement ni opacité partielle. En cas de superposition, la tuile supérieure doit couvrir tous les pixels visibles de la tuile inférieure. Les diagnostics localisent les cases en pixels depuis l’origine du calque. Les calques automatiques et IntGrid ne sont pas pris en charge.
 
 | Membre | Fonction |
 |---|---|
 | `LdtkLayer(string resource)` | Ouvre un calque avec la clé `chemin.ldtk#niveau/calque`. |
 | `Rows`, `Columns`, `TileSize` | Nombre de lignes et de colonnes en tuiles, puis côté d’une tuile en pixels. |
 | `Map` | Instance de `Tilemap` associée au calque. |
-| `bool Draw()` | Charge l’atlas et écrit le calque sur BG1 pendant le blanking forcé. Renvoie `true` si le chargement réussit. |
+| `bool Draw()` | Charge l’atlas et initialise BG1 pendant le blanking forcé. Renvoie `true` si le chargement réussit. |
+| `Map.SetCamera(x)` | Positionne la caméra horizontale en pixels. Appeler au début du VBlank, après `SnesConsole.WaitForFrame()`, ou pendant le blanking forcé. |
 | `int GetTile(int row, int column)` | Lit une case en ROM (un octet par case). Renvoie l’identifiant de la tuile, ou 0 pour une case vide ou hors limites. |
 | `bool HasTag(int row, int column, string tag)` | Indique si la tuile porte la valeur d’énumération `tag`. Renvoie `false` pour un tag inconnu ou une case vide ou hors limites. |
 
 Les indices de ligne et de colonne commencent à zéro. Les tags proviennent de l’énumération locale associée au tileset dans **Enum for tile marking**. Les associations sont stockées en ROM par tuile du tileset. Une tuile peut porter plusieurs tags.
+
+Jusqu’à 4 096 pixels de large, le terrain est chargé entièrement en VRAM. Au-delà, le compilateur prépare les colonnes en ROM et le SDK réserve deux largeurs d’écran pour BG1. En défilement, `SetCamera` transfère uniquement les colonnes qui entrent dans la vue, dans les deux sens. Un saut vers une zone entièrement différente recharge la vue de destination au même appel. Une vue non alignée couvre jusqu’à 17 colonnes de 16 pixels ou 33 colonnes de 8 pixels. Chaque colonne transférée occupe deux octets par rangée et utilise le canal DMA 1.
+
+Sur un calque chargé progressivement, `Map.SetTile` conserve les modifications visuelles lors des allers-retours. La première modification réserve en RAM un index de quatre octets par colonne du niveau, puis deux octets par rangée pour chaque colonne modifiée, plus les en-têtes des tableaux. Rappeler `Draw()` pendant le blanking forcé restaure le terrain d’origine et réutilise cette mémoire. `GetTile` et `HasTag` lisent toujours le niveau LDtk en ROM. `Map.LoadFont` renvoie `false` pour ce mode de chargement.
 
 ### LdtkEntities
 

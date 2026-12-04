@@ -4,6 +4,6 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="SnesCS" Version="0.3.0" />
+    <PackageReference Include="SnesCS" Version="0.4.0" />
   </ItemGroup>
 </Project>

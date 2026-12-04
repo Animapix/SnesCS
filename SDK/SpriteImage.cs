@@ -5,14 +5,16 @@ namespace SuperNes;
 public sealed class SpriteImage
 {
     readonly int[] tiles;
-    readonly int firstTile;
+    readonly int firstTileAttributes;
     readonly int palette;
     readonly bool large;
 
     internal SpriteImage(int[] tiles, int palette, bool large)
     {
         this.tiles = tiles;
-        firstTile = tiles[0];
+        // OAM bytes 2 and 3: tile index and attributes for the unflipped first frame.
+        int tile = tiles[0];
+        firstTileAttributes = (tile & 511) | ((palette & 7) << 9) | (3 << 12);
         this.palette = palette;
         this.large = large;
     }
@@ -25,7 +27,7 @@ public sealed class SpriteImage
     /// <param name="x">Horizontal screen position in pixels.</param>
     /// <param name="y">Vertical screen position in pixels.</param>
     public void Draw(int slot, int x, int y) =>
-        Ppu.SetSprite(slot, x, y, firstTile, palette, 3, false, false, large);
+        Ppu.SetSprite(slot, x, y, firstTileAttributes & 511, palette, 3, false, false, large);
 
     /// <summary>Draws a frame in the buffered sprite table. Invalid frame numbers are ignored.</summary>
     /// <param name="slot">Hardware sprite slot, from 0 to 127.</param>

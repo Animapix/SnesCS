@@ -39,7 +39,11 @@ static class Game
 }
 ```
 
-Lance `dotnet build`, puis ouvre la ROM du dossier `bin/Debug/net10.0` dans Mesen. Le compilateur Super NES accepte un sous-ensemble de C#. Utilise un point d’entrée explicite `static void Main()`. Les images du jeu vont dans `Ressources` et les sons dans `Audio`.
+Lance `dotnet build`, puis ouvre la ROM du dossier `bin/Debug/net10.0` dans Mesen. Le compilateur Super NES accepte un sous-ensemble de C#. Utilise un point d’entrée explicite `static void Main()`. Range les PNG, WAV, MIDI et projets LDtk dans les dossiers de ton choix et référence-les par leur chemin relatif au projet.
+
+## Niveaux et objets
+
+Un calque de tuiles LDtk peut mesurer jusqu’à 8 192 × 256 pixels. Au-delà de 4 096 pixels de large, `LdtkLayer.Map.SetCamera(x)` charge les colonnes qui entrent à l’écran. `ActiveArea` sélectionne les objets présents dans une zone, `CollisionGroup` recherche les contacts entre rectangles et `FrameCadence` permet d’espacer certaines mises à jour. [Référence technique du SDK](https://github.com/Animapix/SnesCS/blob/main/docs/SDK.md)
 
 ## Licence et sources
 

@@ -1,0 +1,22 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        var sheet = new SpriteImage(new int[] { 0x112, 5 }, 3, true);
+        sheet.Draw(127, -3, 9, 1, true, true);
+        sheet.Draw(127, 2, 3, -1);
+        sheet.Draw(127, 2, 3, 2);
+        sheet.Draw(127, 2, 3, 65536);
+        sheet.Draw(128, 10, 10, 0);
+        if (Bus.Read8(0x03fc) != 253 || Bus.Read8(0x03fd) != 9 ||
+            Bus.Read8(0x03fe) != 5 || Bus.Read8(0x03ff) != 0xf6 ||
+            (Bus.Read8(0x041f) & 0xc0) != 0xc0) return;
+        sheet.Draw(127, 2, 3, 0, false, true);
+        if (Bus.Read8(0x03fe) != 0x12 || Bus.Read8(0x03ff) != 0xb7 ||
+            (Bus.Read8(0x041f) & 0xc0) != 0x80) return;
+        Bus.Write8(0x7f0000, 0xaa);
+    }
+}

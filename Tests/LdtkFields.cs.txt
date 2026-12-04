@@ -4,6 +4,11 @@ static class Game
     static void Main()
     {
         SnesConsole.InitializeBlank();
+        var ground = new LdtkLayer("Tiles.ldtk#Wide/Ground");
+        if (ground.GetTile(0, 0) != 1 || ground.GetTile(1, 256) != 4 || ground.GetTile(31, 511) != 16) return;
+        if (ground.GetTile(31, 512) != 0 || ground.GetTile(32, 0) != 0 || ground.GetTile(-1, 0) != 0) return;
+        if (ground.GetTile(0, -1) != 0 || ground.GetTile(65536, 0) != 0 || ground.GetTile(0, 65536) != 0) return;
+        if (!ground.HasTag(31, 511, "Solid") || ground.HasTag(31, 510, "Solid") || ground.HasTag(0, 0, "Solid")) return;
         var level = new LdtkEntities("Fixture.ldtk#Test");
         var coins = level.GetAll("Coin");
         if (coins.Length != 2 || coins[0].X != level.Get("Coin").X || coins[1].X != 120) return;

@@ -1,0 +1,31 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        var layer = new LdtkLayer("Stream.ldtk#Wide/Ground");
+        if (layer.GetTile(3, 511) != 4 || layer.GetTile(4, 512) != 5 ||
+            layer.GetTile(31, 1023) != 16 || !layer.HasTag(31, 1023, "Solid") ||
+            layer.GetTile(31, 1024) != 0 || !layer.Draw()) return;
+        layer.Map.SetTile(1, 1, 7);
+        if (!layer.Draw()) return;
+        // Change both a visible and a distant column. Collisions still read the authored layer.
+        layer.Map.SetTile(0, 0, 2);
+        layer.Map.SetTile(1023, 31, 0);
+        layer.Map.SetTile(1023, 30, 3);
+        if (layer.GetTile(31, 1023) != 16) return;
+        Ppu.SetMainScreenLayers(Layer.BG1);
+        Video.SetBrightness(15);
+        int[] positions = { 0, 1, 8, 255, 257, 505, 512, 511, 504, 4093, 8100, -50, 4089, 0 };
+        for (int i = 0; i < positions.Length; i++)
+        {
+            SnesConsole.WaitForFrame();
+            layer.Map.SetCamera(positions[i]);
+            Bus.Write8(0x7f0000, i + 1);
+        }
+        SnesConsole.WaitForFrame();
+        Bus.Write8(0x7f0000, 0xff);
+    }
+}

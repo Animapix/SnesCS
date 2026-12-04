@@ -1,0 +1,24 @@
+{
+  "defs": {
+    "tilesets": [{
+      "uid": 1, "relPath": "Ressources/champignon.png", "pxWid": 32, "pxHei": 32,
+      "tileGridSize": 8, "padding": 0, "spacing": 0,
+      "enumTags": [{ "enumValueId": "Solid", "tileIds": [15] }]
+    }]
+  },
+  "levels": [{
+    "identifier": "Wide",
+    "layerInstances": [{
+      "__identifier": "Ground", "__type": "Tiles", "__gridSize": 8, "__tilesetDefUid": 1,
+      "__cWid": 1024, "__cHei": 32, "__pxTotalOffsetX": 0, "__pxTotalOffsetY": 0,
+      "gridTiles": [
+        { "px": [0, 0], "t": 0, "f": 0 },
+        { "px": [256, 8], "t": 1, "f": 0 },
+        { "px": [512, 16], "t": 2, "f": 0 },
+        { "px": [4088, 24], "t": 3, "f": 0 },
+        { "px": [4096, 32], "t": 4, "f": 0 },
+        { "px": [8184, 248], "t": 15, "f": 0 }
+      ]
+    }]
+  }]
+}

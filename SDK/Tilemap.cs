@@ -11,8 +11,9 @@ public sealed class Tilemap
     const int MapBase = 0x4000;
     const int FirstTile = 96; // Reserve the first 96 characters for an optional ASCII font.
     readonly int cellPixels;
-    int cellsPerPage, pages, tileCount, mapBlocks, textMap, cameraX;
+    int cellsPerPage, pages, tileCount, mapBlocks, textMap, cameraX, maxCamera, columns;
     bool fontLoaded;
+    TilemapStream stream;
     int FirstGraphic => cellPixels == 16 ? 128 : FirstTile;
     int FontOffset => cellPixels == 16 ? 32 : 0;
 
@@ -63,7 +64,10 @@ public sealed class Tilemap
             Video.LoadVram(source, TilesBase + FirstGraphic * 16, characters * 32);
         Video.LoadPalette(Graphics.ReadInt32(descriptor + 8), 16, 32);
         cellsPerPage = 256 / cellPixels;
+        stream = null;
         pages = screenCount;
+        maxCamera = (pages - 1) * 256;
+        columns = pages * cellsPerPage;
         tileCount = cellPixels == 16 ? characters >> 2 : characters;
         mapBlocks = cellPixels == 16 ? (pages + 1) >> 1 : pages;
         textMap = cellPixels == 16 ? MapBase + mapBlocks * 1024 : MapBase;
@@ -76,6 +80,18 @@ public sealed class Tilemap
         // Entry zero must be transparent, including the three adjacent characters in large mode.
         Clear(TilesBase, cellPixels == 16 ? 18 * 32 : 32);
         Clear(MapBase, mapBlocks * 2048);
+        SetCamera(0);
+        return true;
+    }
+
+    internal bool LoadColumns(int atlas, TilemapStream source, int worldColumns)
+    {
+        if (!LoadAtlas(atlas, 2)) return false;
+        stream = source;
+        columns = worldColumns;
+        pages = (columns * cellPixels + 255) >> 8;
+        maxCamera = columns * cellPixels - 256;
+        Ppu.SetTilemap(0, MapBase, mapBlocks == 2 ? 1 : 0);
         SetCamera(0);
         return true;
     }
@@ -111,9 +127,19 @@ public sealed class Tilemap
     public void Draw(byte[,] map)
     {
         if (pages == 0) return;
-        Clear(MapBase, mapBlocks * 2048);
         int rows = map.GetLength(0);
         int width = map.GetLength(1);
+        if (stream != null)
+        {
+            for (int col = 0; col < columns; col++)
+                for (int row = 0; row < stream.Rows; row++)
+                {
+                    int id = row < rows && col < width ? map[row, col] : 0;
+                    SetTile(col, row, id > tileCount ? 0 : id);
+                }
+            return;
+        }
+        Clear(MapBase, mapBlocks * 2048);
         for (int row = 0; row < rows && row < cellsPerPage; row++)
             for (int col = 0; col < width && col < pages * cellsPerPage; col++)
             {
@@ -122,29 +148,49 @@ public sealed class Tilemap
             }
     }
 
-    /// <summary>Replaces one visible map cell during forced or vertical blank.</summary>
+    /// <summary>Replaces one map cell during forced or vertical blank. Streamed layers retain edits when a cell leaves the screen.</summary>
     /// <param name="col">World column in map cells.</param>
     /// <param name="row">World row in map cells.</param>
     /// <param name="id">One-based atlas index, or zero to erase.</param>
     public void SetTile(int col, int row, int id)
     {
-        if (col < 0 || col >= pages * cellsPerPage || row < 0 || row >= cellsPerPage || id < 0 || id > tileCount) return;
-        int address = MapBase + ((col >> 5) << 10) + (row << 5) + (col & 31);
+        if (col < 0 || col >= columns || row < 0 || row >= cellsPerPage || id < 0 || id > tileCount) return;
         int character = 0;
         if (id > 0) character = cellPixels == 16 ? LargeCharacter(id - 1) : FirstTile + id - 1;
-        Address(address);
-        Bus.Write8(Registers.VMDATAL, character);
-        Bus.Write8(Registers.VMDATAH, (character >> 8) | 4);
+        int entry = character | 0x0400;
+        int physical = col;
+        if (stream != null)
+        {
+            if (id == 0) entry = 0;
+            if (!stream.SetEntry(col, row, entry)) return;
+            physical = col & (2 * cellsPerPage - 1);
+        }
+        int address = MapBase + ((physical >> 5) << 10) + (row << 5) + (physical & 31);
+        WriteMapEntry(address, entry);
     }
 
-    /// <summary>Scrolls BG1 horizontally. Call during vertical blank.</summary>
+    static void WriteMapEntry(int address, int entry)
+    {
+        Address(address);
+        Bus.Write8(Registers.VMDATAL, entry);
+        Bus.Write8(Registers.VMDATAH, entry >> 8);
+    }
+
+    /// <summary>Scrolls BG1 horizontally. On a streamed LDtk layer, uploads the entering columns or the destination view after a jump. Call at the start of vertical blank or during forced blank.</summary>
     /// <param name="pixels">Camera position in world pixels.</param>
     public void SetCamera(int pixels)
     {
         if (pages == 0) return;
         int camera = pixels;
         if (camera < 0) camera = 0;
-        if (camera > (pages - 1) * 256) camera = (pages - 1) * 256;
+        if (camera > maxCamera) camera = maxCamera;
+        if (stream != null)
+        {
+            stream.Move(camera);
+            cameraX = camera;
+            Ppu.SetScroll(0, camera & 511, -1);
+            return;
+        }
         Position(camera, true);
     }
 
@@ -167,16 +213,18 @@ public sealed class Tilemap
     /// <param name="page">Zero-based screen number.</param>
     public void ShowPage(int page)
     {
-        if (page >= 0 && page < pages) Position(page * 256, false);
+        if (page < 0 || page >= pages) return;
+        if (stream != null) SetCamera(page << 8);
+        else Position(page * 256, false);
     }
 
     /// <summary>Loads an ASCII font. Large mode uses BG2 for text; enable BG2 when displaying it.
-    /// Returns false if the extra text map does not fit in the reserved VRAM region.</summary>
+    /// Returns false on a streamed layer or if the extra text map does not fit in the reserved VRAM region.</summary>
     /// <param name="png">PNG with 96 consecutive 8 by 8 glyphs starting at a transparent space.</param>
     public bool LoadFont(string png)
     {
         int requiredLayers = cellPixels == 16 ? Layer.BG2 | Layer.BG3 : Layer.BG3;
-        if ((BackdropLayers & requiredLayers) != 0 || pages == 0 || (cellPixels == 16 && mapBlocks + pages > 16)) return false;
+        if (stream != null || (BackdropLayers & requiredLayers) != 0 || pages == 0 || (cellPixels == 16 && mapBlocks + pages > 16)) return false;
         if (Graphics.ReadInt32(Graphics.GetDescriptor(png) + 4) != 96 * 32) return false;
         if (!Graphics.LoadBackground(png, TilesBase + FontOffset * 16, 0)) return false;
         if (cellPixels == 16 && !fontLoaded) Clear(textMap, pages * 2048);

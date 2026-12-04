@@ -3,10 +3,92 @@ using System.Reflection;
 
 sealed partial class Translator
 {
+    string PlayVoiceRoutine => assets.UsesStandardAudioDriver ? "audio_play_note" : "audio_play_voice";
+
+    // Both Draw overloads end in the same OAM writer. The sheet overload has
+    // three extra Int32 stack slots for frame, flipX and flipY above x/y/slot.
+    bool EmitSpriteDraw(MethodBase target, MethodBase caller)
+    {
+        var parameters = target.GetParameters().Select(p => p.ParameterType).ToArray();
+        bool sheet = parameters.SequenceEqual(new[] { typeof(int), typeof(int), typeof(int), typeof(int), typeof(bool), typeof(bool) });
+        if (!sheet && !parameters.SequenceEqual(new[] { typeof(int), typeof(int), typeof(int) })) return false;
+        var fields = Fields(target.DeclaringType!);
+        int packed = Array.FindIndex(fields, field => field.Name == "firstTileAttributes");
+        int large = Array.FindIndex(fields, field => field.Name == "large");
+        int tiles = Array.FindIndex(fields, field => field.Name == "tiles");
+        if (packed < 0 || large < 0 || (sheet && tiles < 0)) return false;
+
+        InitializeType(target.DeclaringType!, caller);
+        Code(sheet ? "lda $19,s|tax" : "lda $0d,s|tax"); Require("bne");
+        Code($"lda.l ${0x7e0000 + 4 * packed:x6},x|sta $08|lda.l ${0x7e0000 + 4 * large:x6},x|sta $0a");
+        if (sheet)
+        {
+            Code($"lda.l ${0x7e0000 + 4 * tiles:x6},x|sta $0c|tsx|jsr draw_sheet_frame|tsc|clc|adc #$001c|tcs");
+        }
+        else Code("tsx|jsr set_packed_sprite|tsc|clc|adc #$0010|tcs");
+        return true;
+    }
+
     // Use the ordinary IL body when no specialized implementation applies.
     bool EmitSdkBody(MethodBase m, Frame f)
     {
         string type = m.DeclaringType!.FullName!;
+        if (type == "SuperNes.TilemapStream" && m.Name == "Move")
+        {
+            EmitTileColumns(m, f);
+            return true;
+        }
+        if (type == "SuperNes.TilemapStream" && m.Name is "CopyColumn" or "CopyDirectory")
+        {
+            string loop = Fresh();
+            Code($"lda {Hex(f.Base)}|sta $10|lda {Hex(f.Base + 2)}|sta $12|ldx {Hex(f.Base + 4)}");
+            string scale = m.Name == "CopyDirectory" ? "asl|asl" : "asl";
+            Code($"lda.l $7e0000,x|{scale}|sta $08|txa|clc|adc #$0004|sta $00|tax|lda #$007e|sta $02|ldy #$0000");
+            Code($"{loop}:|lda [$10],y|sta.l $7e0000,x|inx|inx|iny|iny|cpy $08|bcc {loop}|rts");
+            return true;
+        }
+        if (type == "SuperNes.CollisionGroup" && m.Name is "Set" or "Find" or "Remove")
+            return EmitCollisionGroup(m, f);
+        if (type == "SuperNes.FrameCadence" && m.Name == "IsDue")
+        {
+            var fields = Fields(m.DeclaringType!);
+            int mask = Array.FindIndex(fields, field => field.Name == "phaseMask");
+            int current = Array.FindIndex(fields, field => field.Name == "current");
+            if (mask >= 0 && current >= 0)
+            {
+                string slow = Fresh(), miss = Fresh();
+                // A power-of-two cycle only needs a mask. Compare both Int32 words.
+                Code($"ldx {Hex(f.Base)}|lda.l ${0x7e0002 + mask * 4:x6},x|bmi {slow}");
+                Code($"lda {Hex(f.Base + 6)}|bmi {miss}|and.l ${0x7e0002 + mask * 4:x6},x|cmp.l ${0x7e0002 + current * 4:x6},x|bne {miss}");
+                Code($"lda {Hex(f.Base + 4)}|and.l ${0x7e0000 + mask * 4:x6},x|cmp.l ${0x7e0000 + current * 4:x6},x|bne {miss}");
+                Code($"lda #$0001|sta $00|stz $02|rts|{miss}:|stz $00|stz $02|rts|{slow}:");
+            }
+        }
+        if (type == "SuperNes.LdtkLayer" && m.Name == "GetTile")
+        {
+            var fields = Fields(m.DeclaringType!);
+            int columns = Array.FindIndex(fields, field => field.Name == "Columns");
+            int rows = Array.FindIndex(fields, field => field.Name == "Rows");
+            int table = Array.FindIndex(fields, field => field.Name == "rowTable");
+            if (columns < 0 || rows < 0 || table < 0) return false;
+            int FieldAddress(int index) => 0x7e0000 + 4 * index;
+            string empty = Fresh();
+            Code($"ldx {Hex(f.Base)}"); Require("bne");
+            // Row pointers and the cell payload may occupy different ROM banks.
+            Code($"lda {Hex(f.Base + 6)}|ora {Hex(f.Base + 10)}|bne {empty}");
+            Code($"lda {Hex(f.Base + 8)}|cmp.l ${FieldAddress(columns):x6},x|bcs {empty}");
+            Code($"lda {Hex(f.Base + 4)}|cmp.l ${FieldAddress(rows):x6},x|bcs {empty}|asl|asl|tay");
+            Code($"lda.l ${FieldAddress(table):x6},x|sta $10|lda.l ${FieldAddress(table) + 2:x6},x|sta $12");
+            Code($"lda [$10],y|sta $08|iny|iny|lda [$10],y|sta $0a|ldy {Hex(f.Base + 8)}|sep #$20|lda [$08],y|rep #$20|and #$00ff|sta $00|stz $02|rts");
+            Code($"{empty}:|stz $00|stz $02|rts");
+            return true;
+        }
+        if (type == "SuperNes.Tilemap" && m.Name == "WriteMapEntry")
+        {
+            // VMAIN is byte-wide; VMADD and VMDATA each occupy a pair of adjacent ports.
+            Code($"sep #$20|lda #$80|sta $2115|rep #$20|lda {Hex(f.Base)}|sta $2116|lda {Hex(f.Base + 4)}|sta $2118|rts");
+            return true;
+        }
         if (type == "SuperNes.Ppu" && m.Name == "SetSprite")
         {
             Code($"ldx #{Hex(f.Base)}|jsr set_sprite|rts");
@@ -21,7 +103,16 @@ sealed partial class Translator
         if (type == "SuperNes.Audio" && m.Name == "Play" &&
             m.GetParameters() is { Length: 4 } parameters && parameters.All(p => p.ParameterType == typeof(int)))
         {
-            Code($"ldx #{Hex(f.Base)}|jsr audio_play_voice|rts");
+            Code($"ldx #{Hex(f.Base)}|jsr {PlayVoiceRoutine}|rts");
+            return true;
+        }
+        if (type == "SuperNes.Music" && m.Name == "DispatchNotes" && assets.UsesStandardAudioDriver)
+            return EmitMidiEvents(m.DeclaringType!);
+        if (type == "SuperNes.Music" && m.Name == "ReadEventFrame")
+        {
+            // The sequence packer places the entire event in cartridge ROM. Two
+            // consecutive word reads are safe here, including for unaligned events.
+            Code($"lda {Hex(f.Base)}|sta $10|lda {Hex(f.Base + 2)}|sta $12|lda [$10]|sta $00|ldy #$0002|lda [$10],y|sta $02|rts");
             return true;
         }
         if (type == "SuperNes.Music" && m.Name == "PlayNote")
@@ -30,7 +121,7 @@ sealed partial class Translator
             // pitch (little endian), volume, instrument. Stage only the bytes the DSP reads.
             Code($"lda {Hex(f.Base)}|sta $0010|lda {Hex(f.Base + 4)}|sta $0008|lda {Hex(f.Base + 6)}|sta $000a");
             Code("lda [$08]|sta $0018|ldy #$0002|sep #$20|lda [$08],y|sta $001c|iny|lda [$08],y|sta $0014|rep #$20");
-            Code("ldx #$0010|jsr audio_play_voice|rts");
+            Code($"ldx #$0010|jsr {PlayVoiceRoutine}|rts");
             return true;
         }
         if (type == "SuperNes.Graphics" && m.Name == "ReadInt32")
@@ -63,6 +154,12 @@ sealed partial class Translator
             Code($"lda {Hex(f.Base + 8)}|and #$03|ora $0000|sta $2107,x|rep #$20|rts");
             return true;
         }
+        if (type == "SuperNes.ActiveArea" && m.Name == "Set" && !m.IsStatic &&
+            m.GetParameters() is { Length: 5 } areaArgs && areaArgs.All(p => p.ParameterType == typeof(int)))
+            EmitSmallActiveAreaMove(m, f);
+        if (type == "SuperNes.ActiveArea" && m.Name == "SetActiveArea" && !m.IsStatic &&
+            m.GetParameters() is { Length: 4 } queryArgs && queryArgs.All(p => p.ParameterType == typeof(int)))
+            EmitCachedActiveAreaQuery(m, f);
         return false;
     }
 }

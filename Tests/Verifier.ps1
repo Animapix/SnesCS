@@ -59,11 +59,26 @@ try {
     Copy-Item "$PSScriptRoot\tilemap.lua" tilemap.lua
     Build-Rom
     Test-Rom 'tilemap.lua'
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\ActiveArea.cs.txt"))
+    Copy-Item "$PSScriptRoot\active-area.lua" active-area.lua
+    Build-Rom
+    Test-Rom 'active-area.lua'
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\CollisionGroup.cs.txt"))
+    Build-Rom
+    Test-Rom 'active-area.lua'
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\SpriteFrames.cs.txt"))
+    Build-Rom
+    Test-Rom 'active-area.lua'
     [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\LdtkFields.cs.txt"))
     Copy-Item "$PSScriptRoot\LdtkFields.ldtk" Fixture.ldtk
+    Copy-Item "$PSScriptRoot\LdtkTiles.ldtk" Tiles.ldtk
     Copy-Item "$PSScriptRoot\ldtk-fields.lua" ldtk-fields.lua
     Build-Rom
     Test-Rom 'ldtk-fields.lua'
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Stream.cs.txt"))
+    Copy-Item "$PSScriptRoot\Stream.ldtk","$PSScriptRoot\stream.lua" .
+    Build-Rom
+    Test-Rom 'stream.lua'
     New-Item -ItemType Directory Outils | Out-Null
     Copy-Item "$root\Outils\Asar" Outils -Recurse
     New-Item -ItemType Directory Sounds | Out-Null
@@ -72,6 +87,11 @@ try {
     Copy-Item "$PSScriptRoot\audio-wav.lua" audio-wav.lua
     Build-Rom
     Test-Rom 'audio-wav.lua'
+    Copy-Item "$PSScriptRoot\Chord.mid" Sounds
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\MusicChord.cs.txt"))
+    Copy-Item "$PSScriptRoot\music-chord.lua" music-chord.lua
+    Build-Rom
+    Test-Rom 'music-chord.lua'
     Write-Host 'Entiers 32 bits, division, tableaux, champs statiques, appels virtuels et allocations valides.'
     [IO.File]::WriteAllText("$project\Game.cs", 'class Game { static void Main() => System.Console.WriteLine("PC"); }')
     $diagnostic = & $dotnet build MonJeu.csproj --disable-build-servers --nologo

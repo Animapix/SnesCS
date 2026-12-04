@@ -154,6 +154,239 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
         Code("plx|pla|txa");
         Require("bne");
     }
+    // A branch can jump straight to the second instruction of a potential pair
+    // (for example after a conditional expression). Never fuse across that boundary.
+    static HashSet<int> BranchTargets(byte[] il)
+    {
+        var targets = new HashSet<int>();
+        using var r = new BinaryReader(new MemoryStream(il));
+        while (r.BaseStream.Position < il.Length)
+        {
+            int id = r.ReadByte();
+            if (id == 0xfe) id = 0xfe00 | r.ReadByte();
+            var operand = Codes[(ushort)id].OperandType;
+            if (operand is OperandType.ShortInlineBrTarget or OperandType.InlineBrTarget)
+            {
+                int delta = operand == OperandType.InlineBrTarget ? r.ReadInt32() : r.ReadSByte();
+                targets.Add((int)r.BaseStream.Position + delta);
+                continue;
+            }
+            int size = operand switch
+            {
+                OperandType.InlineNone => 0,
+                OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+                OperandType.InlineVar => 2,
+                OperandType.InlineI8 or OperandType.InlineR => 8,
+                // Switch is outside the profile; the ordinary emitter reports the offending IL.
+                OperandType.InlineSwitch => checked(r.ReadInt32() * 4),
+                _ => 4
+            };
+            r.BaseStream.Position += size;
+        }
+        return targets;
+    }
+
+    // Consume a frame slot or literal directly where the 65816 has a matching
+    // addressing mode. The unconsumed left operand is still on the IL stack.
+    bool TryUseOperand(byte[] il, BinaryReader r, HashSet<int> targets, int value, bool literal, MethodBase method)
+    {
+        int pos = (int)r.BaseStream.Position;
+        if (pos == il.Length || targets.Contains(pos)) return false;
+        int next = il[pos];
+        if (!literal && next == OpCodes.Ldfld.Value)
+        {
+            var field = method.Module.ResolveField(BitConverter.ToInt32(il, pos + 1))!;
+            TypeCheck(field.FieldType);
+            TypeCheck(field.DeclaringType!);
+            int offset = 4 * Array.IndexOf(Fields(field.DeclaringType!), field);
+            if (offset < 0) throw new NotSupportedException(field.Name);
+            if (field.FieldType.IsSZArray && TryReadVector(il, r, targets, pos + 5, frames[method], value, offset))
+                return true;
+            Code($"ldx {Hex(value)}"); Require("bne");
+            Code($"lda.l ${0x7e0002 + offset:x6},x|pha|lda.l ${0x7e0000 + offset:x6},x|pha");
+            r.BaseStream.Position += 5;
+            return true;
+        }
+
+        if (!literal && TryReadVector(il, r, targets, pos, frames[method], value)) return true;
+        if (literal && TryConstantShift(next, value))
+        {
+            r.BaseStream.Position++;
+            return true;
+        }
+
+        string low = literal ? "#" + Hex(value & 65535) : Hex(value);
+        string high = literal ? "#" + Hex((int)((uint)value >> 16)) : Hex(value + 2);
+        // Only relational branches: br/leave and single-operand truth tests
+        // don't consume a pair. Short and long encodings have parallel opcodes.
+        if (next is >= 0x2e and <= 0x37 or >= 0x3b and <= 0x44)
+        {
+            var branch = Codes[(ushort)next];
+            r.BaseStream.Position++;
+            int delta = branch.OperandType == OperandType.InlineBrTarget ? r.ReadInt32() : r.ReadSByte();
+            CompareOperand(branch.Name!.Replace(".s", ""), low, high, Name(method) + "_" + (r.BaseStream.Position + delta));
+            return true;
+        }
+
+        string operation = next switch
+        {
+            0x58 => "adc", 0x59 => "sbc", 0x5f => "and", 0x60 => "ora", 0x61 => "eor",
+            _ => null
+        };
+        if (operation == null) return false;
+        if (operation == "adc") Code("clc");
+        if (operation == "sbc") Code("sec");
+        Code($"pla|{operation} {low}|tay|pla|{operation} {high}|pha|phy");
+        r.BaseStream.Position++;
+        return true;
+    }
+
+    // Read a vector indexed by a frame slot, including arrays held in an object's
+    // fields. Keep its header in X and the index in A instead of stacking both.
+    bool TryReadVector(byte[] il, BinaryReader r, HashSet<int> targets, int pos, Frame frame, int source, int field = -1)
+    {
+        if (pos >= il.Length || targets.Contains(pos)) return false;
+        int load = il[pos++];
+        int slot;
+        switch (load)
+        {
+            case >= 0x02 and <= 0x05: slot = load - 0x02; break; // ldarg.0..3
+            case >= 0x06 and <= 0x09: slot = frame.Args + load - 0x06; break; // ldloc.0..3
+            case 0x0e: slot = il[pos++]; break; // ldarg.s
+            case 0x11: slot = frame.Args + il[pos++]; break; // ldloc.s
+            default: return false;
+        }
+        if (pos >= il.Length || targets.Contains(pos)) return false;
+        int bytes = il[pos] switch
+        {
+            0x91 => 1, 0x93 => 2, 0x94 or 0x9a => 4, // ldelem.u1/u2/i4/ref
+            _ => 0
+        };
+        if (bytes == 0) return false;
+
+        string array = Hex(source);
+        Code($"ldx {array}"); Require("bne");
+        if (field >= 0)
+        {
+            Code($"lda.l ${0x7e0000 + field:x6},x|tax"); Require("bne");
+            array = "$08";
+            Code($"stx {array}");
+        }
+        int index = frame.Base + 4 * slot;
+        Code($"lda {Hex(index + 2)}"); Require("beq");
+        Code($"lda {Hex(index)}|cmp.l $7e0000,x"); Require("bcc");
+        if (bytes >= 2) Code("asl");
+        if (bytes == 4) Code("asl");
+        Code($"clc|adc {array}|tax");
+        Code(bytes == 4 ? "lda.l $7e0006,x|pha" : "pea $0000");
+        Code("lda.l $7e0004,x");
+        if (bytes == 1) Code("and #$00ff");
+        Code("pha");
+        r.BaseStream.Position = pos + 1;
+        return true;
+    }
+
+    // Treat multiplication by a single set bit as an unchecked left shift.
+    // C# signed division rounds toward zero; a negative dividend needs a bias.
+    bool TryConstantShift(int opcode, int value)
+    {
+        bool left, signed;
+        bool divide = opcode == OpCodes.Div.Value || opcode == OpCodes.Div_Un.Value;
+        int bits;
+        if (opcode == OpCodes.Mul.Value || divide)
+        {
+            uint scale = (uint)value;
+            if (!System.Numerics.BitOperations.IsPow2(scale) || (opcode == OpCodes.Div.Value && value < 0))
+                return false;
+            bits = System.Numerics.BitOperations.TrailingZeroCount(scale);
+            left = !divide;
+            signed = opcode == OpCodes.Div.Value;
+        }
+        else
+        {
+            if (opcode != OpCodes.Shl.Value && opcode != OpCodes.Shr.Value && opcode != OpCodes.Shr_Un.Value)
+                return false;
+            bits = value & 31;
+            left = opcode == OpCodes.Shl.Value;
+            signed = opcode == OpCodes.Shr.Value;
+        }
+        if (bits == 0) return true;
+        Store(0x14);
+        if (divide && signed)
+        {
+            uint mask = (1u << bits) - 1;
+            string ready = Fresh();
+            Code($"lda $16|bpl {ready}|clc|lda $14|adc #{Hex((int)(mask & 65535))}|sta $14|lda $16|adc #{Hex((int)(mask >> 16))}|sta $16|{ready}:");
+        }
+
+        // Move whole bytes by reading the same little-endian word at an offset,
+        // with zero/sign padding on the appropriate side. At most 7 bits remain.
+        int bytes = bits >> 3;
+        int addr = left ? 0x14 - bytes : 0x14 + bytes;
+        if (bytes != 0)
+        {
+            if (left)
+            {
+                Code("stz $12");
+                if (bytes == 3) Code("stz $10");
+            }
+            else if (signed)
+            {
+                string pad = Fresh();
+                Code($"ldx #$0000|lda $16|bpl {pad}|dex|{pad}:|stx $18");
+                if (bytes == 3) Code("stx $1a");
+            }
+            else
+            {
+                Code("stz $18");
+                if (bytes == 3) Code("stz $1a");
+            }
+        }
+        int remaining = bits & 7;
+        if (remaining > 0)
+        {
+            string lo = "$" + addr.ToString("x2"), hi = "$" + (addr + 2).ToString("x2");
+            string step = left ? $"asl {lo}|rol {hi}" :
+                signed ? $"lda {hi}|cmp #$8000|ror {hi}|ror {lo}" : $"lsr {hi}|ror {lo}";
+            if (remaining <= 2)
+                for (int i = 0; i < remaining; i++) Code(step);
+            else
+            {
+                string again = Fresh();
+                Code($"ldx #{Hex(remaining)}|{again}:|{step}|dex|bne {again}");
+            }
+        }
+        Load(addr);
+        return true;
+    }
+
+    void CompareOperand(string test, string low, string high, string target)
+    {
+        if (test is "beq" or "bne.un")
+        {
+            Code($"pla|eor {low}|sta $00|pla|eor {high}|ora $00");
+            Require(test == "beq" ? "bne" : "beq", target);
+            return;
+        }
+
+        // low CMP supplies the borrow to high SBC. Reverse the operands to
+        // express > and <= via < and >=. PLA and TYA preserve overflow/carry.
+        bool reverse = test is "bgt" or "ble" or "bgt.un" or "ble.un";
+        if (reverse)
+            Code($"lda {low}|cmp $01,s|lda {high}|sbc $03,s|tay|pla|pla|tya");
+        else
+            Code($"pla|cmp {low}|pla|sbc {high}");
+        bool less = test is "blt" or "bgt" or "blt.un" or "bgt.un";
+        if (test.EndsWith(".un"))
+            Require(less ? "bcs" : "bcc", target);
+        else
+        {
+            string sign = Fresh();
+            Code($"bvc {sign}|eor #$8000|{sign}:");
+            Require(less ? "bpl" : "bmi", target);
+        }
+    }
+
     void Emit(MethodBase m)
     {
         Frame f = frames[m];
@@ -162,7 +395,9 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
         if (EmitSdkBody(m, f)) return;
         for (int i = 0; i < f.Body.LocalVariables.Count * 2; i++)
             Code("stz " + Hex(f.Base + 4*f.Args + 2*i));
-        using var r = new BinaryReader(new MemoryStream(f.Body.GetILAsByteArray()!));
+        var il = f.Body.GetILAsByteArray()!;
+        var targets = BranchTargets(il);
+        using var r = new BinaryReader(new MemoryStream(il));
         while (r.BaseStream.Position < r.BaseStream.Length)
         {
             long offset = r.BaseStream.Position;
@@ -176,10 +411,16 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
             try
             {
                 if (n.StartsWith("ldc.i4"))
-                    Constant(n switch { "ldc.i4" => r.ReadInt32(), "ldc.i4.s" => r.ReadSByte(),
-                        "ldc.i4.m1" => -1, _ => n[^1]-'0' });
-                else if (n == "ldarg" || n.StartsWith("ldarg.")) Load(f.Base + 4*Index());
-                else if (n == "ldloc" || n.StartsWith("ldloc.")) Load(f.Base + 4*(f.Args + Index()));
+                {
+                    int value = n switch { "ldc.i4" => r.ReadInt32(), "ldc.i4.s" => r.ReadSByte(),
+                        "ldc.i4.m1" => -1, _ => n[^1]-'0' };
+                    if (!TryUseOperand(il, r, targets, value, true, m)) Constant(value);
+                }
+                else if (n == "ldarg" || n.StartsWith("ldarg.") || n == "ldloc" || n.StartsWith("ldloc."))
+                {
+                    int addr = f.Base + 4 * (Index() + (n.StartsWith("ldloc") ? f.Args : 0));
+                    if (!TryUseOperand(il, r, targets, addr, false, m)) Load(addr);
+                }
                 else if (n == "stloc" || n.StartsWith("stloc.")) Store(f.Base + 4*(f.Args + Index()));
                 else if (n is "ldsfld" or "stsfld")
                 {
@@ -321,9 +562,9 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
             rom.Label(magnitudesReady);
         }
         // Work on unsigned magnitudes. The shared epilogue restores the C# result sign.
-        string general = Fresh(), calculated = Fresh();
+        string general = Fresh(), wordDivision = Fresh(), calculated = Fresh();
         Code($"lda $000a|ora $0002|bne {general}"); // Both magnitudes must fit in one word.
-        Code($"lda $0000|dec|and $0000|bne {general}"); // Nonzero power of two.
+        Code($"lda $0000|dec|and $0000|bne {wordDivision}"); // Nonzero power of two.
         if (quotient)
         {
             string shift = Fresh(), ready = Fresh();
@@ -331,7 +572,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
         }
         else
             Code("lda $0000|dec|and $0008|sta $0018|stz $001a");
-        Code($"jmp {calculated}|{general}:");
+        Code($"jmp {calculated}|{wordDivision}:|jsr divide_u16|jmp {calculated}|{general}:");
         string loop=Fresh(), subtract=Fresh(), next=Fresh();
         Code($"stz $0018|stz $001a|ldx #$0020|{loop}:|asl $0008|rol $000a|rol $0018|rol $001a");
         Code($"lda $001a|cmp $0002|bcc {next}|bne {subtract}|lda $0018|cmp $0000|bcc {next}");
@@ -379,6 +620,43 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
         Code($"lda {Hex(a)}|cmp {Hex(b)}|lda {Hex(a+2)}|sbc {Hex(b+2)}|bvc {sign}|eor #$8000|{sign}:");
         Require(test is "blt" or "bgt" ? "bpl" : "bmi", target);
     }
+    // Inline exact IL shapes for an instance field and an indexed Int32 field.
+    // These reads still use the normal WRAM layout, null checks and vector bounds.
+    bool TryEmitFieldReader(MethodBase method, MethodBase caller)
+    {
+        if (method is not MethodInfo info || info.IsStatic || info.IsVirtual ||
+            info.Module.Assembly != assembly || info.ReturnType != typeof(int)) return false;
+        if (info.IsGenericMethod || info.GetMethodBody() is not MethodBody body ||
+            body.ExceptionHandlingClauses.Count != 0 ||
+            info.GetMethodImplementationFlags().HasFlag(MethodImplAttributes.Synchronized)) return false;
+        var il = body.GetILAsByteArray();
+        bool vector = il is [0x02, 0x7b, _, _, _, _, 0x03, 0x94, 0x2a];
+        if (!vector && il is not [0x02, 0x7b, _, _, _, _, 0x2a]) return false;
+        var args = info.GetParameters();
+        if (vector ? args.Length != 1 || args[0].ParameterType != typeof(int) : args.Length != 0) return false;
+        var field = info.Module.ResolveField(BitConverter.ToInt32(il!, 2))!;
+        if (field.FieldType != (vector ? typeof(int[]) : typeof(int))) return false;
+        int offset = 4 * Array.IndexOf(Fields(field.DeclaringType!), field);
+        if (offset < 0) return false;
+        TypeCheck(info.DeclaringType!);
+        InitializeType(info.DeclaringType!, caller);
+        if (vector)
+        {
+            Code("ply|pla"); // Keep the low index in Y and validate its high word.
+            Require("beq");
+        }
+        Reference();
+        if (vector)
+        {
+            Code($"lda.l ${0x7e0000 + offset:x6},x|tax");
+            Require("bne");
+            Code("tya|cmp.l $7e0000,x"); Require("bcc");
+            Code("asl|asl|stx $08|clc|adc $08|tax|lda.l $7e0006,x|pha|lda.l $7e0004,x|pha");
+        }
+        else Code($"lda.l ${0x7e0002 + offset:x6},x|pha|lda.l ${0x7e0000 + offset:x6},x|pha");
+        return true;
+    }
+
     void Call(MethodBase caller, MethodBase target, string opcode)
     {
         if (target.DeclaringType == typeof(object) && target.IsConstructor && opcode == "call")
@@ -409,6 +687,8 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
             return;
         }
         if(target.Module.Assembly!=assembly) throw new NotSupportedException($"Bibliothèque hors profil : {target.DeclaringType}.{target.Name}");
+        if (target.DeclaringType!.FullName == "SuperNes.SpriteImage" && target.Name == "Draw" &&
+            EmitSpriteDraw(target, caller)) return;
         if (target.DeclaringType!.FullName == "SuperNes.Graphics" && target.Name == "CullSprite")
         {
             // Pass the five stacked Int32s directly. Y holds the boolean result.
@@ -479,6 +759,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Ressources asse
             Code($"jmp fault|{end}:");
             return;
         }
+        if (opcode is "call" or "callvirt" && TryEmitFieldReader(target, caller)) return;
         Frame f = Register(target);
         calls[caller].Add(target);
         bool create = opcode == "newobj";

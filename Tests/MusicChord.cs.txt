@@ -1,0 +1,18 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Audio.Initialize();
+        if (!Music.Play("Sounds/Chord.mid", false)) return;
+        // All three note-ons, their releases, and the end marker become due.
+        for (int i = 0; i < 32; i++) SnesConsole.WaitForFrame();
+        Music.Update();
+        if (!Music.Play("Sounds/Chord.mid", true)) return;
+        Music.Update();
+        Music.Stop();
+        Bus.Write8(0x7f0000, 1);
+    }
+}

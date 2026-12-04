@@ -42,8 +42,8 @@ sealed partial class Ressources
             if (layer.GetProperty("__type").GetString() != "Tiles")
                 throw new InvalidDataException("Expected a manually painted Tiles layer.");
             int size = Number(layer, "__gridSize"), rows = Number(layer, "__cHei"), cols = Number(layer, "__cWid");
-            if (size is not (8 or 16) || rows < 1 || cols < 1 || rows > 256 / size || cols > 4096 / size)
-                throw new InvalidDataException("Use 8 or 16 pixel tiles in a map up to 4096 by 256 pixels.");
+            if (size is not (8 or 16) || rows < 1 || cols < 1 || rows > 256 / size || cols > 8192 / size)
+                throw new InvalidDataException("Use 8 or 16 pixel tiles in a map up to 8192 by 256 pixels.");
             if (Number(layer, "__pxTotalOffsetX") != 0 || Number(layer, "__pxTotalOffsetY") != 0)
                 throw new InvalidDataException("Tile layer offsets must be zero.");
 
@@ -88,12 +88,18 @@ sealed partial class Ressources
                 cells[index] = (byte)(id + 1);
             }
             string key = "$ldtk/" + ldtkLayers.Count;
+            // A full 1024 x 32 byte layer occupies an entire LoROM bank.
             int data = Add(key + "/cells", cells);
+            using var rowIndex = new MemoryStream();
+            using var rowWriter = new BinaryWriter(rowIndex);
+            for (int row = 0; row < rows; row++) rowWriter.Write(data + row * cols);
+            int rowTable = Add(key + "/rows", rowIndex.ToArray());
+            int columns = cols * size > 4096 ? PackDisplayColumns(key, cells, cols, rows, size) : 0;
             using var metadata = new MemoryStream();
             using var writer = new BinaryWriter(metadata);
             int tileCount = (width / size) * (height / size);
             int tags = PackTags(atlas, tileCount, key);
-            foreach (int value in new[] { data, atlasAddress, rows, cols, size, tags, 4, 4 + (tileCount + 7) / 8 }) writer.Write(value);
+            foreach (int value in new[] { data, atlasAddress, rows, cols, size, tags, 4, 4 + (tileCount + 7) / 8, rowTable, columns }) writer.Write(value);
             address = Add(key, metadata.ToArray());
             ldtkLayers.Add(reference, address);
             return address;
@@ -102,6 +108,33 @@ sealed partial class Ressources
         {
             throw new InvalidDataException($"{reference}: {ex.Message}", ex);
         }
+    }
+
+    // Each column is one bank-local DMA source. Group the payloads to avoid one resource per column.
+    int PackDisplayColumns(string key, byte[] cells, int cols, int rows, int size)
+    {
+        using var pointers = new MemoryStream();
+        using var writer = new BinaryWriter(pointers);
+        int stride = rows * sizeof(ushort);
+        for (int first = 0; first < cols;)
+        {
+            int count = Math.Min(32768 / stride, cols - first);
+            byte[] packed = new byte[count * stride];
+            for (int col = 0; col < count; col++)
+                for (int row = 0; row < rows; row++)
+                {
+                    int index = cells[row * cols + first + col] - 1;
+                    if (index < 0) continue;
+                    int character = size == 8 ? 96 + index : 128 + (index / 8) * 32 + (index % 8) * 2;
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(
+                        packed.AsSpan(col * stride + row * 2), (ushort)(0x0400 | character));
+                }
+            int address = Add(key + "/display/" + first, packed);
+            // The fourth descriptor byte programs DAS1L alongside the source bank.
+            for (int col = 0; col < count; col++) writer.Write((address + col * stride) | (stride << 24));
+            first += count;
+        }
+        return Add(key + "/columns", pointers.ToArray());
     }
 
     // Entity records contain an interned identifier and the level-local pivot in pixels.

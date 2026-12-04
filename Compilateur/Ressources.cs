@@ -7,6 +7,7 @@ sealed partial class Ressources
     int used=32768;
     readonly string projectDirectory;
 
+    public bool UsesStandardAudioDriver => !File.Exists(Path.Combine(projectDirectory, "ProgrammeAudio.spc"));
     readonly bool pal;
     readonly List<string> waveFiles = [];
     public IReadOnlyList<string> WaveFiles => waveFiles;
@@ -67,7 +68,7 @@ sealed partial class Ressources
         using var metadata = new MemoryStream();
         using var writer = new BinaryWriter(metadata);
         int text = Add("$audioName/" + relative, System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(file) + "\0"));
-        int clockRate = kind==2 && !File.Exists(Path.Combine(projectDirectory,"ProgrammeAudio.spc")) ? (pal?50:60) : 0;
+        int clockRate = kind==2 && UsesStandardAudioDriver ? (pal?50:60) : 0;
         foreach (int word in new[] {value, length, clockRate, 0, 0, text, kind}) writer.Write(word);
         return Add(key, metadata.ToArray());
     }
