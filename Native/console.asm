@@ -527,11 +527,30 @@ divide_word_next:
 ; Low 32 bits of $08 * $00, returned at $0c. Avoid the hardware multiplier:
 ; user code may own its registers. Two byte-sized operands fit in a word.
 multiply_i32:
+ ; A cell index times a runtime tile size often fits entirely in A.
+ lda $02
+ ora $0a
+ bne multiply_i32_wide
+ lda $08
+ cmp #$1000
+ bcs multiply_i32_wide
+ ldx $00
+ cpx #$0008
+ beq multiply_by_eight
+ cpx #$0010
+ bne multiply_check_bytes
+ asl
+multiply_by_eight:
+ asl
+ asl
+ asl
+ sta $0c
+ stz $0e
+ rts
+multiply_check_bytes:
  lda $0000
  ora $0008
  and #$ff00
- ora $0002
- ora $000a
  bne multiply_i32_wide
  lda $0008
  cmp $0000

@@ -272,6 +272,8 @@ Index de rectangles en coordonnées monde. Un objet devient actif dès qu’il r
 
 Les requêtes et les déplacements réutilisent les tableaux réservés au départ. `Set` maintient deux listes triées, une pour les bords gauches et une pour les bords droits. Un déplacement horizontal ne décale que les voisins dépassés. Un déplacement vertical conserve l’ordre des deux listes. Deux tableaux d’indices occupent huit octets par identifiant pour retrouver ses bords. `Remove` marque le retrait en temps constant.
 
+Pour les déplacements courants, si les bords du rectangle restent du même côté des limites de sélection, `Set` conserve les positions de recherche de la fenêtre. Deux objets peuvent ainsi se dépasser à l’intérieur de la fenêtre. Seuls leurs bords horizontaux déplacés nécessitent une mise à jour dans l’index.
+
 Lors d’un défilement horizontal entre deux fenêtres qui se recouvrent, le SDK suit les bords franchis dans les deux sens. Il recalcule la sélection lors de la première inscription d’un identifiant, d’un changement de taille ou de position verticale de la fenêtre, ou d’un saut vers une fenêtre disjointe. Dans ce dernier cas, il recherche directement les bords de la fenêtre d’arrivée. Si la distance et la largeur maximale des rectangles garantissent que tous les anciens objets actifs sont sortis, et qu’aucun changement de sélection n’est en attente, il enregistre leurs sorties en une seule passe. Un rectangle assez large pour recouvrir les deux fenêtres reste actif.
 
 Les coordonnées couvrent toute la plage des entiers signés de 32 bits. Si un rectangle ou la fenêtre dépasse `int.MaxValue` sur un axe, la requête parcourt les identifiants enregistrés pour comparer leurs bornes.
@@ -368,6 +370,10 @@ Les ressources PNG génèrent les suffixes `.tiles` (tuiles) et `.pal` (palette)
 Les fichiers `Assembly/*.asm` sont liés au code 65816. Une routine appelée par attribut entre et sort avec A, X et Y sur 16 bits, DBR et page directe à zéro, et retourne par RTS. Un gestionnaire d’interruption doit préserver les registres et retourner par RTI. Les programmes destinés à un autre processeur vont sous `Programs/*.asm` et sont assemblés séparément avec Asar. [Interruptions et modes vidéo](../Examples/VideoModes) · [Programme pour le Super FX](../Tests/Hardware/SuperFXCartridge)
 
 ## Compilation
+
+Le compilateur reconnaît les suites d’opérations courantes sur les `int` et génère directement les instructions 65C816 pour copier, additionner, soustraire ou comparer leurs valeurs. Il peut aussi lire ou écrire directement le champ d’une propriété simple. Un accesseur qui exécute du code supplémentaire conserve ce comportement. Les calculs et les comparaisons conservent leur précision de 32 bits.
+
+Pour les conversions entre pixels et cellules, le compilateur utilise des décalages ou des masques dans les cas courants de multiplication, de division ou de reste par 8 ou 16. Ces optimisations s’appliquent aussi quand la taille de cellule est connue seulement à l’exécution.
 
 Dans le fichier `.csproj` du jeu, les propriétés suivantes vont dans `<PropertyGroup>`. Le paquet NuGet ajoute lui-même la cible qui génère la ROM après la compilation C#.
 

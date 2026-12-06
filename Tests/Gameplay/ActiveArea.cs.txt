@@ -119,6 +119,21 @@ static class Game
         if (!Check(jumps, 1000, 0, 10, 4, 1, 2)) return;
         if (!Check(jumps, 1074, 0, 10, 4, 0, 1)) return;
         if (!Check(jumps, 90, 0, 10, 4, 2, 0)) return;
+        // Moving IDs overtake equal edges in both directions inside the same
+        // window. Scrolling afterwards must visit the updated edges in order.
+        var neighbors = new ActiveArea(4);
+        neighbors.Set(0, 10, 0, 4, 4);
+        neighbors.Set(1, 20, 0, 4, 4);
+        neighbors.Set(2, 30, 0, 4, 4);
+        neighbors.Set(3, 30, 0, 4, 4);
+        if (!Check(neighbors, 0, 0, 64, 4, 15, 0)) return;
+        neighbors.Set(0, 40, 0, 4, 4);
+        neighbors.Set(1, 8, 0, 4, 4);
+        if (!Check(neighbors, 0, 0, 64, 4, 15, 0)) return;
+        if (!Check(neighbors, 31, 0, 64, 4, 13, 2)) return;
+        if (!Check(neighbors, 34, 0, 64, 4, 1, 12)) return;
+        if (!Check(neighbors, 30, 0, 64, 4, 13, 0)) return;
+        if (!Check(neighbors, 8, 0, 64, 4, 15, 0)) return;
         Bus.Write8(0x7f0000, 0xaa);
     }
 }

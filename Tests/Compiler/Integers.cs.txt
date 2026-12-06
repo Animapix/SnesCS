@@ -8,6 +8,26 @@ sealed class Compteur
     public int Retirer(int delta) { value -= delta; return value; }
 }
 
+sealed class MovingCoordinate
+{
+    public int Position { get; set; }
+    int step;
+    int writes;
+    int Counted { set { Position = value; writes++; } }
+
+    public bool Advance(int start, int delta)
+    {
+        Position = start;
+        step = delta;
+        Position += step;
+        int advanced = Position;
+        Position -= step;
+        Counted = Position + 1;
+        return advanced == unchecked(start + delta) && (advanced < 0) == (unchecked(start + delta) < 0)
+            && Position == unchecked(start + 1) && writes == 1;
+    }
+}
+
 sealed class Vecteurs
 {
     readonly byte[] octets = new byte[] { 0, 255 };
@@ -45,6 +65,11 @@ static class Game
 {
     static int passages;
     static readonly int origine = 65535;
+    static int Coordinate { get; set; }
+    static int RightEdge => Coordinate + 16;
+    static int LeftEdge => Coordinate - 1;
+    static int insetBase;
+    static int Inset => insetBase + 17;
     static bool DivisionValide(int a, int b, int quotient, int reste) =>
         a / b == quotient && a % b == reste;
 
@@ -87,7 +112,13 @@ static class Game
 
     static int Calculer(int offset)
     {
+        if (!new MovingCoordinate().Advance(65535, 1) ||
+            !new MovingCoordinate().Advance(int.MaxValue, 1) ||
+            !new MovingCoordinate().Advance(int.MinValue, -1)) return 18;
         if(passages++!=0 || origine!=offset) return 10;
+        Coordinate = offset;
+        insetBase = int.MaxValue;
+        if (Coordinate != 65535 || RightEdge != 65551 || LeftEdge != 65534 || Inset != int.MinValue + 16) return 17;
         if (!ComparaisonsValides(int.MinValue, int.MaxValue, 617) ||
             !ComparaisonsValides(int.MaxValue, int.MinValue, 662) ||
             !ComparaisonsValides(65535, 65536, 665) ||
@@ -138,7 +169,8 @@ static class Game
         if (!ProduitValide(255, 255, 65025) || !ProduitValide(0, 255, 0) ||
             !ProduitValide(7, 243, 1701) || !ProduitValide(243, 7, 1701) ||
             !ProduitValide(256, 255, 65280) || !ProduitValide(-1, 255, -255) ||
-            !ProduitValide(int.MinValue, 2, 0)) return 13;
+            !ProduitValide(4095, 16, 65520) || !ProduitValide(4096, 16, 65536) ||
+            !ProduitValide(4095, 8, 32760) || !ProduitValide(int.MinValue, 2, 0)) return 13;
         return x;
     }
     static void Main()

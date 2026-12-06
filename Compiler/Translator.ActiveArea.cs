@@ -183,8 +183,8 @@ sealed partial class Translator
         return true;
     }
 
-    // Bypass the sort and cursor maintenance when every moving edge remains
-    // between its neighbors and on the same side of the last camera boundary.
+    // Reuse the camera cursors when moving edges remain on the same side of
+    // their boundaries. Only changed horizontal edges need sorted insertion.
     // Other positions, initial registrations and crossings use the managed Set.
     void EmitSmallActiveAreaMove(MethodBase method, Frame f)
     {
@@ -241,22 +241,24 @@ sealed partial class Translator
         Axis("lastX", "lastWidth", 0x0a, 0x0c, Arg(2), "$12");
         Axis("lastY", "lastHeight", 0x0e, 0x10, Arg(3), "$14");
 
-        void Ordered(string order, string index, string edges, int ptr, string value)
+        // A move within the same camera boundaries can still overtake neighbors.
+        // Reuse the sorted insertion routine without rebuilding the query state.
+        Code($"ldx $0e|lda {Arg(3)}|sta.l $7e0004,x|ldx $10|lda $14|sta.l $7e0004,x");
+        var move = method.DeclaringType!.GetMethod("MoveEdge", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var target = Register(move);
+        calls[method].Add(move);
+        string Slot(int i) => Hex(target.Base + i * 4);
+        void Move(string order, string index, string edges, bool right)
         {
-            string done = Fresh(), increasing = Fresh(), neighbor = Fresh(), lower = Fresh();
-            Code($"ldx {Hex(ptr)}|lda {value}|cmp.l $7e0004,x|beq {done}|ldx {Arg(0)}|lda.l {Field(index)}|clc|adc $08|tax|lda.l $7e0004,x|sta $16");
-            Code($"ldx {Hex(ptr)}|lda {value}|cmp.l $7e0004,x|bcs {increasing}|lda $16|beq {done}|dec|ldy #$0000|bra {neighbor}|{increasing}:|ldy #$0001|lda $16|inc|ldx {Arg(0)}|cmp.l {Field("total")}|bcs {done}|{neighbor}:");
-            Code($"asl|asl|ldx {Arg(0)}|clc|adc.l {Field(order)}|tax|lda.l $7e0004,x|asl|asl|ldx {Arg(0)}|clc|adc.l {Field(edges)}|tax|lda.l $7e0006,x"); Need("beq");
-            Code("lda.l $7e0004,x"); Need("bpl");
-            // On a move to the right, the next neighbor must remain >= value.
-            // On a move to the left, the preceding neighbor must remain <= value.
-            Code($"cmp {value}|beq {done}|bcc {lower}|cpy #$0001"); Need("beq");
-            Code($"bra {done}|{lower}:|cpy #$0000"); Need("beq");
-            rom.Label(done);
+            string done = Fresh();
+            Code($"lda {Arg(2)}");
+            if (right) Code($"clc|adc {Arg(4)}");
+            Code($"sta {Slot(4)}|stz {Hex(target.Base+18)}|ldx {Arg(0)}|lda {Field(edges)}|sta {Slot(2)}|lda {Arg(1)}|asl|asl|clc|adc {Slot(2)}|tax|lda.l $7e0004,x|cmp {Slot(4)}|beq {done}");
+            Code($"ldx {Arg(0)}|lda {Field(order)}|sta {Slot(0)}|lda {Field(index)}|sta {Slot(1)}|lda {Arg(1)}|sta {Slot(3)}|lda {Field("total")}|sta {Slot(5)}|jsr {Name(move)}|{done}:");
         }
-        Ordered("starts", "startIndex", "left", 0x0a, Arg(2));
-        Ordered("ends", "endIndex", "right", 0x0c, "$12");
-        Code($"ldx $0a|lda {Arg(2)}|sta.l $7e0004,x|ldx $0c|lda $12|sta.l $7e0004,x|ldx $0e|lda {Arg(3)}|sta.l $7e0004,x|ldx $10|lda $14|sta.l $7e0004,x|rts");
+        Move("starts", "startIndex", "left", false);
+        Move("ends", "endIndex", "right", true);
+        Code("rts");
         rom.Label(fallback);
     }
 

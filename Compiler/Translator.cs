@@ -34,6 +34,12 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         rom.Label(done);
     }
     int nextFrame = 0x0420;
+    int StaticAddress(FieldInfo field)
+    {
+        if (!staticFields.TryGetValue(field, out int address))
+            staticFields[field] = address = ReserveStatic();
+        return address;
+    }
     int serial;
     readonly Dictionary<Type,int> tags = [];
     static bool HasTag(Type t) => t.BaseType != typeof(object) || t.GetMethods(BindingFlags.Instance |
@@ -193,9 +199,13 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         int pos = (int)r.BaseStream.Position;
         if (pos == il.Length || targets.Contains(pos)) return false;
         int next = il[pos];
-        if (!literal && next == OpCodes.Ldfld.Value)
+        if (!literal && TryAdjustField(il, r, targets, method, value)) return true;
+        if (!literal && next is 0x7b or 0x28 or 0x6f)
         {
-            var field = method.Module.ResolveField(BitConverter.ToInt32(il, pos + 1))!;
+            int token = BitConverter.ToInt32(il, pos + 1);
+            var field = next == 0x7b ? method.Module.ResolveField(token) :
+                AccessorField(method.Module.ResolveMethod(token)!, false);
+            if (field == null) return false;
             TypeCheck(field.FieldType);
             TypeCheck(field.DeclaringType!);
             int offset = 4 * Array.IndexOf(Fields(field.DeclaringType!), field);
@@ -203,7 +213,9 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             if (field.FieldType.IsSZArray && TryReadVector(il, r, targets, pos + 5, frames[method], value, offset))
                 return true;
             Code($"ldx {Hex(value)}"); Require("bne");
-            Code($"lda.l ${0x7e0002 + offset:x6},x|pha|lda.l ${0x7e0000 + offset:x6},x|pha");
+            string fieldLow = $"${0x7e0000 + offset:x6},x", fieldHigh = $"${0x7e0002 + offset:x6},x";
+            if (TryScalarTail(il, r, targets, method, pos + 5, fieldLow, fieldHigh)) return true;
+            Code($"lda.l {fieldHigh}|pha|lda.l {fieldLow}|pha");
             r.BaseStream.Position += 5;
             return true;
         }
@@ -217,6 +229,15 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
 
         string low = literal ? "#" + Hex(value & 65535) : Hex(value);
         string high = literal ? "#" + Hex((int)((uint)value >> 16)) : Hex(value + 2);
+        if (TryScalarTail(il, r, targets, method, pos, low, high)) return true;
+        if (!literal && next is 0x2c or 0x2d or 0x39 or 0x3a) // brfalse / brtrue, short or long
+        {
+            r.BaseStream.Position++;
+            int delta = next <= 0x2d ? r.ReadSByte() : r.ReadInt32();
+            Code($"lda {low}|ora {high}");
+            Require(next is 0x2d or 0x3a ? "beq" : "bne", Name(method) + "_" + (r.BaseStream.Position + delta));
+            return true;
+        }
         // Only relational branches: br/leave and single-operand truth tests
         // don't consume a pair. Short and long encodings have parallel opcodes.
         if (next is >= 0x2e and <= 0x37 or >= 0x3b and <= 0x44)
@@ -311,6 +332,17 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             signed = opcode == OpCodes.Shr.Value;
         }
         if (bits == 0) return true;
+        // Pixel-to-cell conversions usually shift a nonnegative 16-bit coordinate.
+        // Keep it in A throughout; larger and negative values use the full Int32 path.
+        string wordDone = null;
+        if (!left && bits <= 7)
+        {
+            string wide = Fresh();
+            wordDone = Fresh();
+            Code($"plx|pla|bne {wide}|txa");
+            for (int i = 0; i < bits; i++) Code("lsr");
+            Code($"pea $0000|pha|jmp {wordDone}|{wide}:|pha|phx");
+        }
         Store(0x14);
         if (divide && signed)
         {
@@ -357,6 +389,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             }
         }
         Load(addr);
+        if (wordDone != null) rom.Label(wordDone);
         return true;
     }
 
@@ -429,8 +462,9 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                        field.Attributes.HasFlag(FieldAttributes.HasFieldRVA)) throw new NotSupportedException(field.ToString());
                     TypeCheck(field.FieldType);
                     InitializeType(field.DeclaringType!,m);
-                    if(!staticFields.TryGetValue(field,out int addr)) staticFields[field]=addr=ReserveStatic();
-                    if(n=="ldsfld") Load(addr); else Store(addr);
+                    int addr = StaticAddress(field);
+                    if (n == "stsfld") Store(addr);
+                    else if (!TryUseOperand(il, r, targets, addr, false, m)) Load(addr);
                 }
                 else if (n is "ldfld" or "stfld")
                 {
@@ -455,8 +489,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                     {
                         case "br": Code("jmp " + target); break;
                         case "brtrue": case "brfalse":
-                            Store(0);
-                            Code("lda $0000|ora $0002");
+                            Code("pla|sta $00|pla|ora $00");
                             Require(n.StartsWith("brtrue") ? "beq" : "bne", target);
                             break;
                         default: Compare(n.Replace(".s",""), target); break;
@@ -547,6 +580,16 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     {
         bool signed=!op.EndsWith(".un"), quotient=op.StartsWith("div");
         Store(0); Store(8);
+        // A runtime tile size is commonly 8 or 16. For word-sized positive
+        // operands these cases need neither sign normalization nor a division loop.
+        string full = Fresh(), eight = Fresh(), fastDone = Fresh();
+        Code($"lda $0a|ora $02|bne {full}|lda $00|cmp #$0008|beq {eight}|cmp #$0010|bne {full}");
+        if (quotient)
+            Code($"lda $08|lsr|bra {fastDone}|{eight}:|lda $08|{fastDone}:|lsr|lsr|lsr");
+        else
+            Code($"lda $08|and #$000f|bra {fastDone}|{eight}:|lda $08|and #$0007|{fastDone}:");
+        string done = Fresh();
+        Code($"pea $0000|pha|jmp {done}|{full}:");
         Code("lda $0000|ora $0002"); Require("bne");
         if(signed)
         {
@@ -585,6 +628,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             Code($"lda {Hex(quotient?28:30)}|bpl {positive}"); NegateAt(result); rom.Label(positive);
         }
         Load(result);
+        rom.Label(done);
     }
     void Compare(string test, string target)
     {
@@ -620,6 +664,34 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         Code($"lda {Hex(a)}|cmp {Hex(b)}|lda {Hex(a+2)}|sbc {Hex(b+2)}|bvc {sign}|eor #$8000|{sign}:");
         Require(test is "blt" or "bgt" ? "bpl" : "bmi", target);
     }
+    // A common coordinate property returns a static Int32 field plus a small
+    // constant inset. Emit the same wrapping addition without a call frame.
+    bool TryEmitStaticGetter(MethodInfo info, MethodBase caller)
+    {
+        if (!info.IsSpecialName || !info.Name.StartsWith("get_") ||
+            info.ReturnType != typeof(int) || info.GetParameters().Length != 0 ||
+            info.IsGenericMethod || info.GetMethodBody() is not MethodBody body ||
+            body.ExceptionHandlingClauses.Count != 0 ||
+            info.GetMethodImplementationFlags().HasFlag(MethodImplAttributes.Synchronized)) return false;
+        var il = body.GetILAsByteArray();
+        if (il == null || il.Length < 6 || il[0] != OpCodes.Ldsfld.Value || il[^1] != OpCodes.Ret.Value) return false;
+        int inset;
+        if (il.Length == 6) inset = 0;
+        else if (il.Length == 8 && il[6] == OpCodes.Add.Value && il[5] is >= 0x15 and <= 0x1e)
+            inset = il[5] - 0x16; // ldc.i4.m1 through ldc.i4.8
+        else if (il.Length == 9 && il[7] == OpCodes.Add.Value && il[5] == OpCodes.Ldc_I4_S.Value)
+            inset = (sbyte)il[6];
+        else return false;
+        var field = info.Module.ResolveField(BitConverter.ToInt32(il, 1))!;
+        if (field.DeclaringType != info.DeclaringType || field.FieldType != typeof(int) || !field.IsStatic ||
+            field.IsDefined(typeof(ThreadStaticAttribute), false) || field.Attributes.HasFlag(FieldAttributes.HasFieldRVA)) return false;
+        InitializeType(info.DeclaringType!, caller);
+        int address = StaticAddress(field);
+        if (inset == 0) Load(address);
+        else Code($"lda {Hex(address)}|clc|adc #{Hex(inset & 65535)}|tay|lda {Hex(address+2)}|adc #{Hex(inset < 0 ? 65535 : 0)}|pha|phy");
+        return true;
+    }
+
     // Inline exact IL shapes for an instance field and an indexed Int32 field.
     // These reads still use the normal WRAM layout, null checks and vector bounds.
     bool TryEmitFieldReader(MethodBase method, MethodBase caller)
@@ -759,7 +831,17 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             Code($"jmp fault|{end}:");
             return;
         }
+        if (opcode == "call" && target is MethodInfo { IsStatic: true } getterMethod &&
+            TryEmitStaticGetter(getterMethod, caller)) return;
         if (opcode is "call" or "callvirt" && TryEmitFieldReader(target, caller)) return;
+        if (opcode is "call" or "callvirt" && AccessorField(target, true) is FieldInfo written)
+        {
+            TypeCheck(written.FieldType);
+            int offset = 4 * Array.IndexOf(Fields(written.DeclaringType!), written);
+            Store(0); Reference();
+            Code($"lda $00|sta.l ${0x7e0000 + offset:x6},x|lda $02|sta.l ${0x7e0002 + offset:x6},x");
+            return;
+        }
         Frame f = Register(target);
         calls[caller].Add(target);
         bool create = opcode == "newobj";
