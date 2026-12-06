@@ -73,9 +73,15 @@ try {
     [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\LDtk\LdtkFields.cs.txt"))
     Copy-Item "$PSScriptRoot\LDtk\LdtkFields.ldtk" Fixture.ldtk
     Copy-Item "$PSScriptRoot\LDtk\LdtkTiles.ldtk" Tiles.ldtk
+    Copy-Item "$PSScriptRoot\LDtk\SparseAtlas.png" Resources
     Copy-Item "$PSScriptRoot\LDtk\ldtk-fields.lua" ldtk-fields.lua
     Build-Rom
     Test-Rom 'ldtk-fields.lua'
+    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\LDtk\WideCells.cs.txt"))
+    Copy-Item "$PSScriptRoot\LDtk\WideCells.ldtk","$PSScriptRoot\LDtk\wide-cells.lua" .
+    Copy-Item "$PSScriptRoot\LDtk\WideCells.png" Resources
+    Build-Rom
+    Test-Rom 'wide-cells.lua'
     [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\LDtk\Stream.cs.txt"))
     Copy-Item "$PSScriptRoot\LDtk\Stream.ldtk","$PSScriptRoot\LDtk\stream.lua" .
     Build-Rom

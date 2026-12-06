@@ -1,6 +1,35 @@
 // SPDX-License-Identifier: MPL-2.0
 sealed partial class Translator
 {
+    // A holds the one-based atlas slot and X still points to the layer.
+    // Tag records form one ROM block: advance a byte offset within that bank.
+    void EmitTileTag(System.Reflection.FieldInfo[] fields, Frame frame, string empty)
+    {
+        string Field(string name, int word = 0)
+        {
+            int index = Array.FindIndex(fields, field => field.Name == name);
+            if (index < 0) throw new InvalidOperationException($"Missing LdtkLayer.{name}");
+            return $"${0x7e0000 + index * 4 + word:x6},x";
+        }
+        string tag = Hex(frame.Base + 12), bank = Hex(frame.Base + 14);
+        string search = Fresh(), loop = Fresh(), next = Fresh(), test = Fresh(), found = Fresh();
+        Code($"beq {empty}|dec|sta $0c|lda {Field("tags")}|sta $10|lda {Field("tags", 2)}|sta $12|ora $10|beq {empty}");
+        Code($"lda {tag}|ora {bank}"); Require("bne");
+        Code($"lda {tag}|cmp {Field("cachedTagName")}|bne {search}|lda {bank}|cmp {Field("cachedTagName", 2)}|bne {search}");
+        Code($"lda {Field("cachedTileBits")}|sta $10|lda {Field("cachedTileBits", 2)}|sta $12|bra {test}");
+        Code($"{search}:|ldy #$0000|{loop}:|lda [$10],y|cmp {tag}|bne {next}|iny|iny|lda [$10],y|dey|dey|cmp {bank}|beq {found}");
+        // A name can have a zero low word. Check both words of the terminator.
+        Code($"{next}:|lda [$10],y|iny|iny|ora [$10],y");
+        Require("bne", empty);
+        Code($"dey|dey|tya|clc|adc {Field("tagStride")}|tay|bra {loop}");
+        Code($"{found}:|lda {tag}|sta {Field("cachedTagName")}|lda {bank}|sta {Field("cachedTagName", 2)}");
+        Code($"tya|clc|adc #$0004|clc|adc $10|sta $10|sta {Field("cachedTileBits")}|lda $12|sta {Field("cachedTileBits", 2)}");
+        Code($"{test}:|lda $0c|lsr|lsr|lsr|tay|sep #$20|lda [$10],y|rep #$20|sta $08");
+        Code("lda $0c|and #$0007|tax|sep #$20|lda.l tile_tag_masks,x|and $08|rep #$20|and #$00ff");
+        string clear = Fresh();
+        Code($"beq {clear}|lda #$0001|{clear}:");
+    }
+
     // Directory entries are bank-local ROM columns of native 16-bit BG1 entries.
     // VMAIN increments by 32 words after each pair. A complete teleport uses the
     // same loop, bounded by one viewport plus its partially visible edge tile.

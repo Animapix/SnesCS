@@ -64,23 +64,28 @@ sealed partial class Translator
                 Code($"lda #$0001|sta $00|stz $02|rts|{miss}:|stz $00|stz $02|rts|{slow}:");
             }
         }
-        if (type == "SuperNes.LdtkLayer" && m.Name == "GetTile")
+        if (type == "SuperNes.LdtkLayer" && m.Name is "GetPackedTile" or "HasTag")
         {
             var fields = Fields(m.DeclaringType!);
             int columns = Array.FindIndex(fields, field => field.Name == "Columns");
             int rows = Array.FindIndex(fields, field => field.Name == "Rows");
             int table = Array.FindIndex(fields, field => field.Name == "rowTable");
-            if (columns < 0 || rows < 0 || table < 0) return false;
+            int wide = Array.FindIndex(fields, field => field.Name == "wideCells");
+            if (columns < 0 || rows < 0 || table < 0 || wide < 0) return false;
             int FieldAddress(int index) => 0x7e0000 + 4 * index;
-            string empty = Fresh();
+            string empty = Fresh(), readByte = Fresh(), done = Fresh();
             Code($"ldx {Hex(f.Base)}"); Require("bne");
             // Row pointers and the cell payload may occupy different ROM banks.
             Code($"lda {Hex(f.Base + 6)}|ora {Hex(f.Base + 10)}|bne {empty}");
             Code($"lda {Hex(f.Base + 8)}|cmp.l ${FieldAddress(columns):x6},x|bcs {empty}");
             Code($"lda {Hex(f.Base + 4)}|cmp.l ${FieldAddress(rows):x6},x|bcs {empty}|asl|asl|tay");
             Code($"lda.l ${FieldAddress(table):x6},x|sta $10|lda.l ${FieldAddress(table) + 2:x6},x|sta $12");
-            Code($"lda [$10],y|sta $08|iny|iny|lda [$10],y|sta $0a|ldy {Hex(f.Base + 8)}|sep #$20|lda [$08],y|rep #$20|and #$00ff|sta $00|stz $02|rts");
+            Code($"lda [$10],y|sta $08|iny|iny|lda [$10],y|sta $0a|ldy {Hex(f.Base + 8)}|lda.l ${FieldAddress(wide):x6},x|beq {readByte}");
+            Code($"tya|asl|tay|lda [$08],y|bra {done}|{readByte}:|sep #$20|lda [$08],y|rep #$20|and #$00ff|bra {done}");
             Code($"{empty}:|stz $00|stz $02|rts");
+            rom.Label(done);
+            if (m.Name == "HasTag") EmitTileTag(fields, f, empty);
+            Code("sta $00|stz $02|rts");
             return true;
         }
         if (type == "SuperNes.Tilemap" && m.Name == "WriteMapEntry")

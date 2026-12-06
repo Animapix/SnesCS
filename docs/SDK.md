@@ -288,14 +288,17 @@ Importe un calque **Tiles** peint à la main (`gridTiles`) ou le résultat des r
 
 La grille accepte des tuiles de 8 ou 16 pixels et un atlas sans marge ni espacement. Le décor peut atteindre 8 192 × 256 pixels, soit 32 écrans de large. Les tuiles doivent être alignées sur la grille et leur opacité réglée à 100 %. En cas de superposition, la tuile supérieure doit couvrir tous les pixels visibles des tuiles inférieures après retournement. C’est son identifiant et ses tags que lit le SDK. Les diagnostics localisent les cases en pixels depuis l’origine du calque.
 
+Le compilateur extrait du PNG les tuiles placées dans le calque après application des règles et résolution des superpositions. BG1 peut en charger 96 distinctes en 16 × 16 ou 416 en 8 × 8, avec une palette commune de 15 couleurs opaques et une couleur transparente. Les répétitions et les retournements réutilisent le même emplacement en VRAM. Les autres cases du PNG ne consomment ni emplacement ni couleur pour ce calque. Le PNG source peut contenir jusqu’à 16 777 216 pixels.
+
 | Membre | Fonction |
 |---|---|
 | `LdtkLayer(string resource)` | Ouvre un calque avec la clé `chemin.ldtk#niveau/calque`. |
 | `Rows`, `Columns`, `TileSize` | Nombre de lignes et de colonnes en tuiles, puis côté d’une tuile en pixels. |
 | `Map` | Instance de `Tilemap` associée au calque. |
-| `bool Draw()` | Charge l’atlas et initialise BG1 pendant le blanking forcé. Renvoie `true` si le chargement réussit. |
+| `bool Draw()` | Charge les graphismes utilisés par ce calque et initialise BG1 pendant le blanking forcé. Renvoie `true` si le chargement réussit. |
 | `Map.SetCamera(x)` | Positionne la caméra horizontale en pixels. Appeler au début du VBlank, après `SnesConsole.WaitForFrame()`, ou pendant le blanking forcé. |
-| `int GetTile(int row, int column)` | Lit une case en ROM (un octet par case). Renvoie l’identifiant de la tuile, ou 0 pour une case vide ou hors limites. |
+| `int GetTile(int row, int column)` | Renvoie le numéro de la tuile dans la planche LDtk, augmenté de 1. Une case vide ou hors limites renvoie 0. La grille en ROM utilise un octet par case jusqu’à 255 tuiles distinctes, puis deux octets. |
+| `Map.SetTile(col, row, id)` | Réutilise une tuile chargée par le calque avec le même identifiant que `GetTile`. La valeur 0 efface la case. Un identifiant absent du calque est ignoré. Les collisions continuent de lire les données du niveau en ROM. |
 | `bool HasTag(int row, int column, string tag)` | Indique si la tuile porte la valeur d’énumération `tag`. Renvoie `false` pour un tag inconnu ou une case vide ou hors limites. |
 
 Les indices de ligne et de colonne commencent à zéro. Les tags proviennent de l’énumération locale associée au tileset dans **Enum for tile marking**. Les associations sont stockées en ROM par tuile du tileset. Une tuile peut porter plusieurs tags.

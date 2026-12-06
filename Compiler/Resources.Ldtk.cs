@@ -58,22 +58,16 @@ sealed partial class Resources
             int width = Number(atlas, "pxWid"), height = Number(atlas, "pxHei");
             if (Number(atlas, "padding") != 0 || Number(atlas, "spacing") != 0 ||
                 Number(atlas, "tileGridSize") != size || width <= 0 || height <= 0 ||
-                width % size != 0 || height % size != 0 || (long)width * height / 64 > (size == 16 ? 384 : 416))
-                throw new InvalidDataException("Expected an aligned atlas without spacing or padding that fits BG1.");
+                width % size != 0 || height % size != 0)
+                throw new InvalidDataException("Expected an aligned atlas without spacing or padding.");
             string png = ProjectFile(Path.GetDirectoryName(file)!, atlas.GetProperty("relPath").GetString()!);
             if (!png.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Expected a PNG tileset.");
-            using (var stream = File.OpenRead(png))
-            {
-                var header = new byte[24];
-                stream.ReadExactly(header);
-                if (System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(16)) != width ||
-                    System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(20)) != height)
-                    throw new InvalidDataException("Tileset dimensions changed. Refresh the PNG in LDtk.");
-            }
-            int atlasAddress = Adresse(Path.GetRelativePath(projectDirectory, png));
-            var cells = new byte[rows * cols];
+            var image = Images.ReadPixels(png, 4096 * 4096);
+            if (image.Width != width || image.Height != height)
+                throw new InvalidDataException("Tileset dimensions changed. Refresh the PNG in LDtk.");
+            int tileCount = (width / size) * (height / size);
+            var cells = new int[rows * cols];
             var flips = new byte[(cells.Length + 3) / 4];
-            byte[] atlasPixels = null;
             // LDtk stores tiles in drawing order. Keep the top tile and check that
             // no tile below it contributes pixels that a single BG1 entry would lose.
             foreach (var tile in layer.GetProperty(tilesField).EnumerateArray().Reverse())
@@ -81,7 +75,7 @@ sealed partial class Resources
                 var px = tile.GetProperty("px");
                 int x = px[0].GetInt32(), y = px[1].GetInt32(), id = Number(tile, "t");
                 if (x < 0 || y < 0 || x >= cols * size || y >= rows * size || x % size != 0 || y % size != 0 ||
-                    id < 0 || id >= 255 || id >= (width / size) * (height / size))
+                    id < 0 || id >= tileCount)
                     throw new InvalidDataException($"Invalid position or tile ID at ({x}, {y}).");
                 int index = (y / size) * cols + x / size;
                 int flip = Number(tile, "f");
@@ -91,28 +85,31 @@ sealed partial class Resources
                     throw new InvalidDataException($"Translucent tile at ({x}, {y}).");
                 if (cells[index] != 0)
                 {
-                    atlasPixels ??= Images.Convertir(png).Tiles;
-                    if (!CoversTile(atlasPixels, width, size, id, flip, cells[index] - 1, TileFlip(flips, index)))
+                    if (!CoversTile(image, size, id, flip, cells[index] - 1, TileFlip(flips, index)))
                         throw new InvalidDataException($"Two tiles contribute visible pixels at ({x}, {y}). This BG1 importer supports one visible tile per cell.");
                     continue;
                 }
-                cells[index] = (byte)(id + 1);
+                cells[index] = id + 1;
                 flips[index >> 2] |= (byte)(flip << ((index & 3) * 2));
             }
             string key = "$ldtk/" + ldtkLayers.Count;
-            // A full 1024 x 32 byte layer occupies an entire LoROM bank.
-            int data = Add(key + "/cells", cells);
-            using var rowIndex = new MemoryStream();
-            using var rowWriter = new BinaryWriter(rowIndex);
-            for (int row = 0; row < rows; row++) rowWriter.Write(data + row * cols);
-            int rowTable = Add(key + "/rows", rowIndex.ToArray());
+            int[] usedIds = cells.Where(id => id != 0).Distinct().Order().ToArray();
+            int capacity = size == 16 ? 96 : 416;
+            if (usedIds.Length > capacity)
+                throw new InvalidDataException($"BG1 can load {capacity} distinct {size}x{size} tiles. This layer uses {usedIds.Length}.");
+            var slots = usedIds.Select((id, i) => (id, slot: i + 1)).ToDictionary(pair => pair.id, pair => pair.slot);
+            for (int i = 0; i < cells.Length; i++)
+                if (cells[i] != 0) cells[i] = slots[cells[i]];
+            int originalIds = Add(key + "/ids", PackInt32s(usedIds.Prepend(0)));
+            int atlasAddress = PackLayerAtlas(key, image, size, usedIds, originalIds);
+            bool wideCells = usedIds.Length > byte.MaxValue;
+            int rowTable = PackRows(key, cells, rows, cols, wideCells);
             int columns = cols * size > 4096 ? PackDisplayColumns(key, cells, flips, cols, rows, size) : 0;
             int flipAddress = columns == 0 && flips.Any(value => value != 0) ? Add(key + "/flips", flips) : 0;
             using var metadata = new MemoryStream();
             using var writer = new BinaryWriter(metadata);
-            int tileCount = (width / size) * (height / size);
-            int tags = PackTags(atlas, tileCount, key);
-            foreach (int value in new[] { data, atlasAddress, rows, cols, size, tags, 4, 4 + (tileCount + 7) / 8, rowTable, columns, flipAddress }) writer.Write(value);
+            int tags = PackTags(atlas, tileCount, slots, key);
+            foreach (int value in new[] { originalIds, atlasAddress, rows, cols, size, tags, 4, 4 + (usedIds.Length + 7) / 8, rowTable, columns, flipAddress, wideCells ? 1 : 0 }) writer.Write(value);
             address = Add(key, metadata.ToArray());
             ldtkLayers.Add(reference, address);
             return address;
@@ -123,8 +120,63 @@ sealed partial class Resources
         }
     }
 
+    static byte[] PackInt32s(IEnumerable<int> values)
+    {
+        using var buffer = new MemoryStream();
+        using var writer = new BinaryWriter(buffer);
+        foreach (int value in values) writer.Write(value);
+        return buffer.ToArray();
+    }
+
+    int PackLayerAtlas(string key, Images.Pixels image, int size, int[] usedIds, int originalIds)
+    {
+        int width = usedIds.Length * size;
+        var pixels = new int[width * size];
+        int columns = image.Width / size;
+        for (int slot = 0; slot < usedIds.Length; slot++)
+        {
+            int tile = usedIds[slot] - 1;
+            int source = (tile / columns * image.Width + tile % columns) * size;
+            for (int y = 0; y < size; y++)
+                Array.Copy(image.Colors, source + y * image.Width, pixels, slot * size + y * width, size);
+        }
+        var packed = Images.Encode(new Images.Pixels(width, size, pixels));
+        // This private descriptor uses the regular BG loader's graphics, palette and dimension fields.
+        var descriptor = new int[18];
+        descriptor[0] = packed.Tiles.Length == 0 ? 0 : Add(key + "/tiles", packed.Tiles);
+        descriptor[1] = packed.Tiles.Length;
+        descriptor[2] = Add(key + "/palette", packed.Palette);
+        descriptor[6] = 8; // Compact LDtk atlas
+        descriptor[15] = width;
+        descriptor[16] = size;
+        descriptor[17] = originalIds;
+        return Add(key + "/atlas", PackInt32s(descriptor));
+    }
+
+    int PackRows(string key, int[] cells, int rows, int cols, bool wide)
+    {
+        int stride = cols * (wide ? 2 : 1);
+        var pointers = new int[rows];
+        // Keep each row in one ROM bank, including full 8192px levels with two-byte cell indices.
+        for (int first = 0; first < rows;)
+        {
+            int count = Math.Min(32768 / stride, rows - first);
+            byte[] data = new byte[count * stride];
+            for (int i = 0; i < count * cols; i++)
+            {
+                int slot = cells[first * cols + i];
+                if (wide) System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(i * 2), (ushort)slot);
+                else data[i] = (byte)slot;
+            }
+            int address = Add(key + "/cells/" + first, data);
+            for (int i = 0; i < count; i++) pointers[first + i] = address + i * stride;
+            first += count;
+        }
+        return Add(key + "/rows", PackInt32s(pointers));
+    }
+
     // Each column is one bank-local DMA source. Group the payloads to avoid one resource per column.
-    int PackDisplayColumns(string key, byte[] cells, byte[] flips, int cols, int rows, int size)
+    int PackDisplayColumns(string key, int[] cells, byte[] flips, int cols, int rows, int size)
     {
         using var pointers = new MemoryStream();
         using var writer = new BinaryWriter(pointers);
@@ -180,17 +232,15 @@ sealed partial class Resources
 
     static int TileFlip(byte[] flips, int cell) => (flips[cell >> 2] >> ((cell & 3) * 2)) & 3;
 
-    static bool CoversTile(byte[] pixels, int width, int size, int lower, int lowerFlip, int upper, int upperFlip)
+    static bool CoversTile(Images.Pixels image, int size, int lower, int lowerFlip, int upper, int upperFlip)
     {
         bool Opaque(int id, int flip, int x, int y)
         {
             if ((flip & 1) != 0) x = size - 1 - x;
             if ((flip & 2) != 0) y = size - 1 - y;
-            int px = id % (width / size) * size + x;
-            int py = id / (width / size) * size + y;
-            int p = (py / 8 * (width / 8) + px / 8) * 32 + py % 8 * 2;
-            int bits = pixels[p] | pixels[p + 1] | pixels[p + 16] | pixels[p + 17];
-            return (bits & (0x80 >> (px & 7))) != 0;
+            int px = id % (image.Width / size) * size + x;
+            int py = id / (image.Width / size) * size + y;
+            return image.Colors[py * image.Width + px] != -1;
         }
         for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
@@ -199,7 +249,7 @@ sealed partial class Resources
     }
 
     // Each tag record holds its interned name and one bit per atlas tile.
-    int PackTags(JsonElement atlas, int tileCount, string key)
+    int PackTags(JsonElement atlas, int tileCount, Dictionary<int, int> slots, string key)
     {
         if (!atlas.TryGetProperty("enumTags", out var tags) || tags.GetArrayLength() == 0) return 0;
         using var buffer = new MemoryStream();
@@ -207,12 +257,13 @@ sealed partial class Resources
         foreach (var tag in tags.EnumerateArray())
         {
             writer.Write(Literal(tag.GetProperty("enumValueId").GetString()!));
-            var bits = new byte[(tileCount + 7) / 8];
+            var bits = new byte[(slots.Count + 7) / 8];
             foreach (var item in tag.GetProperty("tileIds").EnumerateArray())
             {
                 int id = item.GetInt32();
                 if (id < 0 || id >= tileCount) throw new InvalidDataException($"Invalid tagged tile ID: {id}.");
-                bits[id >> 3] |= (byte)(1 << (id & 7));
+                if (slots.TryGetValue(id + 1, out int slot))
+                    bits[(slot - 1) >> 3] |= (byte)(1 << ((slot - 1) & 7));
             }
             writer.Write(bits);
         }

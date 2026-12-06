@@ -13,6 +13,7 @@ public sealed class Tilemap
     const int FirstTile = 96; // Reserve the first 96 characters for an optional ASCII font.
     readonly int cellPixels;
     int cellsPerPage, pages, tileCount, mapBlocks, textMap, cameraX, maxCamera, columns;
+    int originalIds;
     bool fontLoaded;
     TilemapStream? stream;
     int FirstGraphic => cellPixels == 16 ? 128 : FirstTile;
@@ -51,17 +52,19 @@ public sealed class Tilemap
         if (cellPixels != 8 && cellPixels != 16) return false;
         if (screenCount < 1 || screenCount > 16) return false;
 
-        if (Bus.Read8(descriptor + 24) != 1) return false;
+        int kind = Bus.Read8(descriptor + 24);
+        if (kind != 1 && kind != 8) return false;
         int width = Graphics.ReadInt32(descriptor + 60);
         int height = Graphics.ReadInt32(descriptor + 64);
         int mask = cellPixels - 1;
         if ((width & mask) != 0 || (height & mask) != 0) return false;
         int characters = Graphics.ReadInt32(descriptor + 4) >> 5;
-        if (characters < 1 || characters > 512 - FirstGraphic) return false;
+        if ((characters == 0 && kind != 8) || characters > 512 - FirstGraphic) return false;
+        originalIds = kind == 8 ? Graphics.ReadInt32(descriptor + 68) : 0;
         int source = Graphics.ReadInt32(descriptor);
         if (cellPixels == 16)
             LoadLargeTiles(source, width, height);
-        else
+        else if (characters != 0)
             Video.LoadVram(source, TilesBase + FirstGraphic * 16, characters * 32);
         Video.LoadPalette(Graphics.ReadInt32(descriptor + 8), 16, 32);
         cellsPerPage = 256 / cellPixels;
@@ -146,7 +149,7 @@ public sealed class Tilemap
                 for (int row = 0; row < stream.Rows; row++)
                 {
                     int id = row < rows && col < width ? map[row, col] : 0;
-                    SetTile(col, row, id > tileCount ? 0 : id);
+                    WriteTile(col, row, PackedId(id));
                 }
             return;
         }
@@ -162,10 +165,33 @@ public sealed class Tilemap
     /// <summary>Replaces one map cell during forced or vertical blank. Streamed layers retain edits when a cell leaves the screen.</summary>
     /// <param name="col">World column in map cells.</param>
     /// <param name="row">World row in map cells.</param>
-    /// <param name="id">One-based atlas index, or zero to erase.</param>
+    /// <param name="id">One-based source atlas index, or zero to erase. An LDtk layer can reuse any tile placed in that layer.</param>
     public void SetTile(int col, int row, int id)
     {
-        if (col < 0 || col >= columns || row < 0 || row >= cellsPerPage || id < 0 || id > tileCount) return;
+        int slot = PackedId(id);
+        if (id == 0 || slot != 0) WriteTile(col, row, slot);
+    }
+
+    // Imported layers retain their public atlas IDs. Only explicitly edited cells need this lookup.
+    int PackedId(int id)
+    {
+        if (id <= 0) return 0;
+        if (originalIds == 0) return id <= tileCount ? id : 0;
+        int low = 1, high = tileCount;
+        while (low <= high)
+        {
+            int mid = (low + high) >> 1;
+            int source = Graphics.ReadInt32(originalIds + mid * 4);
+            if (source == id) return mid;
+            if (source < id) low = mid + 1;
+            else high = mid - 1;
+        }
+        return 0;
+    }
+
+    void WriteTile(int col, int row, int id)
+    {
+        if (col < 0 || col >= columns || row < 0 || row >= cellsPerPage) return;
         int entry = id == 0 ? 0x0400 : TileEntry(id);
         int physical = col;
         if (stream != null)

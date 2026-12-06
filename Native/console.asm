@@ -354,6 +354,8 @@ hide_sprite_done:
  rts
 sprite_x_masks:
  .byte $01,$04,$10,$40
+tile_tag_masks:
+ .byte $01,$02,$04,$08,$10,$20,$40,$80
 
 frame:
  sep #$20

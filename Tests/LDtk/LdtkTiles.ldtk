@@ -3,11 +3,11 @@
     "tilesets": [{
       "uid": 1, "relPath": "Resources/mushroom.png", "pxWid": 32, "pxHei": 32,
       "tileGridSize": 8, "padding": 0, "spacing": 0,
-      "enumTags": [{ "enumValueId": "Solid", "tileIds": [15] }]
+      "enumTags": [{ "enumValueId": "Solid", "tileIds": [15] }, { "enumValueId": "PassThrough", "tileIds": [3] }]
     }, {
-      "uid": 2, "relPath": "Resources/mushroom.png", "pxWid": 32, "pxHei": 32,
+      "uid": 2, "relPath": "Resources/SparseAtlas.png", "pxWid": 272, "pxHei": 256,
       "tileGridSize": 16, "padding": 0, "spacing": 0,
-      "enumTags": [{ "enumValueId": "Solid", "tileIds": [1] }]
+      "enumTags": [{ "enumValueId": "Solid", "tileIds": [270] }]
     }]
   },
   "levels": [{
@@ -25,10 +25,11 @@
       "__cWid": 5, "__cHei": 2, "__pxTotalOffsetX": 0, "__pxTotalOffsetY": 0,
       "intGridCsv": [0,0,0,0,0,1,1,1,1,1], "gridTiles": [],
       "autoLayerTiles": [
-        { "px": [0,16], "t": 1, "f": 0 },
-        { "px": [16,16], "t": 1, "f": 1 },
-        { "px": [32,16], "t": 1, "f": 2 },
-        { "px": [48,16], "t": 1, "f": 3 }
+        { "px": [0,16], "t": 3, "f": 0 },
+        { "px": [0,16], "t": 270, "f": 0 },
+        { "px": [16,16], "t": 270, "f": 1 },
+        { "px": [32,16], "t": 270, "f": 2 },
+        { "px": [48,16], "t": 270, "f": 3 }
       ]
     }]
   }]

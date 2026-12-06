@@ -5,7 +5,7 @@ namespace SuperNes;
 /// <summary>A painted or rule-generated LDtk tile layer backed by read-only cartridge memory.</summary>
 public sealed class LdtkLayer
 {
-    readonly int cells, rowTable, displayColumns, flips, atlas, tags, tagStride;
+    readonly int originalIds, rowTable, displayColumns, flips, atlas, tags, tagStride, wideCells;
     int cachedTagName, cachedTileBits;
     TilemapStream? stream;
     /// <summary>Number of tile rows.</summary>
@@ -24,12 +24,13 @@ public sealed class LdtkLayer
         int p = Graphics.GetDescriptor(resource);
         if (Bus.Read8(p + 24) == 4)
         {
-            cells = Graphics.ReadInt32(p);
+            originalIds = Graphics.ReadInt32(p);
             atlas = Graphics.ReadInt32(p + 4);
             Rows = Graphics.ReadInt32(p + 8);
             rowTable = Graphics.ReadInt32(p + 32);
             displayColumns = Graphics.ReadInt32(p + 36);
             flips = Graphics.ReadInt32(p + 40);
+            wideCells = Graphics.ReadInt32(p + 44);
             Columns = Graphics.ReadInt32(p + 12);
             TileSize = Graphics.ReadInt32(p + 16);
             tags = Graphics.ReadInt32(p + 20);
@@ -43,8 +44,17 @@ public sealed class LdtkLayer
     /// <param name="column">Zero-based horizontal position in tiles.</param>
     public int GetTile(int row, int column)
     {
+        int slot = GetPackedTile(row, column);
+        return slot == 0 ? 0 : Graphics.ReadInt32(originalIds + slot * 4);
+    }
+
+    int GetPackedTile(int row, int column)
+    {
         if (row < 0 || column < 0 || row >= Rows || column >= Columns) return 0;
-        return Bus.Read8(Graphics.ReadInt32(rowTable + row * 4) + column);
+        int address = Graphics.ReadInt32(rowTable + row * 4);
+        if (wideCells == 0) return Bus.Read8(address + column);
+        address += column * 2;
+        return Bus.Read8(address) | (Bus.Read8(address + 1) << 8);
     }
 
     /// <summary>Returns whether the tile at this position carries the named LDtk tileset tag. Empty cells, out-of-range positions and unknown tags return false.</summary>
@@ -54,7 +64,7 @@ public sealed class LdtkLayer
     public bool HasTag(int row, int column, string tag)
     {
         if (tags == 0) return false;
-        int tile = GetTile(row, column) - 1;
+        int tile = GetPackedTile(row, column) - 1;
         if (tile < 0) return false;
         int name = Text.GetDescriptor(tag);
         if (cachedTagName != name)
@@ -85,13 +95,17 @@ public sealed class LdtkLayer
         if (!Map.LoadAtlas(atlas, (Columns * TileSize + 255) / 256)) return false;
         int cell = 0;
         for (int row = 0; row < Rows; row++)
+        {
+            int address = Graphics.ReadInt32(rowTable + row * 4);
             for (int col = 0; col < Columns; col++, cell++)
             {
-                int id = Bus.Read8(cells + cell);
+                int id = Bus.Read8(address++);
+                if (wideCells != 0) id |= Bus.Read8(address++) << 8;
                 if (id == 0) continue;
                 int flip = flips == 0 ? 0 : (Bus.Read8(flips + (cell >> 2)) >> ((cell & 3) * 2)) & 3;
                 Map.DrawLayerTile(col, row, id, flip);
             }
+        }
         return true;
     }
 }

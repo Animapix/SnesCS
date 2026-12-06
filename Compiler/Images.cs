@@ -6,7 +6,12 @@ using System.IO.Compression;
 static class Images
 {
     static int Int(byte[] b,int at) => BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(at));
-    public static (byte[] Tiles,byte[] Palette,int Width,int Height) Convertir(string path)
+    public sealed record Pixels(int Width, int Height, int[] Colors);
+
+    public static (byte[] Tiles,byte[] Palette,int Width,int Height) Convertir(string path) =>
+        Encode(ReadPixels(path, 65536));
+
+    public static Pixels ReadPixels(string path, int maxPixels)
     {
         byte[] file=File.ReadAllBytes(path);
         if (!file.AsSpan().StartsWith(new byte[]{137,80,78,71,13,10,26,10})) throw new InvalidDataException("Signature PNG invalide.");
@@ -29,8 +34,8 @@ static class Images
             if(chunk=="IHDR")
             {
                 w=Int(file,p+8); h=Int(file,p+12); depth=data[8]; type=data[9];
-                if(w<=0 || h<=0 || w%8!=0 || h%8!=0 || (long)w*h>65536)
-                    throw new InvalidDataException("Utiliser des dimensions multiples de 8 et au plus 65536 pixels.");
+                if(w<=0 || h<=0 || w%8!=0 || h%8!=0 || (long)w*h>maxPixels)
+                    throw new InvalidDataException($"Use dimensions divisible by 8 and at most {maxPixels} pixels.");
                 if(data[12]!=0 || !(type==3 && depth is 1 or 2 or 4 or 8 || type is 2 or 6 && depth==8))
                     throw new InvalidDataException("Exporter un PNG non entrelacé en RGB/RGBA 8 bits ou indexé.");
             }
@@ -45,8 +50,7 @@ static class Images
         int stride=(w*channels*depth+7)/8, step=Math.Max(1,channels*depth/8);
         var previous=new byte[stride];
         var row=new byte[stride];
-        var palette=new List<int>{0};
-        var tiles=new byte[w*h/2];
+        var pixels = new int[w*h];
         compressed.Position=0;
         using var z=new ZLibStream(compressed,CompressionMode.Decompress);
         for(int y=0;y<h;y++)
@@ -73,9 +77,27 @@ static class Images
                     if(type==2 && alpha.Length==6 && r==BinaryPrimitives.ReadUInt16BigEndian(alpha)
                        && g==BinaryPrimitives.ReadUInt16BigEndian(alpha.AsSpan(2)) && b==BinaryPrimitives.ReadUInt16BigEndian(alpha.AsSpan(4))) opacity=0;
                 }
-                if(opacity==0) continue;
-                if(opacity!=255) throw new InvalidDataException($"Pixel ({x},{y}) semi-transparent. Utiliser une transparence binaire.");
-                int color=(r>>3)|((g>>3)<<5)|((b>>3)<<10);
+                pixels[y*w+x] = opacity switch {
+                    0 => -1, 255 => (r>>3)|((g>>3)<<5)|((b>>3)<<10), _ => -2
+                };
+            }
+            (previous,row)=(row,previous);
+        }
+        if(z.ReadByte()!=-1) throw new InvalidDataException("Données de pixels en excès.");
+        return new Pixels(w,h,pixels);
+    }
+
+    public static (byte[] Tiles,byte[] Palette,int Width,int Height) Encode(Pixels image)
+    {
+        int w=image.Width,h=image.Height;
+        var palette=new List<int>{0};
+        var tiles=new byte[w*h/2];
+        for(int y=0;y<h;y++)
+            for(int x=0;x<w;x++)
+            {
+                int color=image.Colors[y*w+x];
+                if(color==-1) continue;
+                if(color==-2) throw new InvalidDataException($"Pixel ({x},{y}) semi-transparent. Utiliser une transparence binaire.");
                 int index=palette.IndexOf(color,1);
                 if(index<0)
                 {
@@ -86,9 +108,6 @@ static class Images
                 for(int plane=0;plane<4;plane++)
                     if((index&(1<<plane))!=0) tiles[tile+(plane/2)*16+plane%2]|=(byte)(128>>(x%8));
             }
-            (previous,row)=(row,previous);
-        }
-        if(z.ReadByte()!=-1) throw new InvalidDataException("Données de pixels en excès.");
         var pal=new byte[32];
         for(int i=0;i<palette.Count;i++) BinaryPrimitives.WriteUInt16LittleEndian(pal.AsSpan(i*2),(ushort)palette[i]);
         return (tiles,pal,w,h);

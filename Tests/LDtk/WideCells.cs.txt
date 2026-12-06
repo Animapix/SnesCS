@@ -1,0 +1,18 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        var layer = new LdtkLayer("WideCells.ldtk#Test/Ground");
+        if (!layer.Draw()) return;
+        for (int row = 0; row < 16; row++)
+            for (int col = 0; col < 16; col++)
+                if (layer.GetTile(row, col) != 1 + row * 16 + col) return;
+        if (!layer.HasTag(15, 15, "Solid") || layer.HasTag(15, 14, "Solid")) return;
+        if (layer.GetTile(16, 0) != 0 || layer.HasTag(16, 0, "Solid")) return;
+        Bus.Write8(0x7f0000, 0xaa);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

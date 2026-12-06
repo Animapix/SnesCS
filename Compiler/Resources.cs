@@ -2,6 +2,7 @@
 sealed partial class Resources
 {
     readonly Dictionary<string,int> addresses = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string,string> namedPngs = new(StringComparer.OrdinalIgnoreCase);
     public List<byte[]> Banks { get; } = [];
     readonly Cartridge cart;
     int used=32768;
@@ -50,6 +51,7 @@ sealed partial class Resources
         string relative = Path.GetRelativePath(projectDirectory, file).Replace('\\', '/');
         string key = "$audiofile/" + relative;
         if (addresses.TryGetValue(key, out int address)) return address;
+
         if (!File.Exists(file)) throw new InvalidDataException($"Ressource audio introuvable : {path}");
 
         int value, length = 0, kind;
@@ -78,6 +80,19 @@ sealed partial class Resources
         string key = name.Replace('\\', '/');
         if (IsAudioFile(key)) return AudioAddress(key);
         if (addresses.TryGetValue(key, out int address)) return address;
+
+        // Legacy bare filenames (including generated .tiles/.pal/.obj resources) stay available.
+        // An atlas referenced only by LDtk must not also embed the whole PNG.
+        string extension = Path.GetExtension(key).ToLowerInvariant();
+        if (extension is ".png" or ".tiles" or ".pal" or ".obj" or ".obj32" or ".obj64")
+        {
+            string pngKey = Path.ChangeExtension(key, ".png");
+            if (namedPngs.TryGetValue(pngKey, out string namedFile))
+            {
+                if (!addresses.ContainsKey(pngKey)) LoadPng(namedFile, pngKey);
+                if (addresses.TryGetValue(key, out address)) return address;
+            }
+        }
 
         if (key.Contains('/') && key.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
         {
@@ -262,7 +277,7 @@ sealed partial class Resources
                 switch(Path.GetExtension(file).ToLowerInvariant())
                 {
                     case ".png":
-                        LoadPng(file, Path.GetFileName(file));
+                        namedPngs.Add(Path.GetFileName(file), file);
                         break;
                     case ".mid":
                     case ".midi":
