@@ -8,7 +8,7 @@ Les types publics appartiennent à l’espace de noms `SuperNes`. Les coordonné
 |---|---|
 | Initialisation et entrées | [SnesConsole](#snesconsole), [Controller](#controller), [Button](#button), [Input](#input) |
 | Vidéo | [Graphics](#graphics), [Video](#video), [Palette](#palette), [Ppu](#ppu), [Text](#text), [Tilemap](#tilemap) |
-| Import LDtk | [Format](#import-ldtk), [LdtkLayer](#ldtklayer), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
+| Import LDtk | [Format](#import-ldtk), [LdtkBackground](#ldtkbackground), [LdtkIntGrid](#ldtkintgrid), [LdtkLayer](#ldtklayer), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
 | Géométrie et sélection spatiale | [Collision](#collision), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
 | Cadence | [FrameCadence](#framecadence) |
 | Audio | [Audio](#audio), [Music](#music) |
@@ -280,6 +280,37 @@ Les coordonnées couvrent toute la plage des entiers signés de 32 bits. Si un r
 ## Import LDtk
 
 Le compilateur lit le fichier `.ldtk` et le PNG référencé par le tileset pendant `dotnet build`. Le niveau doit être inclus dans le fichier projet LDtk. Les chemins sont relatifs au projet C# et les identifiants respectent la casse.
+
+### LdtkBackground
+
+Compose à la compilation un ou plusieurs calques sur un BG du mode 1. La clé littérale suit la forme `chemin.ldtk#niveau/BG1:CalqueA,CalqueB`. Choisir BG1, BG2 ou BG3. Les noms sélectionnent les calques. Leur ordre dans LDtk détermine la superposition. Chaque calque peut utiliser sa propre planche. Le compilateur applique les retournements et les décalages de calque aux tuiles peintes ou générées par les règles, puis assemble leurs pixels visibles dans les limites du niveau. La transparence des PNG est binaire. Les tuiles et calques dessinés utilisent une opacité de 100 %.
+
+| Membre | Fonction |
+|---|---|
+| `LdtkBackground(string resource)` | Ouvre le groupe visuel décrit par la clé. |
+| `Width`, `Height` | Dimensions du niveau en pixels. |
+| `bool Draw()` | Charge graphismes, palette et fenêtre initiale pendant le blanking forcé. Charger BG1 en premier, puis les autres plans. Activer les plans souhaités avec `Ppu.SetMainScreenLayers`. Renvoie `false` en cas de conflit avec l’allocation du terrain ou de la police. |
+| `SetCamera(int x, int y = 0)` | Positionne ce groupe indépendamment en pixels. Les coordonnées sont bornées au niveau. Les transferts de bords utilisent le canal DMA 1. Appeler au VBlank, ou pendant le blanking forcé pour un saut de plusieurs écrans. |
+
+Chaque BG possède une fenêtre de 64 × 32 caractères matériels de 8 × 8 pixels. Les motifs identiques du résultat final partagent une entrée graphique. La carte en ROM utilise deux ordres de lecture pour le défilement, soit quatre octets par case de 8 × 8 plus les index, dans la limite de la cartouche. La taille maximale du niveau est de 8 192 pixels par axe.
+
+| Plan | Caractères distincts hors case vide | Couleurs opaques par groupe | Graphismes / carte (adresses VRAM en mots) |
+|---|---:|---:|---|
+| BG1 | 511 | 6 palettes de 15 | `$2000` / `$4000` |
+| BG2 | 127 | 15 | `$6000` / `$6800` |
+| BG3 | 127 | 3 | `$7800` / `$7000` |
+
+Sur BG1, le compilateur attribue une palette à chaque case finale de 8 × 8 pixels. Deux planches peuvent utiliser chacune 15 couleurs différentes. En cas de superposition, le compilateur compte les couleurs au format SNES encore visibles dans la case, après application de tous les calques. Les pixels masqués et la transparence ne consomment aucune des 15 couleurs opaques. Le SDK réserve les palettes 1 et 3 à 7 à BG1.
+
+Un dépassement bloque la compilation avec `SNES001`. Le diagnostic indique le fichier LDtk, le niveau, le fond, les noms des calques du groupe, la case matérielle de 8 × 8 et son coin supérieur gauche en pixels depuis l’origine du niveau. Par exemple, la case `(5,3)` commence au pixel `(40,24)`, même pour un calque LDtk en 16 × 16. Le message précise le nombre de couleurs visibles et la limite. Pour corriger la case, réduire le nombre de teintes visibles à cet endroit ou modifier le recouvrement.
+
+Le compilateur distingue également les limites du groupe entier. Sur BG1, il signale la case qu’il ne parvient pas à ranger dans les six palettes disponibles. Sur BG2 et BG3, le groupe partage une palette de respectivement 15 ou 3 couleurs opaques. Le diagnostic localise la case qui fait dépasser ce total lors du parcours de gauche à droite et de haut en bas.
+
+Un plan matériel affiche un seul groupe à la fois. Les couleurs et les caractères sont des budgets communs à tous les calques du groupe. Les tags et les identifiants de tuiles restent accessibles sur le calque source avec `LdtkLayer`, selon les limites de cet import.
+
+### LdtkIntGrid
+
+`new LdtkIntGrid("chemin.ldtk#niveau/IntGrid:Calque")` ouvre les valeurs entières d’un calque IntGrid, y compris sans tileset. `Rows` et `Columns` donnent les dimensions de la grille. `GetValue(row, column)` lit la valeur LDtk de la case en ROM et renvoie zéro pour une case vide ou hors limites. Les valeurs de 0 à 255 utilisent un octet par case. Au-delà, la grille utilise deux octets par case, jusqu’à 65 535. Les coordonnées sont locales au calque.
 
 ### LdtkLayer
 

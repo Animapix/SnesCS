@@ -38,6 +38,13 @@ sealed partial class Resources
                 ldtkLayers.Add(reference, address);
                 return address;
             }
+            if (names[1].Contains(':'))
+            {
+                string groupKey = "$ldtk/" + ldtkLayers.Count;
+                address = ImportLayerGroup(file, root, level, layers, names[1], groupKey);
+                ldtkLayers.Add(reference, address);
+                return address;
+            }
             var layer = Named(layers, "__identifier", names[1]);
             string tilesField = layer.GetProperty("__type").GetString() switch
             {

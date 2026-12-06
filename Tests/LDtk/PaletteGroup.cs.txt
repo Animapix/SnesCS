@@ -1,0 +1,15 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        var terrain = new LdtkBackground("Composition.ldtk#Test/BG1:Ochre,Blue");
+        var middle = new LdtkBackground("Composition.ldtk#Test/BG2:Mist");
+        var far = new LdtkBackground("Composition.ldtk#Test/BG3:Mist");
+        if (!terrain.Draw() || !middle.Draw() || !far.Draw()) return;
+        Bus.Write8(0x7f0000, 0xaa);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

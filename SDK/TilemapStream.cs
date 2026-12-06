@@ -5,16 +5,17 @@ namespace SuperNes;
 // The guaranteed resident window uses exclusive right and bottom bounds.
 internal sealed class TilemapStream
 {
-    readonly int romDirectory, romRowDirectory, columns, secondBlockBit;
+    readonly int romDirectory, romRowDirectory, columns, secondBlockBit, mapBase;
     int directory, rowDirectory;
     internal readonly int Rows;
     int first, end, top, bottom;
 
-    internal TilemapStream(int directory, int rowsDirectory, int columns, int rows, int tileSize)
+    internal TilemapStream(int directory, int rowsDirectory, int columns, int rows, int tileSize, int mapBase = 0x4000)
     {
         this.directory = romDirectory = directory;
         rowDirectory = romRowDirectory = rowsDirectory;
         this.columns = columns;
+        this.mapBase = mapBase;
         Rows = rows;
         secondBlockBit = tileSize == 8 ? 32 : 0;
     }

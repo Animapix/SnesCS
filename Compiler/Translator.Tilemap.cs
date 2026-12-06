@@ -99,7 +99,7 @@ sealed partial class Translator
         string loop = Fresh(), clipped = Fresh();
         Code($"ldx {Arg(0)}|lda {Field("rowDirectory")}|sta $10|lda {Field("rowDirectory", 2)}|sta $12|lda {Field("secondBlockBit")}|sta $18");
         Code($"lda {Arg(1)}|sta $0e|asl|sta $08|lda {Arg(3)}|asl|asl|tay|lda [$10],y|clc|adc $08|sta $4312|iny|iny|sep #$20|lda [$10],y|sta $4314|lda #$80|sta $2115|rep #$20");
-        Code($"lda {Arg(3)}|and #$001f|asl|asl|asl|asl|asl|ora #$4000|sta $0c|lda #$1801|sta $4310");
+        Code($"lda {Arg(3)}|and #$001f|asl|asl|asl|asl|asl|ora {Field("mapBase")}|sta $0c|lda #$1801|sta $4310");
         Code($"{loop}:|lda $0e|and $18|asl|asl|asl|asl|asl|ora $0c|sta $08|lda $0e|and #$001f|ora $08|sta $2116");
         Code($"lda $0e|ora #$001f|inc|cmp {Arg(2)}|bcc {clipped}|lda {Arg(2)}|{clipped}:|tax|sec|sbc $0e|asl|sta $4315|stx $0e|sep #$20|lda #$02|sta $420b|rep #$20|lda $0e|cmp {Arg(2)}|bcc {loop}|rts");
     }
@@ -114,7 +114,7 @@ sealed partial class Translator
         string loop = Fresh(), single = Fresh(), next = Fresh();
         Code($"ldx {Arg(0)}|lda {Field("directory")}|sta $10|lda {Field("directory", 2)}|sta $12");
         Code($"lda {Field("secondBlockBit")}|sta $18|lda {Arg(3)}|asl|sta $08|lda {Arg(4)}|asl|sec|sbc $08|sta $0a");
-        Code($"lda {Arg(3)}|and #$001f|asl|asl|asl|asl|asl|ora #$4000|sta $0c|lda {Arg(1)}|sta $0e");
+        Code($"lda {Arg(3)}|and #$001f|asl|asl|asl|asl|asl|ora {Field("mapBase")}|sta $0c|lda {Arg(1)}|sta $0e");
         Code("lda #$1801|sta $4310|sep #$20|lda #$81|sta $2115|rep #$20");
         Code($"{loop}:|lda $0e|and $18|asl|asl|asl|asl|asl|ora $0c|sta $16|lda $0e|and #$001f|ora $16|sta $2116");
         Code("lda $0e|asl|asl|tay|lda [$10],y|clc|adc $08|sta $14|iny|iny|lda [$10],y|sta $16");

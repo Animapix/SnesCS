@@ -1,0 +1,19 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        var world = new LdtkBackground("Composition.ldtk#Test/BG1:Ground,Plants,Leaves,Stones,Mist");
+        var middle = new LdtkBackground("Composition.ldtk#Test/BG2:Mist");
+        var far = new LdtkBackground("Composition.ldtk#Test/BG3:Mist");
+        var collision = new LdtkIntGrid("Composition.ldtk#Test/IntGrid:Ground");
+        if (collision.GetValue(0, 0) != 300 || collision.GetValue(0, 40) != 0) return;
+        if (!world.Draw() || !middle.Draw() || !far.Draw()) return;
+        world.SetCamera(64, 56);
+        middle.SetCamera(8, 8);
+        Bus.Write8(0x7f0000, 0xaa);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

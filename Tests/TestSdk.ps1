@@ -82,6 +82,19 @@ try {
     Copy-Item "$PSScriptRoot\LDtk\ldtk-fields.lua" ldtk-fields.lua
     Build-Rom
     Test-Rom 'ldtk-fields.lua'
+    Copy-Item "$PSScriptRoot/LDtk/Composition.json" Composition.ldtk
+    Copy-Item "$PSScriptRoot/LDtk/ComposeBase.png","$PSScriptRoot/LDtk/ComposeTop.png" Resources
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/LDtk/Composition.cs.txt"))
+    Copy-Item "$PSScriptRoot/LDtk/composition.lua" .
+    Build-Rom
+    Test-Rom 'composition.lua'
+    Copy-Item "$PSScriptRoot/LDtk/PaletteOchre.png","$PSScriptRoot/LDtk/PaletteBlue.png" Resources
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/LDtk/PaletteGroup.cs.txt"))
+    Copy-Item "$PSScriptRoot/LDtk/palette-group.lua" .
+    Build-Rom
+    Test-Rom 'palette-group.lua'
+    & "$PSScriptRoot/LDtk/PaletteDiagnostics.ps1" SnesGame.csproj
+
     [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\LDtk\WideCells.cs.txt"))
     Copy-Item "$PSScriptRoot\LDtk\WideCells.ldtk","$PSScriptRoot\LDtk\wide-cells.lua" .
     Copy-Item "$PSScriptRoot\LDtk\WideCells.png" Resources
