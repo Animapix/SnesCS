@@ -134,6 +134,19 @@ static class Game
         if (!Check(neighbors, 34, 0, 64, 4, 1, 12)) return;
         if (!Check(neighbors, 30, 0, 64, 4, 13, 0)) return;
         if (!Check(neighbors, 8, 0, 64, 4, 15, 0)) return;
+        var diagonal = new ActiveArea(4);
+        diagonal.Set(0, 0, 0, 2, 2);
+        diagonal.Set(1, 4, 4, 2, 2);
+        diagonal.Set(2, 4, 0, 2, 2);
+        diagonal.Set(3, 0, 4, 2, 2);
+        if (!Check(diagonal, 0, 0, 4, 4, 1, 0)) return;
+        if (!Check(diagonal, 2, 2, 4, 4, 2, 1)) return;
+        if (!Check(diagonal, 0, 1, 4, 4, 9, 2)) return;
+        diagonal.Set(1, 2, -2, 2, 2);
+        diagonal.Remove(3);
+        if (!Check(diagonal, 1, -1, 4, 4, 7, 8)) return;
+        diagonal.Set(3, 0, 4, 2, 2);
+        if (!Check(diagonal, 1, 2, 4, 4, 8, 7)) return;
         Bus.Write8(0x7f0000, 0xaa);
     }
 }

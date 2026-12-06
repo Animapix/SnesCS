@@ -239,7 +239,9 @@ sealed partial class Translator
             Code($"ldx {Hex(ptr)}|lda.l $7e0004,x|sec|sbc {boundary}|sta $1a|lda {value}|sec|sbc {boundary}|eor $1a"); Need("bpl");
         }
         Axis("lastX", "lastWidth", 0x0a, 0x0c, Arg(2), "$12");
-        Axis("lastY", "lastHeight", 0x0e, 0x10, Arg(3), "$14");
+        // Vertical moves also update the two sorted Y lists in managed Set.
+        Code($"ldx $0e|lda.l $7e0004,x|cmp {Arg(3)}"); Need("beq");
+        Code("ldx $10|lda.l $7e0004,x|cmp $14"); Need("beq");
 
         // A move within the same camera boundaries can still overtake neighbors.
         // Reuse the sorted insertion routine without rebuilding the query state.

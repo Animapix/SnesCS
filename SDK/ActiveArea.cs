@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 namespace SuperNes;
 
-/// <summary>Tracks the world rectangles intersecting a horizontally scrolling window.
+/// <summary>Tracks the world rectangles intersecting a scrolling window.
 /// Object IDs are independent of their source and of hardware sprite slots.</summary>
 public sealed class ActiveArea
 {
     readonly int[] left, right, top, bottom;
-    // Edge lists sorted by world X. Each cursor separates passed edges from future edges.
+    // Each axis has two sorted edge lists and a cursor for each window boundary.
     readonly int[] starts, ends, active, slots, exited;
     readonly int[] startIndex, endIndex, changeLinks;
+    readonly int[] tops, bottoms, topIndex, bottomIndex;
+    int topCursor, bottomCursor;
+    bool verticalReady;
     int pendingChange, wideCount;
     int total, count, exitCount, startCursor, endCursor, maxWidth;
     int lastX, lastY, lastWidth, lastHeight;
@@ -21,6 +24,10 @@ public sealed class ActiveArea
         right = new int[capacity];
         top = new int[capacity];
         bottom = new int[capacity];
+        tops = new int[capacity];
+        bottoms = new int[capacity];
+        topIndex = new int[capacity];
+        bottomIndex = new int[capacity];
         starts = new int[capacity];
         ends = new int[capacity];
         active = new int[capacity];
@@ -47,6 +54,10 @@ public sealed class ActiveArea
         if (oldRight == oldLeft)
         {
             // New IDs start at the tail and move only past out-of-order neighbors.
+            tops[total] = id;
+            bottoms[total] = id;
+            topIndex[id] = total;
+            bottomIndex[id] = total;
             starts[total] = id;
             ends[total] = id;
             startIndex[id] = total;
@@ -79,8 +90,12 @@ public sealed class ActiveArea
             bool visible = x < limit && newRight > lastX && y < lastY + lastHeight && newBottom > lastY;
             if (visible != (slots[id] != 0)) QueueChange(id);
         }
-        top[id] = y;
-        bottom[id] = newBottom;
+        if (oldRight == oldLeft || top[id] != y || bottom[id] != newBottom)
+        {
+            MoveEdge(tops, topIndex, top, id, y, total);
+            MoveEdge(bottoms, bottomIndex, bottom, id, newBottom, total);
+            verticalReady = false;
+        }
         if (width > maxWidth) maxWidth = width;
         if (oldLeft != x || oldRight == oldLeft) MoveEdge(starts, startIndex, left, id, x, total);
         if (oldRight != newRight || oldRight == oldLeft) MoveEdge(ends, endIndex, right, id, newRight, total);
@@ -115,9 +130,10 @@ public sealed class ActiveArea
     public void Remove(int id)
     {
         if (id < 0 || id >= left.Length || bottom[id] == top[id]) return;
-        // An empty vertical interval preserves the sorted horizontal edges.
+        // An empty vertical interval leaves the horizontal edges in place.
         if (right[id] < left[id] || bottom[id] < top[id]) wideCount--;
-        bottom[id] = top[id];
+        MoveEdge(bottoms, bottomIndex, bottom, id, top[id], total);
+        verticalReady = false;
         if (slots[id] != 0) QueueChange(id);
     }
 
@@ -163,7 +179,7 @@ public sealed class ActiveArea
     }
 
     /// <summary>Updates the active IDs and reports exits since the previous query.
-    /// Normal horizontal scrolling visits only the edges crossed by the window.</summary>
+    /// Scrolling across overlapping windows tracks crossed edges on both axes.</summary>
     /// <param name="x">Left edge in world pixels.</param>
     /// <param name="y">Top edge in world pixels.</param>
     /// <param name="width">Window width in pixels.</param>
@@ -177,8 +193,9 @@ public sealed class ActiveArea
             QueryWide(x, y, width, height);
             return;
         }
-        bool rebuild = !valid || y != lastY || width != lastWidth || height != lastHeight ||
-            x >= lastX + width || limit <= lastX;
+        int oldY = lastY;
+        bool rebuild = !valid || width != lastWidth || height != lastHeight ||
+            x >= lastX + width || limit <= lastX || y >= lastY + height || y + height <= lastY;
         if (rebuild)
         {
             // A rectangle visible in the old window can overhang it by at most
@@ -219,10 +236,48 @@ public sealed class ActiveArea
                     if (right[id] > x) Activate(id);
                 }
             }
+            verticalReady = false;
             valid = width > 0 && height > 0;
         }
-        else Scroll(x, limit);
+        else
+        {
+            if (oldY != y) ScrollVertical(oldY, x, limit, y, height);
+            Scroll(x, limit);
+        }
         lastX = x;
+    }
+
+    // Resolve both axes against the final window so a diagonal never reports
+    // a transient entry or exit at a corner.
+    void ScrollVertical(int oldY, int x, int limit, int y, int height)
+    {
+        if (!verticalReady)
+        {
+            topCursor = LowerBound(tops, top, oldY + height);
+            bottomCursor = oldY == int.MaxValue ? total : LowerBound(bottoms, bottom, oldY + 1);
+            verticalReady = true;
+        }
+        int far = y + height;
+        if (y > oldY)
+        {
+            while (bottomCursor < total && bottom[bottoms[bottomCursor]] <= y)
+                Deactivate(bottoms[bottomCursor++]);
+            while (topCursor < total && top[tops[topCursor]] < far)
+            {
+                int id = tops[topCursor++];
+                if (left[id] < limit && right[id] > x) Activate(id);
+            }
+        }
+        else
+        {
+            while (topCursor > 0 && top[tops[topCursor - 1]] >= far)
+                Deactivate(tops[--topCursor]);
+            while (bottomCursor > 0 && bottom[bottoms[bottomCursor - 1]] > y)
+            {
+                int id = bottoms[--bottomCursor];
+                if (left[id] < limit && right[id] > x) Activate(id);
+            }
+        }
     }
 
     void DropAll()
