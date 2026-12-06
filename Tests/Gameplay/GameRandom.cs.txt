@@ -1,0 +1,34 @@
+using SuperNes;
+
+static class Game
+{
+    static int DynamicDraw(GameRandom rnd, int low, int high) => rnd.Next(low, high);
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        var first = new GameRandom(1234);
+        var second = new GameRandom(1234);
+        if (first.Next(4) != 2 || first.Next(30, 61) != 53) return;
+        if (first.Next(int.MinValue, int.MaxValue) != -812552646) return;
+        if (first.Next(100000, 100257) != 100020 || first.Next(-500, -99) != -341) return;
+        if (first.Next(5, 5) != 5 || first.Next(21, 20) != 21 || first.Next(-2) != 0) return;
+        if (first.Next(256) != 52 || first.Next(1) != 0 || first.Next(int.MaxValue) != 2076145875) return;
+        if (second.Next(4) != 2 || second.Next(30, 61) != 53) return;
+        var zero = new GameRandom(0);
+        var negative = new GameRandom(-1);
+        var normal = new GameRandom();
+        if (normal.Next(4) != 2 || normal.Next(30, 61) != 53) return;
+        if (zero.Next(4) != 1 || zero.Next(30, 61) != 30) return;
+        if (negative.Next(4) != 3 || negative.Next(30, 61) != 30) return;
+        var dynamicBounds = new GameRandom(1234);
+        var literalBounds = new GameRandom(1234);
+        for (int i = 0; i < 128; i++)
+        {
+            int value = DynamicDraw(dynamicBounds, 30, 61);
+            if (value < 30 || value >= 61 || value != literalBounds.Next(30, 61)) return;
+        }
+        Bus.Write8(0x7f0000, 0xaa);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

@@ -10,6 +10,7 @@ Les types publics appartiennent à l’espace de noms `SuperNes`. Les coordonné
 | Vidéo | [Graphics](#graphics), [Video](#video), [Palette](#palette), [Ppu](#ppu), [Text](#text), [Tilemap](#tilemap) |
 | Import LDtk | [Format](#import-ldtk), [LdtkBackground](#ldtkbackground), [LdtkIntGrid](#ldtkintgrid), [LdtkLayer](#ldtklayer), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
 | Géométrie et sélection spatiale | [Collision](#collision), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
+| Tirages pseudo-aléatoires | [GameRandom](#gamerandom) |
 | Cadence | [FrameCadence](#framecadence) |
 | Audio | [Audio](#audio), [Music](#music) |
 | Matériel | [Bus](#bus), [Dma](#dma), [Sdd1](#sdd1), [Spc7110](#spc7110), [Registers](#registers) |
@@ -145,6 +146,17 @@ Pour régler la parallaxe, conserver la référence renvoyée par `LoadBackdrop`
 ## Collision
 
 - `bool RectanglesOverlap(int ax, int ay, int widthA, int heightA, int bx, int by, int widthB, int heightB)` — Renvoie true si les deux rectangles alignés sur les axes se recouvrent. Donne le coin supérieur gauche et les dimensions de chaque rectangle dans la même unité. Deux bords qui se touchent ou une dimension nulle ou négative donnent false.
+
+## GameRandom
+
+`new GameRandom(int seed = 1234)` crée un générateur indépendant avec huit octets d’état. Toutes les valeurs de graine de type `int` sont acceptées. Deux instances qui reçoivent la même graine puis les mêmes appels produisent la même suite. Pour varier les parties, le jeu peut fournir le nombre d’images écoulées avant le premier appui sur Start.
+
+| Appel | Résultat |
+| --- | --- |
+| `rnd.Next(maxExclusive)` | Entier de 0 inclus à `maxExclusive` exclu. Renvoie 0 si la borne est nulle ou négative. |
+| `rnd.Next(minInclusive, maxExclusive)` | Entier de `minInclusive` inclus à `maxExclusive` exclu. Renvoie `minInclusive` si l’intervalle est vide. |
+
+Un intervalle vide conserve l’état. Chaque tirage sur un intervalle valide fait avancer la séquence, sans allocation. Pour une largeur qui est une puissance de deux, un seul échantillon suffit. Pour les autres largeurs, le générateur rejette les valeurs hors intervalle pour éviter un biais.
 
 ## CollisionGroup
 

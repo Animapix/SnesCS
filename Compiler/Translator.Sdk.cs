@@ -33,6 +33,7 @@ sealed partial class Translator
     bool EmitSdkBody(MethodBase m, Frame f)
     {
         string type = m.DeclaringType!.FullName!;
+        if (type == "SuperNes.GameRandom") return EmitGameRandom(m, f);
         if (type == "SuperNes.TilemapStream" && m.Name == "MoveWindow")
         {
             EmitTileWindow(m, f);

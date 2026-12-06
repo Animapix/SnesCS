@@ -216,6 +216,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         int pos = (int)r.BaseStream.Position;
         if (pos == il.Length || targets.Contains(pos)) return false;
         int next = il[pos];
+        if (TryConstantRandom(il, r, targets, value, literal, method)) return true;
         if (!literal && TryAdjustField(il, r, targets, method, value)) return true;
         if (!literal && next is 0x7b or 0x28 or 0x6f)
         {
