@@ -154,6 +154,19 @@ sealed partial class Translator
             Code($"lda {Hex(f.Base + 8)}|and #$03|ora $0000|sta $2107,x|rep #$20|rts");
             return true;
         }
+        if (type == "SuperNes.ActiveArea" && m.IsPrivate && !m.IsStatic && m.Name is "Prune" or "Scroll" or "DropAll")
+        {
+            EmitAreaTraversal(m, f);
+            return true;
+        }
+        if (type == "SuperNes.ActiveArea" && m.IsPrivate && m.IsStatic && m.Name == "MoveEdge")
+        {
+            EmitMoveAreaEdge(f);
+            return true;
+        }
+        if (type == "SuperNes.ActiveArea" && m.IsPrivate && !m.IsStatic &&
+            m.Name is "Activate" or "Deactivate" or "LowerBound")
+            return EmitActiveAreaList(m, f);
         if (type == "SuperNes.ActiveArea" && m.Name == "Set" && !m.IsStatic &&
             m.GetParameters() is { Length: 5 } areaArgs && areaArgs.All(p => p.ParameterType == typeof(int)))
             EmitSmallActiveAreaMove(m, f);

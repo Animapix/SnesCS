@@ -87,6 +87,38 @@ static class Game
         if (!Check(area, int.MaxValue, int.MaxValue, 1, 1, 0, 1)) return;
         area.Set(0, 1, 1, 2, 2);
         if (!Check(area, 1, 1, 1, 1, 13, 0)) return;
+        // Several IDs share each edge. Jump across banks, then scroll through
+        // both edges in each direction while removing IDs from the middle.
+        var groups = new ActiveArea(12);
+        for (int id = 0; id < 12; id++)
+            groups.Set(id, id < 4 ? -70000 : id < 8 ? 70000 : 70016, -70000, 16, 8);
+        if (!Check(groups, -70000, -70000, 16, 8, 15, 0)) return;
+        if (!Check(groups, 70000, -70000, 16, 8, 240, 15)) return;
+        if (!Check(groups, 70001, -70000, 16, 8, 4080, 0)) return;
+        groups.Remove(5);
+        groups.Remove(9);
+        if (!Check(groups, 70016, -70000, 16, 8, 3328, 752)) return;
+        if (!Check(groups, 70000, -70000, 16, 8, 208, 3328)) return;
+        if (!Check(groups, 70000, -69992, 16, 8, 0, 208)) return;
+        // Move one ID past several equal edges and back across the signed boundary.
+        groups.Set(1, 70016, -70000, 16, 8);
+        if (!Check(groups, 70016, -70000, 16, 8, 3330, 0)) return;
+        groups.Set(1, -70032, -70000, 16, 8);
+        if (!Check(groups, 70016, -70000, 16, 8, 3328, 2)) return;
+        if (!Check(groups, -70032, -70000, 16, 8, 2, 3328)) return;
+        if (!Check(groups, -70000, -70000, 16, 8, 13, 2)) return;
+        // Disjoint camera windows may still share a wide object. A queued move
+        // into the destination also keeps an active ID in the snapshot.
+        var jumps = new ActiveArea(2);
+        jumps.Set(0, 95, 0, 65, 4);
+        jumps.Set(1, 98, 0, 1, 1);
+        if (!Check(jumps, 90, 0, 10, 4, 3, 0)) return;
+        if (!Check(jumps, 154, 0, 10, 4, 1, 2)) return;
+        if (!Check(jumps, 90, 0, 10, 4, 3, 0)) return;
+        jumps.Set(0, 1000, 0, 65, 4);
+        if (!Check(jumps, 1000, 0, 10, 4, 1, 2)) return;
+        if (!Check(jumps, 1074, 0, 10, 4, 0, 1)) return;
+        if (!Check(jumps, 90, 0, 10, 4, 2, 0)) return;
         Bus.Write8(0x7f0000, 0xaa);
     }
 }

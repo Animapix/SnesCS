@@ -179,6 +179,19 @@ public sealed class ActiveArea
         }
         bool rebuild = !valid || y != lastY || width != lastWidth || height != lastHeight ||
             x >= lastX + width || limit <= lastX;
+        if (rebuild)
+        {
+            // A rectangle visible in the old window can overhang it by at most
+            // maxWidth - 1 pixels. Check for signed overflow at either extreme.
+            int overhang = maxWidth > 0 ? maxWidth - 1 : 0;
+            int previousEnd = lastX + lastWidth;
+            int farRight = previousEnd + overhang;
+            int farLeft = lastX - overhang;
+            if (width <= 0 || height <= 0 || (valid && pendingChange == 0 &&
+                ((farRight >= previousEnd && x >= farRight) || (farLeft <= lastX && limit <= farLeft))))
+                DropAll();
+            else Prune(x, limit, y, y + height);
+        }
         lastY = y;
         lastWidth = width;
         lastHeight = height;
@@ -194,13 +207,6 @@ public sealed class ActiveArea
         }
         if (rebuild)
         {
-            for (int i = count - 1; i >= 0; i--)
-            {
-                int id = active[i];
-                if (width <= 0 || height <= 0 || bottom[id] == top[id] ||
-                    left[id] >= limit || right[id] <= x || top[id] >= y + height || bottom[id] <= y)
-                    Deactivate(id);
-            }
             startCursor = LowerBound(starts, left, limit);
             endCursor = x == int.MaxValue ? total : LowerBound(ends, right, x + 1);
             if (width > 0 && height > 0)
@@ -215,7 +221,34 @@ public sealed class ActiveArea
             }
             valid = width > 0 && height > 0;
         }
-        else if (x > lastX)
+        else Scroll(x, limit);
+        lastX = x;
+    }
+
+    void DropAll()
+    {
+        while (count > 0)
+        {
+            int id = active[--count];
+            slots[id] = 0;
+            exited[exitCount++] = id;
+        }
+    }
+
+    void Prune(int x, int limit, int y, int bottomLimit)
+    {
+        for (int i = count - 1; i >= 0; i--)
+        {
+            int id = active[i];
+            if (bottom[id] == top[id] ||
+                left[id] >= limit || right[id] <= x || top[id] >= bottomLimit || bottom[id] <= y)
+                Deactivate(id);
+        }
+    }
+
+    void Scroll(int x, int limit)
+    {
+        if (x > lastX)
         {
             while (endCursor < total && right[ends[endCursor]] <= x)
                 Deactivate(ends[endCursor++]);
@@ -235,7 +268,6 @@ public sealed class ActiveArea
                 if (left[id] < limit) Activate(id);
             }
         }
-        lastX = x;
     }
 
     // When an exclusive end wraps, all representable origins are below that end.

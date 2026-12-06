@@ -262,14 +262,17 @@ Carte de BG1 en mode 1. Les instances partagent BG1 et la même zone de VRAM. Le
 
 ## ActiveArea
 
-Index de rectangles en coordonnées monde, utilisable quelle que soit la source des objets. Les bords droit et inférieur sont exclus. Un objet partiellement visible est actif. Une fenêtre de largeur ou de hauteur nulle est vide.
+Index de rectangles en coordonnées monde. Un objet devient actif dès qu’il recouvre au moins un pixel de la fenêtre. Les bords droit et inférieur sont exclus. Une fenêtre de largeur ou de hauteur inférieure ou égale à zéro est vide.
 
 - `new ActiveArea(capacity)` réserve les tableaux en RAM une fois. Les identifiants disponibles vont de 0 à `capacity - 1`.
-- `Set(id, x, y, width, height)` enregistre ou déplace un rectangle. `Remove(id)` le retire. Les changements prennent effet à la prochaine requête.
-- `SetActiveArea(x, y, width, height)` actualise la sélection. Agrandir la fenêtre permet d’activer des objets avant leur entrée à l’écran. Lors du défilement horizontal, le SDK suit les bords franchis depuis la requête précédente. Un changement de hauteur, de largeur, de position verticale, une téléportation ou la première inscription d’un identifiant déclenche une nouvelle recherche.
-- Parcourir `ActiveCount` avec `GetActiveId(i)` pour obtenir les identifiants présents, et `ExitedCount` avec `GetExitedId(i)` pour ceux qui viennent de sortir ou d’être retirés. L’ordre peut changer. Utiliser l’identifiant pour retrouver l’état d’un objet. Le jeu reste responsable du dessin et du masquage de ses sprites.
+- `Set(id, x, y, width, height)` enregistre ou déplace un rectangle de dimensions positives. `Remove(id)` le retire. La sélection courante reste lisible jusqu’au prochain appel à `SetActiveArea`.
+- `SetActiveArea(x, y, width, height)` applique les changements en attente et calcule la sélection pour cette fenêtre, en pixels. Une marge autour de l’écran permet d’activer les objets avant leur apparition.
+- `ActiveCount` et `GetActiveId(i)` donnent les identifiants actifs. Les indices vont de zéro à `ActiveCount - 1`. Leur ordre peut changer entre deux requêtes. Utiliser l’identifiant pour retrouver l’état de l’objet.
+- `ExitedCount` et `GetExitedId(i)` donnent les identifiants qui étaient actifs et ont quitté la sélection, y compris après un retrait. Les indices vont de zéro à `ExitedCount - 1`. Chaque requête remplace la liste des sorties. Le jeu décide quand dessiner ou masquer les sprites correspondants.
 
-Les requêtes et les déplacements réutilisent les tableaux réservés au départ. `Set` conserve l’ordre des bords horizontaux et ne décale que les voisins dépassés. Un changement de position verticale conserve les deux listes triées. Deux tableaux d’indices en RAM occupent huit octets par identifiant pour retrouver directement ses bords. `Remove` désactive le rectangle en temps constant. La requête suivante signale la sortie des objets retirés qui étaient actifs.
+Les requêtes et les déplacements réutilisent les tableaux réservés au départ. `Set` maintient deux listes triées, une pour les bords gauches et une pour les bords droits. Un déplacement horizontal ne décale que les voisins dépassés. Un déplacement vertical conserve l’ordre des deux listes. Deux tableaux d’indices occupent huit octets par identifiant pour retrouver ses bords. `Remove` marque le retrait en temps constant.
+
+Lors d’un défilement horizontal entre deux fenêtres qui se recouvrent, le SDK suit les bords franchis dans les deux sens. Il recalcule la sélection lors de la première inscription d’un identifiant, d’un changement de taille ou de position verticale de la fenêtre, ou d’un saut vers une fenêtre disjointe. Dans ce dernier cas, il recherche directement les bords de la fenêtre d’arrivée. Si la distance et la largeur maximale des rectangles garantissent que tous les anciens objets actifs sont sortis, et qu’aucun changement de sélection n’est en attente, il enregistre leurs sorties en une seule passe. Un rectangle assez large pour recouvrir les deux fenêtres reste actif.
 
 Les coordonnées couvrent toute la plage des entiers signés de 32 bits. Si un rectangle ou la fenêtre dépasse `int.MaxValue` sur un axe, la requête parcourt les identifiants enregistrés pour comparer leurs bornes.
 
