@@ -56,6 +56,8 @@ try
         string chipFile = ProjectFiles.FirstFile(project, "ChipData.bin", "DonneesPuce.bin");
         if (cart.DonneesSPC7110 && chipFile == null)
             chipFile = ProjectFiles.FirstFile(project, "Cartridges/SPC7110.bin", "Cartouches/SPC7110.bin");
+        if (settings[0] == "LoROM-FastROM")
+            rom.EnableFastLoRom();
         return rom.Finish(cart,settings[2],settings[1]=="PAL",assets.Banks,chipFile);
     }
     byte[] image;

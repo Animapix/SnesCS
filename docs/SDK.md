@@ -391,6 +391,26 @@ Dans le fichier `.csproj` du jeu, les propriétés suivantes vont dans `<Propert
 | `SnesCartridge` | `Standard` | Choisit le profil de cartouche. La liste présente les cartes mémoire, les coprocesseurs et les opérations effectivement testées pour chacun. [Profils et couverture matérielle](HARDWARE-COVERAGE.md) |
 | `SnesCode` | Sélection automatique | `MultiBanque` force le placement du code sur plusieurs banques. Une méthode individuelle doit tenir dans 32 Kio. |
 
+### Choisir entre Standard et FastROM
+
+`Standard` est le profil LoROM par défaut. Utilisez-le si la vitesse de lecture prise en charge par la cartouche est inconnue. Le profil facultatif `LoROM-FastROM` convient aux émulateurs qui reproduisent les accès FastROM, comme Mesen, et aux cartouches physiques dont le fabricant confirme la compatibilité FastROM pour le modèle utilisé.
+
+Pour essayer FastROM sur une compilation, depuis le dossier du jeu :
+
+```sh
+dotnet build -p:SnesCartridge=LoROM-FastROM
+```
+
+Pour conserver ce choix, ajoutez la propriété au groupe `<PropertyGroup>` du projet :
+
+```xml
+<SnesCartridge>LoROM-FastROM</SnesCartridge>
+```
+
+Supprimez la propriété ou donnez-lui la valeur `Standard` pour retrouver le réglage par défaut. Pour comparer les deux ROM, copiez la première sous un autre nom avant de compiler la seconde : la sortie conserve le même nom.
+
+Le choix se fait à la compilation et s'applique au jeu entier. Le compilateur renseigne l'en-tête LoROM rapide et génère le code de démarrage qui active `MEMSEL` et transfère l'exécution vers le miroir rapide de la ROM. Les lectures du processeur dans cette zone prennent moins de temps. Le gain dépend de la part de ces lectures dans le travail de chaque image. La RAM et les limites d'affichage des sprites gardent leurs caractéristiques habituelles.
+
 ## Mémoire
 
 Les tableaux à une ou deux dimensions de `byte`, `ushort` et `int` utilisent respectivement 1, 2 et 4 octets par élément. Un tableau rectangulaire ajoute huit octets de métadonnées. Les indices commencent à zéro. `GetLength(dimension)` renvoie la longueur de la dimension indiquée et `Length` le nombre total d’éléments. Les éléments numériques sont initialisés à zéro en l’absence d’initialiseur.

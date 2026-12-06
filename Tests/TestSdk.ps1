@@ -52,6 +52,11 @@ try {
     Copy-Item "$PSScriptRoot\Compiler\integers.lua" integers.lua
     Build-Rom
     Test-Rom 'integers.lua'
+    & $dotnet build SnesGame.csproj -p:SnesCartridge=LoROM-FastROM --disable-build-servers --nologo
+    if ($LASTEXITCODE) { throw 'FastROM build failed' }
+    $fastRom = [IO.File]::ReadAllBytes("$project\bin\Debug\net10.0\SnesGame.sfc")
+    if ($fastRom[0x7fd5] -ne 0x30) { throw 'Expected a FastROM LoROM header' }
+    Test-Rom 'integers.lua'
     [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Compiler\RamArrays.cs.txt"))
     Copy-Item "$PSScriptRoot\Compiler\ram-arrays.lua" ram-arrays.lua
     Build-Rom

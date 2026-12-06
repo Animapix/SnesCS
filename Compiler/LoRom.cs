@@ -34,6 +34,14 @@ sealed class LoRom(bool multiBanque = false)
         labels[entry]=bytes.Count+0x8000;
     }
     public void Define(string name,int value) => labels.Add(name,value);
+    public void EnableFastLoRom()
+    {
+        // Reset has already initialized DBR and the direct page in bank zero.
+        // Enter the high ROM mirror for single-bank games as well as banked ones.
+        DeplacerEntree("main", "main_before_fastrom");
+        Define("fastrom_entry", labels["main_before_fastrom"] | 0x800000);
+        Emit("sep #$20\nlda #$01\nsta $420d\nrep #$20\njml fastrom_entry");
+    }
     public void Label(string name) => labels.Add(name, bytes.Count + 0x8000);
     public void Data(byte[] data) => bytes.AddRange(data);
     public void Emit(string source)

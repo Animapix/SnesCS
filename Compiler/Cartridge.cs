@@ -10,6 +10,7 @@ sealed record Cartridge(byte Mode, byte Type, byte Ram=0, byte SousType=0, bool 
     public static Cartridge Profil(string nom) => nom switch
     {
         "Standard" => new(0x20,0,TailleMin:256 * 1024),
+        "LoROM-FastROM" => new(0x30,0,TailleMin:256 * 1024),
         "LoROM-SRAM" => new(0x20,2,3,Limite:0x200000),
         "HiROM" => new(0x21,0,HiRom:true),
         "HiROM-SRAM" => new(0x21,2,3,HiRom:true),

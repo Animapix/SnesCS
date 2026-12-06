@@ -289,6 +289,7 @@ sealed partial class Translator
         Code($"lda {Arg(1)}|cmp.l {Field("lastX")}|bcs {forward}|jmp {backward}|{forward}:");
         // Compare both coordinates as unsigned low words only when their high
         // words are zero. Negative or larger neighbors use the managed path.
+        string crossing = Fresh();
         void CheckNextEdge(bool previous, bool start)
         {
             string pass = Fresh();
@@ -303,7 +304,7 @@ sealed partial class Translator
             // Start edges are included when edge < right. End edges are passed when edge <= left.
             if (start) Code("lda.l $7e0004,x|cmp $08");
             else Code($"lda {Arg(1)}|cmp.l $7e0004,x");
-            Need(previous == start ? "bcc" : "bcs");
+            Require(previous == start ? "bcc" : "bcs", crossing);
             rom.Label(pass);
         }
         CheckNextEdge(false, true);
@@ -313,6 +314,18 @@ sealed partial class Translator
         CheckNextEdge(true, false);
         rom.Label(success);
         Code($"ldx {Arg(0)}|lda {Arg(1)}|sta.l {Field("lastX")}|lda #$0000|sta.l {Field("exitCount")}|sta.l {Field("exitCount", 2)}|rts");
+        // A crossed edge in an overlapping window only needs the existing
+        // scroll traversal. Disjoint windows keep the normal rebuild path.
+        rom.Label(crossing);
+        Code($"ldx {Arg(0)}|lda $08|cmp {Field("lastX")}"); Need("bne"); Need("bcs");
+        Code($"lda {Field("lastX")}|clc|adc {Arg(3)}"); Need("bcc");
+        Code($"cmp {Arg(1)}"); Need("bne"); Need("bcs");
+        var scroll = method.DeclaringType!.GetMethod("Scroll", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var target = Register(scroll);
+        calls[method].Add(scroll);
+        Code($"lda #$0000|sta {Field("exitCount")}|sta {Field("exitCount", 2)}|stx {Hex(target.Base)}|stz {Hex(target.Base+2)}");
+        Code($"lda {Arg(1)}|sta {Hex(target.Base+4)}|stz {Hex(target.Base+6)}|lda $08|sta {Hex(target.Base+8)}|stz {Hex(target.Base+10)}|jsr {Name(scroll)}");
+        Code($"ldx {Arg(0)}|lda {Arg(1)}|sta {Field("lastX")}|rts");
         rom.Label(fallback);
     }
 }

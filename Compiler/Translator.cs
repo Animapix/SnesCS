@@ -162,15 +162,32 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     }
     // A branch can jump straight to the second instruction of a potential pair
     // (for example after a conditional expression). Never fuse across that boundary.
-    static HashSet<int> BranchTargets(byte[] il)
+    static HashSet<int> BranchTargets(byte[] il, int locals, out HashSet<int> initialized)
     {
         var targets = new HashSet<int>();
+        initialized = [];
+        var seen = new HashSet<int>();
+        bool straightLine = locals != 0;
         using var r = new BinaryReader(new MemoryStream(il));
         while (r.BaseStream.Position < il.Length)
         {
             int id = r.ReadByte();
             if (id == 0xfe) id = 0xfe00 | r.ReadByte();
             var operand = Codes[(ushort)id].OperandType;
+            if (straightLine)
+            {
+                // In the entry block, an unconditional first store dominates
+                // all later reads. Keep zero-initialization for every other local.
+                int p = (int)r.BaseStream.Position;
+                int local = id switch {
+                    >= 0x06 and <= 0x09 => id - 0x06, >= 0x0a and <= 0x0d => id - 0x0a,
+                    0x11 or 0x12 or 0x13 => il[p],
+                    0xfe0c or 0xfe0d or 0xfe0e => BitConverter.ToUInt16(il, p), _ => -1 };
+                if (local >= 0 && seen.Add(local) && (id is >= 0x0a and <= 0x0d or 0x13 or 0xfe0e))
+                    initialized.Add(local);
+                if (Codes[(ushort)id].FlowControl is FlowControl.Branch or FlowControl.Cond_Branch or FlowControl.Return or FlowControl.Throw)
+                    straightLine = false;
+            }
             if (operand is OperandType.ShortInlineBrTarget or OperandType.InlineBrTarget)
             {
                 int delta = operand == OperandType.InlineBrTarget ? r.ReadInt32() : r.ReadSByte();
@@ -271,11 +288,30 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             default: return false;
         }
         if (pos >= il.Length || targets.Contains(pos)) return false;
+        int end = pos + 1;
         int bytes = il[pos] switch
         {
             0x91 => 1, 0x93 => 2, 0x94 or 0x9a => 4, // ldelem.u1/u2/i4/ref
             _ => 0
         };
+        // A nonvirtual getter returning this.vector[index] can share the same
+        // checked array read without passing the receiver and index on the stack.
+        if (bytes == 0 && field < 0 && il[pos] is 0x28 or 0x6f &&
+            method.Module.ResolveMethod(BitConverter.ToInt32(il, pos + 1)) is MethodInfo getter &&
+            getter.Module.Assembly == assembly && !getter.IsStatic && !getter.IsVirtual &&
+            !getter.IsGenericMethod && getter.DeclaringType!.TypeInitializer == null &&
+            getter.ReturnType == typeof(int) && getter.GetParameters() is [{ ParameterType: var indexType }] &&
+            indexType == typeof(int) && !getter.GetMethodImplementationFlags().HasFlag(MethodImplAttributes.Synchronized) &&
+            getter.GetMethodBody() is MethodBody body && body.ExceptionHandlingClauses.Count == 0 &&
+            body.GetILAsByteArray() is [0x02, 0x7b, _, _, _, _, 0x03, 0x94, 0x2a] getterIl)
+        {
+            var vector = getter.Module.ResolveField(BitConverter.ToInt32(getterIl, 2))!;
+            if (vector.FieldType != typeof(int[])) return false;
+            field = 4 * Array.IndexOf(Fields(getter.DeclaringType!), vector);
+            if (field < 0) return false;
+            bytes = 4;
+            end = pos + 5;
+        }
         if (bytes == 0) return false;
 
         string array = Hex(source);
@@ -292,13 +328,13 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (bytes >= 2) Code("asl");
         if (bytes == 4) Code("asl");
         Code($"clc|adc {array}|tax");
-        if (bytes == 4 && TryScalarTail(il, r, targets, method, pos + 1, "$7e0004,x", "$7e0006,x"))
+        if (bytes == 4 && TryScalarTail(il, r, targets, method, end, "$7e0004,x", "$7e0006,x"))
             return true;
         Code(bytes == 4 ? "lda.l $7e0006,x|pha" : "pea $0000");
         Code("lda.l $7e0004,x");
         if (bytes == 1) Code("and #$00ff");
         Code("pha");
-        r.BaseStream.Position = pos + 1;
+        r.BaseStream.Position = end;
         return true;
     }
 
@@ -421,10 +457,11 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         rom.Label(Name(m));
         InitializeType(m.DeclaringType!,m);
         if (EmitSdkBody(m, f)) return;
-        for (int i = 0; i < f.Body.LocalVariables.Count * 2; i++)
-            Code("stz " + Hex(f.Base + 4*f.Args + 2*i));
         var il = f.Body.GetILAsByteArray()!;
-        var targets = BranchTargets(il);
+        var targets = BranchTargets(il, f.Body.LocalVariables.Count, out var initialized);
+        for (int i = 0; i < f.Body.LocalVariables.Count; i++)
+            if (!initialized.Contains(i))
+                Code($"stz {Hex(f.Base + 4*(f.Args+i))}|stz {Hex(f.Base + 4*(f.Args+i)+2)}");
         using var r = new BinaryReader(new MemoryStream(il));
         while (r.BaseStream.Position < r.BaseStream.Length)
         {

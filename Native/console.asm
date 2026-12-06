@@ -230,18 +230,15 @@ sprite_small:
  stz $01
  rep #$20
  tya
+ and #$000c
+ ora $00
+ tax
+ tya
  lsr
  lsr
- sta $08
  lsr
  lsr
  tay
- lda $08
- and #$0003
- asl
- asl
- ora $00
- tax
  sep #$20
  lda.l sprite_clear_bits,x
  and $0400,y
