@@ -16,6 +16,11 @@ function Test-Rom($script) {
     $p = Start-Process -FilePath $Mesen -WorkingDirectory $project -WindowStyle Hidden -Wait -PassThru -ArgumentList "--testRunner --timeout=12 $rom $script"
     if ($p.ExitCode -ne 0) { throw "Mesen : code $($p.ExitCode) ($script)" }
 }
+$savedEnvironment = @{}
+foreach ($name in 'PATH','DOTNET_CLI_HOME','DOTNET_ADD_GLOBAL_TOOLS_TO_PATH','NUGET_PACKAGES',
+                  'DOTNET_CLI_TELEMETRY_OPTOUT','DOTNET_NOLOGO','SNES_BASH','PVSNESLIB_HOME','MSYSTEM','MESEN_EXE') {
+    $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+}
 Push-Location $project
 try {
     Copy-Item "$template/*.cs","$template/SnesGame.csproj","$template/Directory.Build.targets" .
@@ -26,6 +31,8 @@ try {
     Copy-Item -LiteralPath "$root/SDK","$root/Native" -Destination $work -Recurse
     $env:PATH = "$(Split-Path $dotnet);$env:SystemRoot\System32;$env:SystemRoot"
     $env:DOTNET_CLI_HOME = Join-Path $work 'profil'
+    # Do not register this temporary profile's tools directory in the Windows user PATH.
+    $env:DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = 'false'
     $env:NUGET_PACKAGES = Join-Path $work 'packages'
     $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
     $env:DOTNET_NOLOGO = '1'
@@ -138,6 +145,13 @@ try {
     $success = $true
 }
 finally {
+    foreach ($name in $savedEnvironment.Keys) {
+        if ($null -eq $savedEnvironment[$name]) {
+            Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
+        } else {
+            [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name], 'Process')
+        }
+    }
     Pop-Location
     if ($success -and (Split-Path $work -Parent) -eq ([IO.Path]::GetTempPath().TrimEnd('\'))) {
         Remove-Item -LiteralPath $work -Recurse -Force
