@@ -376,6 +376,10 @@ Les fichiers `Assembly/*.asm` sont liés au code 65816. Une routine appelée par
 
 Le compilateur reconnaît les suites d’opérations courantes sur les `int` et génère directement les instructions 65C816 pour copier, additionner, soustraire ou comparer leurs valeurs. Il peut aussi lire ou écrire directement le champ d’une propriété simple. Un accesseur qui exécute du code supplémentaire conserve ce comportement. Les calculs et les comparaisons conservent leur précision de 32 bits.
 
+Lorsqu’une condition teste si un champ entier vaut zéro, le compilateur peut tester directement ses deux mots de 16 bits. De même, une valeur lue dans un tableau d’entiers de 32 bits peut servir directement à une affectation ou à une comparaison. Ces deux cas évitent un aller-retour par la pile. La lecture du tableau conserve les contrôles de référence et d’indice.
+
+Pour une incrémentation ou une décrémentation de champ reconnue, le compilateur réécrit le mot de poids fort uniquement en cas de retenue ou d’emprunt. Par exemple, passer de 65 535 à 65 536 modifie les deux mots, tandis que passer de 10 à 11 modifie seulement le mot de poids faible.
+
 Pour les conversions entre pixels et cellules, le compilateur utilise des décalages ou des masques dans les cas courants de multiplication, de division ou de reste par 8 ou 16. Ces optimisations s’appliquent aussi quand la taille de cellule est connue seulement à l’exécution.
 
 Dans le fichier `.csproj` du jeu, les propriétés suivantes vont dans `<PropertyGroup>`. Le paquet NuGet ajoute lui-même la cible qui génère la ROM après la compilation C#.

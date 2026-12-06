@@ -18,6 +18,10 @@ sealed class MovingCoordinate
     public bool Advance(int start, int delta)
     {
         Position = start;
+        Position++;
+        if (Position != unchecked(start + 1)) return false;
+        Position--;
+        if (Position != start) return false;
         step = delta;
         Position += step;
         int advanced = Position;

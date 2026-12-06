@@ -210,7 +210,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             TypeCheck(field.DeclaringType!);
             int offset = 4 * Array.IndexOf(Fields(field.DeclaringType!), field);
             if (offset < 0) throw new NotSupportedException(field.Name);
-            if (field.FieldType.IsSZArray && TryReadVector(il, r, targets, pos + 5, frames[method], value, offset))
+            if (field.FieldType.IsSZArray && TryReadVector(il, r, targets, pos + 5, method, value, offset))
                 return true;
             Code($"ldx {Hex(value)}"); Require("bne");
             string fieldLow = $"${0x7e0000 + offset:x6},x", fieldHigh = $"${0x7e0002 + offset:x6},x";
@@ -220,7 +220,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             return true;
         }
 
-        if (!literal && TryReadVector(il, r, targets, pos, frames[method], value)) return true;
+        if (!literal && TryReadVector(il, r, targets, pos, method, value)) return true;
         if (literal && TryConstantShift(next, value))
         {
             r.BaseStream.Position++;
@@ -230,14 +230,6 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         string low = literal ? "#" + Hex(value & 65535) : Hex(value);
         string high = literal ? "#" + Hex((int)((uint)value >> 16)) : Hex(value + 2);
         if (TryScalarTail(il, r, targets, method, pos, low, high)) return true;
-        if (!literal && next is 0x2c or 0x2d or 0x39 or 0x3a) // brfalse / brtrue, short or long
-        {
-            r.BaseStream.Position++;
-            int delta = next <= 0x2d ? r.ReadSByte() : r.ReadInt32();
-            Code($"lda {low}|ora {high}");
-            Require(next is 0x2d or 0x3a ? "beq" : "bne", Name(method) + "_" + (r.BaseStream.Position + delta));
-            return true;
-        }
         // Only relational branches: br/leave and single-operand truth tests
         // don't consume a pair. Short and long encodings have parallel opcodes.
         if (next is >= 0x2e and <= 0x37 or >= 0x3b and <= 0x44)
@@ -264,8 +256,9 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
 
     // Read a vector indexed by a frame slot, including arrays held in an object's
     // fields. Keep its header in X and the index in A instead of stacking both.
-    bool TryReadVector(byte[] il, BinaryReader r, HashSet<int> targets, int pos, Frame frame, int source, int field = -1)
+    bool TryReadVector(byte[] il, BinaryReader r, HashSet<int> targets, int pos, MethodBase method, int source, int field = -1)
     {
+        var frame = frames[method];
         if (pos >= il.Length || targets.Contains(pos)) return false;
         int load = il[pos++];
         int slot;
@@ -299,6 +292,8 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (bytes >= 2) Code("asl");
         if (bytes == 4) Code("asl");
         Code($"clc|adc {array}|tax");
+        if (bytes == 4 && TryScalarTail(il, r, targets, method, pos + 1, "$7e0004,x", "$7e0006,x"))
+            return true;
         Code(bytes == 4 ? "lda.l $7e0006,x|pha" : "pea $0000");
         Code("lda.l $7e0004,x");
         if (bytes == 1) Code("and #$00ff");
@@ -533,7 +528,8 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                         InitializeArrayLiteral(m, r);
                         break;
                     case "nop": break;
-                    case "dup": Store(0); Load(0); Load(0); break;
+                    // Copy the high word first. The push then puts the low word at +3.
+                    case "dup": Code("lda $03,s|pha|lda $03,s|pha"); break;
                     case "pop": Code("pla|pla"); break;
                     case "ret": if (Result(m)) Store(0); Code("rts"); break;
                     case "shl": case "shr": case "shr.un":

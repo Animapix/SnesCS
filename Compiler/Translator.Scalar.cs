@@ -43,6 +43,15 @@ sealed partial class Translator
     {
         if (pos >= il.Length || targets.Contains(pos)) return false;
         var f = frames[method];
+        int branch = il[pos];
+        if (branch is 0x2c or 0x2d or 0x39 or 0x3a)
+        {
+            reader.BaseStream.Position = pos + 1;
+            int delta = branch <= 0x2d ? reader.ReadSByte() : reader.ReadInt32();
+            Code($"lda {low}|ora {high}");
+            Require(branch is 0x2d or 0x3a ? "beq" : "bne", Name(method) + "_" + (reader.BaseStream.Position + delta));
+            return true;
+        }
         if (LocalStore(il, pos, f, out int dst, out int end))
         {
             Code($"lda {low}|sta {Hex(dst)}|lda {high}|sta {Hex(dst+2)}");
@@ -147,9 +156,20 @@ sealed partial class Translator
         TypeCheck(dest.DeclaringType!);
         string low = Word(dest, 0), high = Word(dest, 2);
         Code($"ldx {Hex(receiver)}"); Require("bne");
-        string operation = add ? "adc" : "sbc";
-        Code(add ? "clc" : "sec");
-        Code($"lda {low}|{operation} {rhs}|sta {low}|lda {high}|{operation} {upper}|sta {high}");
+        if (rhs == "#$0001" && upper == "#$0000")
+        {
+            // Only a carry or borrow changes the upper half of the field.
+            string done = Fresh();
+            if (add) Code($"lda {low}|inc|sta {low}|bne {done}|lda {high}|inc|sta {high}");
+            else Code($"lda {low}|sec|sbc #$0001|sta {low}|bcs {done}|lda {high}|dec|sta {high}");
+            rom.Label(done);
+        }
+        else
+        {
+            string operation = add ? "adc" : "sbc";
+            Code(add ? "clc" : "sec");
+            Code($"lda {low}|{operation} {rhs}|sta {low}|lda {high}|{operation} {upper}|sta {high}");
+        }
         reader.BaseStream.Position = p;
         return true;
     }
