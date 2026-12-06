@@ -14,6 +14,11 @@ emu.addMemoryCallback(function(_, v)
     if second then scroll=(low+256*v)%512 else low=v end
     second=not second
 end, emu.callbackType.write, 0x210d)
+local top, lowY, secondY = 0, 0, false
+emu.addMemoryCallback(function(_, v)
+    if secondY then top=(lowY+256*v+1)%1024 else lowY=v end
+    secondY=not secondY
+end, emu.callbackType.write, 0x210e)
 emu.addEventCallback(function()
     frames=frames+1
     if step==0xff then emu.stop(checked==#positions and 0 or 1); return end
@@ -21,6 +26,8 @@ emu.addEventCallback(function()
     if step==0 then return end
     if step~=checked+1 or (checked>0 and frames~=lastFrame+1) then emu.stop(3); return end
     local x=positions[step]
+    local expectedY=step==#positions and 0 or math.max(0,math.min(32,(step-1)*5-4))
+    if top~=expectedY then emu.stop(7); return end
     if scroll~=x%512 then emu.stop(4); return end
     for col=x//8,(x+255)//8 do
         local block=(col//32)%2

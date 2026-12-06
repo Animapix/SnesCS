@@ -91,6 +91,14 @@ try {
     Copy-Item "$PSScriptRoot\LDtk\Stream.ldtk","$PSScriptRoot\LDtk\stream.lua" .
     Build-Rom
     Test-Rom 'stream.lua'
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/LDtk/Map2D.cs.txt"))
+    foreach ($cellSize in 8,16) {
+        & "$PSScriptRoot/LDtk/Map2D.ps1" -Path "$project/Map2D.ldtk" -Size $cellSize
+        $probe = [IO.File]::ReadAllText("$PSScriptRoot/LDtk/map-2d.lua").Replace('TILE_SIZE', [string]$cellSize)
+        [IO.File]::WriteAllText("$project/map-2d.lua", $probe)
+        Build-Rom
+        Test-Rom 'map-2d.lua'
+    }
     New-Item -ItemType Directory -Path "$work/Tools" | Out-Null
     Copy-Item -LiteralPath "$root/Tools/Asar" -Destination "$work/Tools" -Recurse
     New-Item -ItemType Directory Sounds | Out-Null

@@ -5,7 +5,7 @@ namespace SuperNes;
 /// <summary>A painted or rule-generated LDtk tile layer backed by read-only cartridge memory.</summary>
 public sealed class LdtkLayer
 {
-    readonly int originalIds, rowTable, displayColumns, flips, atlas, tags, tagStride, wideCells;
+    readonly int originalIds, rowTable, displayColumns, displayRows, flips, atlas, tags, tagStride, wideCells;
     int cachedTagName, cachedTileBits;
     TilemapStream? stream;
     /// <summary>Number of tile rows.</summary>
@@ -31,6 +31,7 @@ public sealed class LdtkLayer
             displayColumns = Graphics.ReadInt32(p + 36);
             flips = Graphics.ReadInt32(p + 40);
             wideCells = Graphics.ReadInt32(p + 44);
+            displayRows = Graphics.ReadInt32(p + 48);
             Columns = Graphics.ReadInt32(p + 12);
             TileSize = Graphics.ReadInt32(p + 16);
             tags = Graphics.ReadInt32(p + 20);
@@ -82,17 +83,18 @@ public sealed class LdtkLayer
         return (Bus.Read8(cachedTileBits + (tile >> 3)) & (1 << (tile & 7))) != 0;
     }
 
-    /// <summary>Loads the atlas and initializes BG1 during forced blank. Layers wider than 4096 pixels stream columns as Map.SetCamera moves. Returns true on success.</summary>
+    /// <summary>Loads the atlas and initializes BG1 during forced blank. Layers over 32 rows stream on both axes. Shorter layers wider than 4096 pixels stream columns. Returns true on success.</summary>
     public bool Draw()
     {
         if (atlas == 0) return false;
         if (displayColumns != 0)
         {
-            if (stream == null) stream = new TilemapStream(displayColumns, Columns, Rows, TileSize);
+            if (stream == null) stream = new TilemapStream(displayColumns, displayRows, Columns, Rows, TileSize);
             else stream.Reset();
             return Map.LoadColumns(atlas, stream, Columns);
         }
         if (!Map.LoadAtlas(atlas, (Columns * TileSize + 255) / 256)) return false;
+        Map.SetLayerRows(Rows);
         int cell = 0;
         for (int row = 0; row < Rows; row++)
         {

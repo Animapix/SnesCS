@@ -1,0 +1,38 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        var layer = new LdtkLayer("Map2D.ldtk#World/Ground");
+        int size = layer.TileSize;
+        if (layer.Rows != 200 || layer.Columns != 200 || !layer.Draw()) return;
+        if (layer.GetTile(0, 0) != 1 || !layer.HasTag(0, 1, "Solid")) return;
+        layer.Map.SetTile(105, 117, 4);
+        Ppu.SetMainScreenLayers(Layer.BG1);
+        Video.SetBrightness(15);
+        for (int step = 0; step < 1000; step++)
+        {
+            // Across both diagonals, then vertically and horizontally, including reversals.
+            int tileX = step < 200 ? step : step < 400 ? 399 - step :
+                step < 600 ? 0 : step < 800 ? step - 600 : 999 - step;
+            int tileY = step < 400 ? tileX : step < 600 ? step - 400 :
+                step < 800 ? 799 - step : 0;
+            int x = tileX * size + 3;
+            int y = tileY * size + 5;
+            SnesConsole.WaitForFrame();
+            layer.Map.SetCamera(x, y);
+            Bus.Write8(0x7f0000, step & 255);
+            Bus.Write8(0x7f0001, 1);
+        }
+        SnesConsole.WaitForFrame();
+        Video.ForceBlank();
+        if (!layer.Draw()) return;
+        layer.Map.SetCamera(105 * size, 117 * size);
+        SnesConsole.WaitForFrame();
+        Video.SetBrightness(15);
+        Bus.Write8(0x7f0001, 2);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

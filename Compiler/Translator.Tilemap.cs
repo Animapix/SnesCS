@@ -30,6 +30,98 @@ sealed partial class Translator
         Code($"beq {clear}|lda #$0001|{clear}:");
     }
 
+    // Camera inputs are clamped world pixels (0..8191). All bounds fit in a word.
+    // Keep the new bounds across Upload calls; that routine owns its direct-page scratch.
+    void EmitTileWindow(System.Reflection.MethodBase method, Frame frame)
+    {
+        var type = method.DeclaringType!;
+        var fields = Fields(type);
+        string Field(string name) => $"$7e{4 * Array.FindIndex(fields, field => field.Name == name):x4},x";
+        var upload = type.GetMethod("Upload", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var target = Register(upload);
+        calls[method].Add(upload);
+        string Arg(int i) => Hex(frame.Base + 4*i);
+        string Dest(int i) => Hex(target.Base + 4*i);
+        int xBounds = ReserveStatic(), yBounds = ReserveStatic(), overlap = ReserveStatic();
+        string left = Hex(xBounds), right = Hex(xBounds+2), north = Hex(yBounds), south = Hex(yBounds+2);
+        string sharedLeft = Hex(overlap), sharedRight = Hex(overlap+2);
+        string oldLeft = Field("first"), oldRight = Field("end"), oldTop = Field("top"), oldBottom = Field("bottom");
+        string small = Fresh(), bounds = Fresh(), clipped = Fresh(), full = Fresh(), save = Fresh();
+        void Bounds(int shift)
+        {
+            string divide = string.Join("|", Enumerable.Repeat("lsr", shift));
+            Code($"lda {Arg(1)}|{divide}|sta {left}|lda {Arg(1)}|clc|adc #$00ff|{divide}|inc|sta {right}");
+            Code($"lda {Arg(2)}|{divide}|sta {north}|lda {Arg(2)}|clc|adc #$00df|{divide}|inc|sta {south}");
+        }
+        void Transfer(string l, string r, string n, string s)
+        {
+            Code($"lda {l}|sta {Dest(1)}|lda {r}|sta {Dest(2)}|lda {n}|sta {Dest(3)}|lda {s}|sta {Dest(4)}");
+            Code($"jsr {Name(upload)}|ldx {Arg(0)}");
+        }
+        Code($"ldx {Arg(0)}|lda {Field("secondBlockBit")}|bne {small}");
+        Bounds(4);
+        Code($"bra {bounds}|{small}:");
+        Bounds(3);
+        Code($"{bounds}:|lda {right}|cmp {Field("columns")}|bcc {clipped}|lda {Field("columns")}|sta {right}|{clipped}:");
+        string changed = Fresh();
+        Code($"lda {left}|cmp {oldLeft}|bne {changed}|lda {right}|cmp {oldRight}|bne {changed}|lda {north}|cmp {oldTop}|bne {changed}|lda {south}|cmp {oldBottom}|bne {changed}|rts");
+        Code($"{changed}:|stx {Dest(0)}");
+        for (int i=0; i<=4; i++) Code($"stz {Hex(target.Base+4*i+2)}");
+        string lReady = Fresh(), rReady = Fresh();
+        Code($"lda {left}|cmp {oldLeft}|bcs {lReady}|lda {oldLeft}|{lReady}:|sta {sharedLeft}");
+        Code($"lda {right}|cmp {oldRight}|bcc {rReady}|lda {oldRight}|{rReady}:|sta {sharedRight}");
+        Code($"lda {sharedLeft}|cmp {sharedRight}"); Require("bcc", full);
+        Code($"lda {north}|cmp {oldBottom}"); Require("bcc", full);
+        Code($"lda {oldTop}|cmp {south}"); Require("bcc", full);
+        // Vertical strips take the corners. Horizontal strips span only the common columns.
+        void Edge(string start, string end, string l, string r, string n, string s)
+        {
+            string skip = Fresh();
+            Code($"lda {start}|cmp {end}|bcs {skip}");
+            Transfer(l,r,n,s);
+            rom.Label(skip);
+        }
+        Edge(left, sharedLeft, left, sharedLeft, north, south);
+        Edge(sharedRight, right, sharedRight, right, north, south);
+        Edge(north, oldTop, sharedLeft, sharedRight, north, oldTop);
+        Edge(oldBottom, south, sharedLeft, sharedRight, oldBottom, south);
+        Code($"bra {save}|{full}:");
+        Transfer(left,right,north,south);
+        Code($"{save}:|lda {left}|sta {oldLeft}|lda {right}|sta {oldRight}|lda {north}|sta {oldTop}|lda {south}|sta {oldBottom}|rts");
+    }
+
+    // A row needs one DMA per physical 32-column block it intersects.
+    void EmitTileRow(System.Reflection.MethodBase method, Frame frame)
+    {
+        var fields = Fields(method.DeclaringType!);
+        string Field(string name, int word = 0) => $"$7e{4 * Array.FindIndex(fields, field => field.Name == name) + word:x4},x";
+        string Arg(int i) => Hex(frame.Base + 4 * i);
+        string loop = Fresh(), clipped = Fresh();
+        Code($"ldx {Arg(0)}|lda {Field("rowDirectory")}|sta $10|lda {Field("rowDirectory", 2)}|sta $12|lda {Field("secondBlockBit")}|sta $18");
+        Code($"lda {Arg(1)}|sta $0e|asl|sta $08|lda {Arg(3)}|asl|asl|tay|lda [$10],y|clc|adc $08|sta $4312|iny|iny|sep #$20|lda [$10],y|sta $4314|lda #$80|sta $2115|rep #$20");
+        Code($"lda {Arg(3)}|and #$001f|asl|asl|asl|asl|asl|ora #$4000|sta $0c|lda #$1801|sta $4310");
+        Code($"{loop}:|lda $0e|and $18|asl|asl|asl|asl|asl|ora $0c|sta $08|lda $0e|and #$001f|ora $08|sta $2116");
+        Code($"lda $0e|ora #$001f|inc|cmp {Arg(2)}|bcc {clipped}|lda {Arg(2)}|{clipped}:|tax|sec|sbc $0e|asl|sta $4315|stx $0e|sep #$20|lda #$02|sta $420b|rep #$20|lda $0e|cmp {Arg(2)}|bcc {loop}|rts");
+    }
+
+    // Upload [left,right) x [north,south) with no vertical VRAM wrap inside the strip.
+    // Each directory pointer addresses a bank-local column in ROM or edited WRAM.
+    void EmitTileStrip(System.Reflection.MethodBase method, Frame frame)
+    {
+        var fields = Fields(method.DeclaringType!);
+        string Field(string name, int word = 0) => $"$7e{4 * Array.FindIndex(fields, field => field.Name == name) + word:x4},x";
+        string Arg(int i) => Hex(frame.Base + 4 * i);
+        string loop = Fresh(), single = Fresh(), next = Fresh();
+        Code($"ldx {Arg(0)}|lda {Field("directory")}|sta $10|lda {Field("directory", 2)}|sta $12");
+        Code($"lda {Field("secondBlockBit")}|sta $18|lda {Arg(3)}|asl|sta $08|lda {Arg(4)}|asl|sec|sbc $08|sta $0a");
+        Code($"lda {Arg(3)}|and #$001f|asl|asl|asl|asl|asl|ora #$4000|sta $0c|lda {Arg(1)}|sta $0e");
+        Code("lda #$1801|sta $4310|sep #$20|lda #$81|sta $2115|rep #$20");
+        Code($"{loop}:|lda $0e|and $18|asl|asl|asl|asl|asl|ora $0c|sta $16|lda $0e|and #$001f|ora $16|sta $2116");
+        Code("lda $0e|asl|asl|tay|lda [$10],y|clc|adc $08|sta $14|iny|iny|lda [$10],y|sta $16");
+        Code($"lda $0a|cmp #$0002|beq {single}|sta $4315|lda $14|sta $4312|sep #$20|lda $16|sta $4314|lda #$02|sta $420b|rep #$20|bra {next}");
+        Code($"{single}:|lda [$14]|sta $2118|{next}:|inc $0e|lda $0e|cmp {Arg(2)}|bcc {loop}|sep #$20|lda #$80|sta $2115|rep #$20|rts");
+    }
+
     // Directory entries are bank-local ROM columns of native 16-bit BG1 entries.
     // VMAIN increments by 32 words after each pair. A complete teleport uses the
     // same loop, bounded by one viewport plus its partially visible edge tile.

@@ -2,7 +2,7 @@
 #nullable enable
 namespace SuperNes;
 
-/// <summary>A horizontally scrolling Mode 1 background made from square PNG tiles. Instances share the console's BG1 layer and VRAM allocation; load the active instance before drawing.</summary>
+/// <summary>A scrolling Mode 1 background made from square PNG tiles. Instances share the console's BG1 layer and VRAM allocation; load the active instance before drawing.</summary>
 public sealed class Tilemap
 {
     internal static int ActiveMapEnd;
@@ -13,7 +13,7 @@ public sealed class Tilemap
     const int FirstTile = 96; // Reserve the first 96 characters for an optional ASCII font.
     readonly int cellPixels;
     int cellsPerPage, pages, tileCount, mapBlocks, textMap, cameraX, maxCamera, columns;
-    int originalIds;
+    int originalIds, cameraY, mapRows, maxCameraY;
     bool fontLoaded;
     TilemapStream? stream;
     int FirstGraphic => cellPixels == 16 ? 128 : FirstTile;
@@ -69,6 +69,8 @@ public sealed class Tilemap
         Video.LoadPalette(Graphics.ReadInt32(descriptor + 8), 16, 32);
         cellsPerPage = 256 / cellPixels;
         stream = null;
+        SetLayerRows(32);
+        cameraY = 0;
         pages = screenCount;
         maxCamera = (pages - 1) * 256;
         columns = pages * cellsPerPage;
@@ -92,9 +94,11 @@ public sealed class Tilemap
     {
         if (!LoadAtlas(atlas, 2)) return false;
         stream = source;
+        SetLayerRows(source.Rows);
         columns = worldColumns;
         pages = (columns * cellPixels + 255) >> 8;
         maxCamera = columns * cellPixels - 256;
+        if (maxCamera < 0) maxCamera = 0;
         Ppu.SetTilemap(0, MapBase, mapBlocks == 2 ? 1 : 0);
         SetCamera(0);
         return true;
@@ -154,7 +158,7 @@ public sealed class Tilemap
             return;
         }
         Clear(MapBase, mapBlocks * 2048);
-        for (int row = 0; row < rows && row < cellsPerPage; row++)
+        for (int row = 0; row < rows && row < mapRows; row++)
             for (int col = 0; col < width && col < pages * cellsPerPage; col++)
             {
                 int id = map[row, col];
@@ -191,7 +195,7 @@ public sealed class Tilemap
 
     void WriteTile(int col, int row, int id)
     {
-        if (col < 0 || col >= columns || row < 0 || row >= cellsPerPage) return;
+        if (col < 0 || col >= columns || row < 0 || row >= mapRows) return;
         int entry = id == 0 ? 0x0400 : TileEntry(id);
         int physical = col;
         if (stream != null)
@@ -200,7 +204,7 @@ public sealed class Tilemap
             if (!stream.SetEntry(col, row, entry)) return;
             physical = col & (2 * cellsPerPage - 1);
         }
-        WriteMapEntry(CellAddress(physical, row), entry);
+        WriteMapEntry(CellAddress(physical, row & 31), entry);
     }
 
     static void WriteMapEntry(int address, int entry)
@@ -212,17 +216,31 @@ public sealed class Tilemap
 
     /// <summary>Scrolls BG1 horizontally. On a streamed LDtk layer, uploads the entering columns or the destination view after a jump. Call at the start of vertical blank or during forced blank.</summary>
     /// <param name="pixels">Camera position in world pixels.</param>
-    public void SetCamera(int pixels)
+    public void SetCamera(int pixels) => SetCamera(pixels, 0);
+
+    internal void SetLayerRows(int rows)
+    {
+        mapRows = rows;
+        maxCameraY = rows * cellPixels - 224;
+        if (maxCameraY < 0) maxCameraY = 0;
+    }
+
+    /// <summary>Scrolls BG1 to a world position, clamped to the map and the 256 by 224 viewport.</summary>
+    /// <param name="x">Horizontal offset in pixels.</param>
+    /// <param name="y">Vertical offset in pixels.</param>
+    public void SetCamera(int x, int y)
     {
         if (pages == 0) return;
-        int camera = pixels;
+        cameraY = y <= 0 ? 0 : y > maxCameraY ? maxCameraY : y;
+        int camera = x;
         if (camera < 0) camera = 0;
         if (camera > maxCamera) camera = maxCamera;
         if (stream != null)
         {
-            stream.Move(camera);
+            if (mapRows > 32) stream.MoveWindow(camera, cameraY);
+            else stream.Move(camera);
             cameraX = camera;
-            Ppu.SetScroll(0, camera & 511, -1);
+            Ppu.SetScroll(0, camera & 511, cameraY - 1);
             return;
         }
         Position(camera, true);
@@ -234,7 +252,7 @@ public sealed class Tilemap
         int block = cellPixels == 16 ? pixels >> 9 : pixels >> 8;
         int offset = cellPixels == 16 ? pixels & 511 : pixels & 255;
         Ppu.SetTilemap(0, MapBase + block * 1024, scroll && block + 1 < mapBlocks ? 1 : 0);
-        Ppu.SetScroll(0, offset, -1);
+        Ppu.SetScroll(0, offset, cameraY - 1);
         if (fontLoaded && cellPixels == 16)
         {
             int page = pixels >> 8;
@@ -249,7 +267,7 @@ public sealed class Tilemap
     {
         if (page < 0 || page >= pages) return;
         if (stream != null) SetCamera(page << 8);
-        else Position(page * 256, false);
+        else { cameraY = 0; Position(page * 256, false); }
     }
 
     /// <summary>Loads an ASCII font. Large mode uses BG2 for text; enable BG2 when displaying it.
@@ -264,7 +282,7 @@ public sealed class Tilemap
         if (cellPixels == 16 && !fontLoaded) Clear(textMap, pages * 2048);
         FontLayers = requiredLayers;
         fontLoaded = true;
-        SetCamera(cameraX);
+        SetCamera(cameraX, cameraY);
         return true;
     }
 

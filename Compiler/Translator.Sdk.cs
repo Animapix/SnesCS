@@ -33,6 +33,21 @@ sealed partial class Translator
     bool EmitSdkBody(MethodBase m, Frame f)
     {
         string type = m.DeclaringType!.FullName!;
+        if (type == "SuperNes.TilemapStream" && m.Name == "MoveWindow")
+        {
+            EmitTileWindow(m, f);
+            return true;
+        }
+        if (type == "SuperNes.TilemapStream" && m.Name == "UploadRow")
+        {
+            EmitTileRow(m, f);
+            return true;
+        }
+        if (type == "SuperNes.TilemapStream" && m.Name == "UploadStrip")
+        {
+            EmitTileStrip(m, f);
+            return true;
+        }
         if (type == "SuperNes.TilemapStream" && m.Name == "Move")
         {
             EmitTileColumns(m, f);

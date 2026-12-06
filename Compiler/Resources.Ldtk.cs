@@ -46,8 +46,8 @@ sealed partial class Resources
                 _ => throw new InvalidDataException("Expected a Tiles, IntGrid or AutoLayer tile layer.")
             };
             int size = Number(layer, "__gridSize"), rows = Number(layer, "__cHei"), cols = Number(layer, "__cWid");
-            if (size is not (8 or 16) || rows < 1 || cols < 1 || rows > 256 / size || cols > 8192 / size)
-                throw new InvalidDataException("Use 8 or 16 pixel tiles in a map up to 8192 by 256 pixels.");
+            if (size is not (8 or 16) || rows < 1 || cols < 1 || rows > 8192 / size || cols > 8192 / size)
+                throw new InvalidDataException("Use 8 or 16 pixel tiles in a map up to 8192 pixels on each axis (subject to cartridge capacity).");
             if (Number(layer, "__pxTotalOffsetX") != 0 || Number(layer, "__pxTotalOffsetY") != 0)
                 throw new InvalidDataException("Tile layer offsets must be zero.");
 
@@ -104,12 +104,13 @@ sealed partial class Resources
             int atlasAddress = PackLayerAtlas(key, image, size, usedIds, originalIds);
             bool wideCells = usedIds.Length > byte.MaxValue;
             int rowTable = PackRows(key, cells, rows, cols, wideCells);
-            int columns = cols * size > 4096 ? PackDisplayColumns(key, cells, flips, cols, rows, size) : 0;
+            int columns = rows > 32 || cols * size > 4096 ? PackDisplayLines(key, cells, flips, cols, rows, size, false) : 0;
+            int displayRows = rows > 32 ? PackDisplayLines(key, cells, flips, cols, rows, size, true) : 0;
             int flipAddress = columns == 0 && flips.Any(value => value != 0) ? Add(key + "/flips", flips) : 0;
             using var metadata = new MemoryStream();
             using var writer = new BinaryWriter(metadata);
             int tags = PackTags(atlas, tileCount, slots, key);
-            foreach (int value in new[] { originalIds, atlasAddress, rows, cols, size, tags, 4, 4 + (usedIds.Length + 7) / 8, rowTable, columns, flipAddress, wideCells ? 1 : 0 }) writer.Write(value);
+            foreach (int value in new[] { originalIds, atlasAddress, rows, cols, size, tags, 4, 4 + (usedIds.Length + 7) / 8, rowTable, columns, flipAddress, wideCells ? 1 : 0, displayRows }) writer.Write(value);
             address = Add(key, metadata.ToArray());
             ldtkLayers.Add(reference, address);
             return address;
@@ -175,32 +176,35 @@ sealed partial class Resources
         return Add(key + "/rows", PackInt32s(pointers));
     }
 
-    // Each column is one bank-local DMA source. Group the payloads to avoid one resource per column.
-    int PackDisplayColumns(string key, int[] cells, byte[] flips, int cols, int rows, int size)
+    // Each line is a bank-local DMA source. Tall maps use both layouts for contiguous edge transfers.
+    int PackDisplayLines(string key, int[] cells, byte[] flips, int cols, int rows, int size, bool horizontal)
     {
         using var pointers = new MemoryStream();
         using var writer = new BinaryWriter(pointers);
-        int stride = rows * sizeof(ushort);
-        for (int first = 0; first < cols;)
+        string prefix = horizontal ? "/displayRows" : "/displayCols";
+        int lines = horizontal ? rows : cols;
+        int length = horizontal ? cols : rows;
+        int stride = length * sizeof(ushort);
+        for (int first = 0; first < lines;)
         {
-            int count = Math.Min(32768 / stride, cols - first);
+            int count = Math.Min(32768 / stride, lines - first);
             byte[] packed = new byte[count * stride];
-            for (int col = 0; col < count; col++)
-                for (int row = 0; row < rows; row++)
+            for (int line = 0; line < count; line++)
+                for (int i = 0; i < length; i++)
                 {
-                    int cell = row * cols + first + col;
+                    int cell = horizontal ? (first + line) * cols + i : i * cols + first + line;
                     int index = cells[cell] - 1;
                     if (index < 0) continue;
                     int character = size == 8 ? 96 + index : 128 + (index / 8) * 32 + (index % 8) * 2;
                     System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(
-                        packed.AsSpan(col * stride + row * 2), (ushort)(0x0400 | character | (TileFlip(flips, cell) << 14)));
+                        packed.AsSpan(line * stride + i * 2), (ushort)(0x0400 | character | (TileFlip(flips, cell) << 14)));
                 }
-            int address = Add(key + "/display/" + first, packed);
-            // The fourth descriptor byte programs DAS1L alongside the source bank.
-            for (int col = 0; col < count; col++) writer.Write((address + col * stride) | (stride << 24));
+            int address = Add(key + prefix + "/" + first, packed);
+            // The horizontal-only streamer programs the full column length from byte four.
+            for (int line = 0; line < count; line++) writer.Write((address + line * stride) | (rows <= 32 ? stride << 24 : 0));
             first += count;
         }
-        return Add(key + "/columns", pointers.ToArray());
+        return Add(key + prefix, pointers.ToArray());
     }
 
     // Entity records contain an interned identifier and the level-local pivot in pixels.
