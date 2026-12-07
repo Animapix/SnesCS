@@ -14,10 +14,16 @@ emu.addMemoryCallback(function(_, v)
     visits = visits + 1
     if h ~= heap or v ~= visits then emu.stop(3) end
 end, emu.callbackType.write, 0x7f0001, 0x7f0001)
+-- Power-on WRAM can already contain 0xaa. Only the ROM's final write
+-- signals that all visits and camera updates have completed.
+local finished = false
+emu.addMemoryCallback(function(_, v)
+    if v == 0xaa then finished = true end
+end, emu.callbackType.write, 0x7f0000, 0x7f0000)
 local frames = 0
 emu.addEventCallback(function()
     frames = frames + 1
-    if emu.read(0x10000, emu.memType.snesWorkRam) == 0xaa then
+    if finished then
         -- One composite pattern: left half red, flipped green leaves on the right.
         local ok = byte(0x4000 + 32) == 0xf0 and byte(0x4000 + 33) == 0x0f
         -- Cells 1 and 3 use the same green motif from different layers.
