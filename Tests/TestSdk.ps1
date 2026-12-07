@@ -85,6 +85,12 @@ try {
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/FrenchWindow.cs.txt"))
     Build-Rom
     Test-Rom 'french-window.lua'
+    New-Item -ItemType Directory -Path "$project/Dialogues" | Out-Null
+    Copy-Item "$PSScriptRoot/Graphics/story.messages.json" "$project/Dialogues"
+    Copy-Item "$PSScriptRoot/Graphics/message-catalog.lua" .
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/MessageCatalog.cs.txt"))
+    Build-Rom
+    Test-Rom 'message-catalog.lua'
     Remove-Item -LiteralPath "$project/font.charset"
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/ScreenFade.cs.txt"))
     Copy-Item "$PSScriptRoot/Graphics/screen-fade.lua" .

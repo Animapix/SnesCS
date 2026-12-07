@@ -300,6 +300,20 @@ Dans le code C#, écrire directement les messages en français. Le compilateur n
 
 Le [répertoire français de test](../Tests/Graphics/french.charset) et sa [planche de glyphes](../Tests/Graphics/french-font.png) forment une paire à copier ou adapter. Chaque accent et symbole occupe une des 96 places disponibles.
 
+#### Catalogue de messages en ROM
+
+Un catalogue est un fichier UTF-8 dont le nom se termine par `.messages.json`. Le premier niveau du JSON associe chaque langue à un objet de traductions. Chaque traduction associe un identifiant à une chaîne. Les langues doivent définir les mêmes identifiants, dans l’ordre de leur choix. Les noms sont sensibles à la casse. Utiliser des identifiants simples pour les langues et les messages, par exemple `fr` et `DoorLocked`. Les suffixes de ressources sont réservés au compilateur.
+
+| Appel | Comportement |
+|---|---|
+| `new MessageCatalog(file, language)` | Ouvre par son chemin relatif au projet un catalogue compilé en ROM. Une langue initiale inconnue laisse le catalogue sans sélection. |
+| `catalog.SetLanguage(language)` | Sélectionne une langue pour cette instance. Une langue absente renvoie `false` et conserve la sélection précédente. |
+| `catalog.Get(identifier)` | Renvoie la chaîne en ROM. Un identifiant absent ou une sélection vide renvoie une chaîne vide. |
+
+Le compilateur prépare les traductions avec le répertoire de la police du projet. La console effectue une recherche binaire dans la table sélectionnée. L’appel à `Get` ne copie pas le texte et ne réserve pas de mémoire sur le tas. Conserver la chaîne pendant la lecture de ses pages. Après un changement de langue, récupérer la nouvelle traduction et reprendre à la position zéro. Le fichier [story.messages.json](../Tests/Graphics/story.messages.json) illustre le format.
+
+Dans le test PAL Standard sous Mesen (deux langues, deux identifiants), la récupération d’un message prend de 0,174 à 0,208 ms, coût des marqueurs soustrait et affichage exclu. Cette mesure porte sur ce petit catalogue. Le nombre de comparaisons augmente logarithmiquement avec le nombre d’identifiants. Le passage à la page suivante réutilise la chaîne déjà obtenue.
+
 ### Affichage numérique
 
 - `Tilemap.WriteNumber(int column, int row, int value, int width, bool zeroPad = false)` écrit un entier signé dans un champ fixe avec la police chargée par `LoadFont`. Pour cet affichage, la police doit contenir l’espace, les chiffres de 0 à 9, le signe moins et le caractère # à leurs positions ASCII. Le champ doit tenir sur une seule page de 32 colonnes. Appelle la méthode pendant le blanking forcé ou le VBlank. En PAL Standard sur Mesen, l’écriture mesurée de `99` dans un champ de quatre caractères a pris environ 0,37 ms avec l’écriture native, contre 1,03 ms avec sa première version. Vérifie le budget VBlank si plusieurs champs changent sur la même image.

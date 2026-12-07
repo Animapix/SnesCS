@@ -1,0 +1,55 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        var map = new Tilemap(8);
+        if (!map.Load("french-font.png", 1) || !map.LoadFont("french-font.png")) return;
+        Ppu.SetMainScreenLayers(Layer.BG1);
+        map.WriteText(5, 15, "A : page / dialogue");
+        map.WriteText(5, 17, "Select : fr / en");
+        var catalog = new MessageCatalog("Dialogues/story.messages.json", "fr");
+        var pad = new Controller();
+        if (catalog.SetLanguage("missing") || Text.GetGlyphId(catalog.Get("missing")) != 31) return;
+        bool english = false, found = false;
+        int offset = 0;
+        string message = "";
+        while (true)
+        {
+            if (offset == 0)
+            {
+                string key = found ? "FoundKey" : "DoorLocked";
+                Bus.Write8(0x7f0000, 1);
+                Bus.Write8(0x7f0000, 2);
+                message = catalog.Get(key);
+                Bus.Write8(0x7f0000, 3);
+            }
+            Video.ForceBlank();
+            map.WriteText(6, 8, english ? "EN" : "FR");
+            offset = map.WriteWindowPage(6, 10, 20, 3, message, offset);
+            if (offset < 0) return;
+            Bus.Write8(0x7f0000, 4);
+            SnesConsole.WaitForFrame();
+            Video.SetBrightness(15);
+            while (true)
+            {
+                SnesConsole.WaitForFrame();
+                pad.Read();
+                if (pad.IsButtonPressed(Button.Select))
+                {
+                    english = !english;
+                    if (!catalog.SetLanguage(english ? "en" : "fr")) return;
+                    offset = 0;
+                    break;
+                }
+                if (pad.IsButtonPressed(Button.A))
+                {
+                    if (offset == 0) found = !found;
+                    break;
+                }
+            }
+        }
+    }
+}

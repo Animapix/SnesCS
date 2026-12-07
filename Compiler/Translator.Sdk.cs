@@ -86,6 +86,11 @@ sealed partial class Translator
         if (type == "SuperNes.SpriteRange" && m.Name == "EndFrame") return EmitSpriteRangeEnd(m, f);
         if ((type is "SuperNes.Text" or "SuperNes.Tilemap") && EmitNumberTiles(m, f)) return true;
         if (type == "SuperNes.Tilemap" && (m.Name is "WriteWindow" or "WriteWindowPage") && EmitWindow(m, f)) return true;
+        if (type == "SuperNes.MessageCatalog" && m.IsPrivate && m.IsStatic && m.Name == "Lookup")
+        {
+            EmitCatalogLookup(f);
+            return true;
+        }
         if (type == "SuperNes.ScreenFade" && EmitScreenFade(m, f)) return true;
         if (UsesNativeIndexPool(m)) { EmitIndexPool(m); return true; }
         if ((type is "SuperNes.Controller" or "SuperNes.InputActions") && EmitInputQuery(m, f)) return true;

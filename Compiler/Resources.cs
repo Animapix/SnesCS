@@ -121,6 +121,7 @@ sealed partial class Resources
     readonly Dictionary<string,int> textes=new(StringComparer.Ordinal);
     public int Literal(string value)
     {
+        if (value.EndsWith(".messages.json", StringComparison.OrdinalIgnoreCase)) return ImportMessages(value);
         if (value.Contains(".ldtk#", StringComparison.OrdinalIgnoreCase)) return ImportLdtk(value);
         if(value.EndsWith(".png",StringComparison.OrdinalIgnoreCase) || IsAudioFile(value)) return Adresse(value);
         return TextLiteral(value);

@@ -3,6 +3,22 @@ using System.Reflection;
 
 sealed partial class Translator
 {
+    // Search [low, high). Every table fits one resource bank; its entries may
+    // reference strings in any bank, so compare both halves of each pointer.
+    void EmitCatalogLookup(Frame frame)
+    {
+        string table = Hex(frame.Base), bank = Hex(frame.Base + 2);
+        string key = Hex(frame.Base + 4), keyBank = Hex(frame.Base + 6);
+        string loop = Fresh(), left = Fresh(), right = Fresh(), missing = Fresh();
+        Code($"lda {table}|sta $08|lda {bank}|sta $0a|ora $08|beq {missing}");
+        Code("ldy #$0000|lda [$08],y|sta $0e|stz $0c");
+        Code($"{loop}:|lda $0c|cmp $0e|bcs {missing}|clc|adc $0e|lsr|sta $10|asl|asl|asl|clc|adc #$0006|tay");
+        Code($"lda [$08],y|cmp {keyBank}|bcc {right}|bne {left}|dey|dey|lda [$08],y|cmp {key}|bcc {right}|bne {left}");
+        Code("iny|iny|iny|iny|lda [$08],y|sta $00|iny|iny|lda [$08],y|sta $02|rts");
+        Code($"{left}:|lda $10|sta $0e|bra {loop}|{right}:|lda $10|inc|sta $0c|bra {loop}");
+        Code($"{missing}:|stz $00|stz $02|rts");
+    }
+
     // Validate the full-width public coordinates, then scan at most one
     // row for its wrap point, then stream complete tile/attribute words to VRAM.
     bool EmitWindow(MethodBase method, Frame frame)

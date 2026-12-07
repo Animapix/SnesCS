@@ -1,0 +1,10 @@
+{
+  "fr": {
+    "DoorLocked": "Où est passée la clé ?\nLa porte est fermée.\nCherche près du pont.",
+    "FoundKey": "La clé !\nLa porte est ouverte."
+  },
+  "en": {
+    "FoundKey": "The key!\nThe door is open.",
+    "DoorLocked": "The door is locked.\nHave you seen a key?\nLook by the bridge.\nIt may be there."
+  }
+}
