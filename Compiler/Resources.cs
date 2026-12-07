@@ -131,7 +131,10 @@ sealed partial class Resources
         byte[] bytes = System.Text.Encoding.UTF8.GetBytes(value+"\0");
         int address=Add("$texte/"+textes.Count,bytes);
         byte[] data=new byte[28]; data[24]=3;
-        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(16), bytes.Length - 1);
+        var display = EncodeDisplayText(value);
+        int displayAddress = display.AsSpan().SequenceEqual(bytes) ? address : Add("$glyphs/"+textes.Count, display);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(8), displayAddress);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(16), display.Length - 1);
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(20),address);
         // A text descriptor keeps its ASCII pointer at offset 20. Cache picker colors
         // in the first word pair so the console never has to parse hexadecimal text.
@@ -247,6 +250,7 @@ sealed partial class Resources
         this.cart=cart;
         pal = palRegion;
         projectDirectory = Path.GetFullPath(project);
+        glyphs = ReadGlyphs(Path.Combine(projectDirectory, "font.charset"));
         if (sheetManifest != null && File.Exists(sheetManifest))
         {
             foreach (string entry in File.ReadLines(sheetManifest))

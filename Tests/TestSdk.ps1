@@ -80,6 +80,12 @@ try {
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/TextWindow.cs.txt"))
     Build-Rom
     Test-Rom 'text-window.lua'
+    Copy-Item "$PSScriptRoot/Graphics/french.charset" font.charset
+    Copy-Item "$PSScriptRoot/Graphics/french-font.png","$PSScriptRoot/Graphics/french-window.lua" .
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/FrenchWindow.cs.txt"))
+    Build-Rom
+    Test-Rom 'french-window.lua'
+    Remove-Item -LiteralPath "$project/font.charset"
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/ScreenFade.cs.txt"))
     Copy-Item "$PSScriptRoot/Graphics/screen-fade.lua" .
     Build-Rom

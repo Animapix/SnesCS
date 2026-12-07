@@ -268,11 +268,11 @@ Chaque instance utilise 8 octets sur le tas WRAM. Le compilateur émet une écri
 
 ## Text
 
-- `void Write(int tilemap, int column, int row, string text)` — Écrit un texte ASCII imprimable dans une carte vidéo de 32 × 32 tuiles. carte est son adresse VRAM en mots. colonne et ligne vont de 0 à 31. La tuile 0 de la police doit représenter l’espace. L’écriture s’arrête au bord droit. Une position hors carte est ignorée. Charge la police et effectue l’écriture pendant le blanking.
+- `void Write(int tilemap, int column, int row, string text)` — Écrit du texte avec le répertoire du projet dans une carte vidéo de 32 × 32 tuiles. carte est son adresse VRAM en mots. colonne et ligne vont de 0 à 31. La tuile 0 de la police doit représenter l’espace. L’écriture s’arrête au bord droit. Une position hors carte est ignorée. Charge la police et effectue l’écriture pendant le blanking.
 
 ### Fenêtres de texte
 
-`Tilemap.WriteWindow(column, row, width, height, text)` remplace le contenu d’un rectangle avec la police ASCII chargée par `Tilemap.LoadFont`. Les coordonnées et les dimensions sont exprimées en caractères de 8 × 8 pixels. Le rectangle doit avoir une largeur et une hauteur positives et tenir sur une seule page de 32 × 32 caractères.
+`Tilemap.WriteWindow(column, row, width, height, text)` remplace le contenu d’un rectangle avec la police chargée par `Tilemap.LoadFont`. Les coordonnées et les dimensions sont exprimées en caractères de 8 × 8 pixels. Le rectangle doit avoir une largeur et une hauteur positives et tenir sur une seule page de 32 × 32 caractères.
 
 Les mots passent à la ligne au niveau des espaces. Un mot plus large que la fenêtre est réparti sur plusieurs lignes. LF (`\n`) et CRLF (`\r\n`) forcent un retour à la ligne. Le texte qui dépasse la dernière ligne est tronqué. Les cases inutilisées sont remplies d’espaces à chaque appel, et une chaîne vide efface toute la fenêtre.
 
@@ -290,7 +290,15 @@ Appeler la méthode pendant le blanking forcé, au changement du message. Le tex
 | `0` | La dernière page est affichée. Un nouvel appel avec zéro recommence le message. |
 | `-1` | Police absente, rectangle invalide ou position hors du texte. La VRAM reste intacte. |
 
-Les deux méthodes acceptent le texte ASCII imprimable et les sauts de ligne. Pour les caractères accentués ou absents de la police, le SDK ne fournit actuellement ni correspondance vers une tuile ni glyphe de remplacement.
+#### Polices, accents et caractères spéciaux
+
+Le répertoire par défaut couvre l’ASCII imprimable. Pour le personnaliser, placer un fichier UTF-8 nommé `font.charset` à côté du `.csproj`. Inscrire 96 caractères distincts dans l’ordre des tuiles 8 × 8 du PNG passé à `LoadFont`, de gauche à droite et de haut en bas. Les sauts de ligne séparent les rangées du fichier. Les espaces sont significatifs. Conserver l’espace, `#`, `-`, les chiffres et `?` à leurs positions ASCII (indice de tuile = code ASCII moins 32) pour l’effacement, l’affichage numérique et le remplacement des caractères manquants.
+
+Dans le code C#, écrire directement les messages en français. Le compilateur normalise les accents (NFC) et encode chaque caractère sur une case. Tout caractère absent est affiché avec la tuile `?`. LF et CRLF restent des commandes de mise en page. Les positions renvoyées par la pagination sont des positions dans ce texte encodé. Les transmettre telles quelles à la méthode.
+
+`Text.GetGlyphId(text)` donne l’indice de la première tuile dans la planche (de 0 à 95). Une chaîne vide, un saut de ligne ou un caractère absent donne l’indice de `?` (31). Le même répertoire s’applique à `WriteText`, `WriteWindow`, `WriteWindowPage` et `Text.Write`. Toutes les polices chargées par un même jeu doivent suivre cet ordre.
+
+Le [répertoire français de test](../Tests/Graphics/french.charset) et sa [planche de glyphes](../Tests/Graphics/french-font.png) forment une paire à copier ou adapter. Chaque accent et symbole occupe une des 96 places disponibles.
 
 ### Affichage numérique
 
@@ -565,7 +573,7 @@ Carte de BG1 en mode 1. Les instances partagent BG1 et la même zone de VRAM. Le
 | `void SetCamera(int pixels)` | Règle le défilement horizontal en pixels pendant le retour vertical. |
 | `void SetCamera(int x, int y)` | Déplace BG1 en pixels sur les deux axes. La vue verticale de 224 pixels reste dans la hauteur du calque. La surcharge à un argument revient en haut. |
 | `void ShowPage(int page)` | Sélectionne un écran de 256 pixels de large, numéroté à partir de zéro. |
-| `bool LoadFont(string png)` | Charge pendant le blanking une police de 96 caractères ASCII de 8 × 8 pixels commençant par un espace transparent. Renvoie `false` si la configuration est incompatible. En mode 16 × 16, la police utilise BG2 et limite la carte à dix écrans. |
+| `bool LoadFont(string png)` | Charge pendant le blanking une police de 96 glyphes de 8 × 8 pixels commençant par un espace transparent. Renvoie `false` si la configuration est incompatible. En mode 16 × 16, la police utilise BG2 et limite la carte à dix écrans. |
 | `void WriteText(int column, int row, string text)` | Écrit sur une grille de caractères de 8 pixels jusqu’au bord droit de la page. En mode 16 × 16, BG2 suit le défilement de BG1. |
 
 ## EditableTilemap

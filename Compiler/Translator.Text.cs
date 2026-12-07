@@ -37,11 +37,11 @@ sealed partial class Translator
         Code($"lda {Arg(5)}|sta $08|lda {Hex(frame.Base+22)}|sta $0a");
         if (paged)
         {
-            // ROM resources fit one bank. Compare the offset to the stored UTF-8 byte length.
+            // ROM resources fit one bank. Compare the offset to the encoded display length.
             Code($"lda {Hex(frame.Base+26)}"); Require("beq", invalid);
             Code($"ldy #$0010|lda [$08],y|cmp {Arg(6)}"); Require("bcs", invalid);
         }
-        Code("ldy #$0014|lda [$08],y|tax|iny|iny|lda [$08],y|sta $0a|stx $08");
+        Code($"ldy #$0018|lda [$08],y|and #$00ff|ldy #$0014|cmp #$0003|bne {row}_pointer|ldy #$0008|{row}_pointer:|lda [$08],y|tax|iny|iny|lda [$08],y|sta $0a|stx $08");
         if (paged)
             Code($"stx $14|txa|clc|adc {Arg(6)}|sta $08|bcc {row}_start|inc $0a|{row}_start:");
         Code("sep #$20|lda #$80|sta $2115|rep #$20");

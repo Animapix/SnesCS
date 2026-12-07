@@ -4,13 +4,24 @@ namespace SuperNes;
 
 public static class Text
 {
+    internal static int DisplayAddress(int descriptor) =>
+        Graphics.ReadInt32(descriptor + (Bus.Read8(descriptor + 24) == 3 ? 8 : 20));
+
+    /// <summary>Returns the zero-based font tile for the first display character. Empty text, line breaks and missing characters use the question mark tile.</summary>
+    /// <param name="text">Character or message in the project font repertoire.</param>
+    public static int GetGlyphId(string text)
+    {
+        int code = Bus.Read8(DisplayAddress(GetDescriptor(text)));
+        return code < 32 ? 31 : code - 32;
+    }
+
     internal static string FromDescriptor(int address) => throw new System.PlatformNotSupportedException();
     internal static int GetDescriptor(string text) => throw new System.PlatformNotSupportedException();
     /// <summary>Writes ASCII text to a 32 by 32 tilemap starting at the given column and row (0 to 31). The VRAM base address is in words. Text stops at the right edge. Font tile 0 must represent a space.</summary>
     /// <param name="tilemap">Tilemap base address in VRAM, measured in 16-bit words.</param>
     /// <param name="column">Starting tile column, from 0 (left) to 31 (right).</param>
     /// <param name="row">Starting tile row, from 0 (top) to 31 (bottom).</param>
-    /// <param name="text">Printable ASCII text to draw. Text stops at the right edge of the tilemap.</param>
+    /// <param name="text">Text using the project font repertoire to draw. Text stops at the right edge of the tilemap.</param>
     public static void Write(int tilemap,int column,int row,string text) => WriteTiles(tilemap,column,row,text,0,0);
 
     /// <summary>Formats a signed decimal number as ASCII into a caller-owned buffer.</summary>
@@ -97,7 +108,7 @@ public static class Text
         int address=tilemap+(row<<5)+column;
         Bus.Write8(Registers.VMAIN,128);
         Bus.Write8(Registers.VMADDL,address); Bus.Write8(Registers.VMADDH,address>>8);
-        int p=Graphics.ReadInt32(GetDescriptor(text)+20);
+        int p=DisplayAddress(GetDescriptor(text));
         for(int x=column;x<32;x++)
         {
             int c=Bus.Read8(p++);

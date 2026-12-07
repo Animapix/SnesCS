@@ -313,7 +313,7 @@ public sealed class Tilemap
         else { cameraY = 0; Position(page * 256, false); }
     }
 
-    /// <summary>Loads an ASCII font. Large mode uses BG2 for text; enable BG2 when displaying it.
+    /// <summary>Loads the project font. Large mode uses BG2 for text; enable BG2 when displaying it.
     /// Returns false on a streamed layer or if the extra text map does not fit in the reserved VRAM region.</summary>
     /// <param name="png">PNG with 96 consecutive 8 by 8 glyphs starting at a transparent space.</param>
     public bool LoadFont(string png)
@@ -329,10 +329,10 @@ public sealed class Tilemap
         return true;
     }
 
-    /// <summary>Writes ASCII text up to the right edge of its page during forced or vertical blank.</summary>
+    /// <summary>Writes text up to the right edge of its page during forced or vertical blank.</summary>
     /// <param name="column">World column in 8-pixel characters.</param>
     /// <param name="row">Character row from 0 to 31.</param>
-    /// <param name="text">Printable ASCII text.</param>
+    /// <param name="text">Text using the project font repertoire.</param>
     public void WriteText(int column, int row, string text)
     {
         if (!fontLoaded || column < 0 || column >= pages * 32) return;
@@ -344,17 +344,17 @@ public sealed class Tilemap
     /// <param name="row">First character row on the page.</param>
     /// <param name="width">Window width in characters, within a single 32-column page.</param>
     /// <param name="height">Number of character rows, within the 32-row page.</param>
-    /// <param name="text">Printable ASCII message with optional line breaks. Long words split across rows.</param>
+    /// <param name="text">Project-encoded message with optional line breaks. Long words split across rows.</param>
     /// <returns>False for invalid bounds or an unloaded font. Excess text is clipped in a valid window.</returns>
     public bool WriteWindow(int column, int row, int width, int height, string text)
         => WriteWindowPage(column, row, width, height, text, 0) >= 0;
 
-    /// <summary>Writes one page of a wrapped ASCII message during forced blank.</summary>
+    /// <summary>Writes one page of a wrapped message during forced blank.</summary>
     /// <param name="column">World column in 8-pixel characters.</param>
     /// <param name="row">First character row.</param>
     /// <param name="width">Window width within one 32-column page.</param>
     /// <param name="height">Number of rows within the 32-row page.</param>
-    /// <param name="text">The same printable ASCII message for each page.</param>
+    /// <param name="text">The same message for each page.</param>
     /// <param name="offset">Zero for the first page, then the positive offset returned for this message.</param>
     /// <returns>The next byte offset, zero after the final page, or -1 for an invalid window or offset.</returns>
     public int WriteWindowPage(int column, int row, int width, int height, string text, int offset = 0)
@@ -363,7 +363,7 @@ public sealed class Tilemap
             width <= 0 || width > 32 - (column & 31) || height <= 0 || height > 32 - row) return -1;
         int descriptor = Text.GetDescriptor(text);
         if (offset < 0 || offset > Graphics.ReadInt32(descriptor + 16)) return -1;
-        int start = Graphics.ReadInt32(descriptor + 20);
+        int start = Text.DisplayAddress(descriptor);
         int source = start + offset;
         int address = textMap + (column >> 5) * 1024 + row * 32 + (column & 31);
         int first = FontOffset;
