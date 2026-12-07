@@ -104,7 +104,10 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (m is MethodInfo info) TypeCheck(info.ReturnType);
         int args = m.GetParameters().Length + (m.IsStatic ? 0 : 1);
         var frame = new Frame(nextFrame, args, body);
-        nextFrame += 4 * (args + body.LocalVariables.Count);
+        // The native SpriteRange writer reads arguments from the evaluation stack.
+        // Its managed locals and parameters never occupy a static WRAM frame.
+        if (m != rangeDrawMethod)
+            nextFrame += 4 * (args + body.LocalVariables.Count);
         if (nextFrame > 0x1000) throw new NotSupportedException("MÃ©moire des cadres de mÃ©thodes Ã©puisÃ©e.");
         frames.Add(m, frame);
         calls[m] = [];
@@ -216,6 +219,8 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         int pos = (int)r.BaseStream.Position;
         if (pos == il.Length || targets.Contains(pos)) return false;
         int next = il[pos];
+        if (!literal && next == 0x6f && TryRangeBoundary(il, r, method, value)) return true;
+        if (!literal && TryConstantMetaspriteDraw(il, r, targets, value, method)) return true;
         if (TryConstantRandom(il, r, targets, value, literal, method)) return true;
         if (!literal && TryAdjustField(il, r, targets, method, value)) return true;
         if (!literal && next is 0x7b or 0x28 or 0x6f)
@@ -494,7 +499,8 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                     if(field.Module.Assembly!=assembly || field.IsDefined(typeof(ThreadStaticAttribute),false) ||
                        field.Attributes.HasFlag(FieldAttributes.HasFieldRVA)) throw new NotSupportedException(field.ToString());
                     TypeCheck(field.FieldType);
-                    InitializeType(field.DeclaringType!,m);
+                    // Emit() already entered the declaring type before this method's IL.
+                    if (field.DeclaringType != m.DeclaringType) InitializeType(field.DeclaringType!,m);
                     int addr = StaticAddress(field);
                     if (n == "stsfld") Store(addr);
                     else if (!TryUseOperand(il, r, targets, addr, false, m)) Load(addr);

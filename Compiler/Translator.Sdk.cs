@@ -33,6 +33,8 @@ sealed partial class Translator
     bool EmitSdkBody(MethodBase m, Frame f)
     {
         string type = m.DeclaringType!.FullName!;
+        // Emit a complete fast path; other layouts fall through to the managed body.
+        if (type == "SuperNes.Metasprite" && m.Name == "TryDraw") EmitMetaspriteFastPath(m, f);
         if (m == rangeDrawMethod) { EmitSpriteRangeDraw(m); return true; }
         if (type == "SuperNes.SpriteRange" && m.Name == "EndFrame") return EmitSpriteRangeEnd(m, f);
         if (type == "SuperNes.GameRandom") return EmitGameRandom(m, f);

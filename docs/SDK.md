@@ -112,6 +112,20 @@ Le dernier paramètre facultatif de `Once` accepte une instance d’une classe d
 
 Le clip ne charge aucune image et ne réserve aucun emplacement OAM. Les indices choisis doivent correspondre à des poses présentes dans la planche.
 
+### Métasprites
+
+`new Metasprite(width, height, large, layout)` copie la disposition de 1 à 128 pièces et calcule ses limites au chargement. Toutes les pièces utilisent la même taille matérielle. Donner les dimensions en pixels de la taille sélectionnée par `large` dans la paire OBJ active.
+
+`new SpritePart(x, y, tile, flipX, flipY)` décrit une pièce. Les décalages `x` et `y`, de −32768 à 32767 pixels, placent son coin supérieur gauche par rapport à l’ancrage. `tile` désigne la première tuile OBJ déjà chargée en VRAM (0 à 511). Les deux retournements locaux valent `false` par défaut. L’ordre du tableau fixe l’ordre des pièces dans l’OAM.
+
+`metasprite.TryDraw(range, x, y, palette, priority, flipX, flipY)` place l’ancrage aux coordonnées écran. La palette OBJ (0 à 7) et la priorité (0 à 3) s’appliquent à toutes les pièces. Les retournements facultatifs agissent autour de l’ancrage et inversent l’orientation locale sur l’axe choisi.
+
+- Encadrer les dessins d’une même plage par `range.BeginFrame()` et `range.EndFrame()`. Dès qu’une pièce est visible, un dessin réussi réserve autant d’emplacements OAM consécutifs qu’il y a de pièces et renvoie `true`. Les pièces entièrement hors écran sont masquées.
+- Si toutes les pièces sont hors écran, si le bloc entier ne tient pas ou si les paramètres de dessin ou la disposition sont invalides, `TryDraw` renvoie `false` sans consommer d’emplacement. Appeler quand même `EndFrame()` pour masquer les emplacements utilisés à l’image précédente.
+- Le compilateur utilise les limites précalculées des dispositions compactes pour écarter un dessin entièrement hors champ avant de parcourir ses pièces. Le dessin met à jour la copie OAM en WRAM, sans allocation par image. Les limites matérielles par ligne de balayage restent applicables.
+
+### Plages de sprites
+
 `new SpriteRange(first, capacity)` alloue un objet au chargement. Les emplacements vont de `first` à `first + capacity - 1` inclus, dans les 128 entrées OAM. Une capacité nulle, négative ou hors limites donne une plage vide. Le jeu choisit des plages disjointes et les conserve entre les parties. La réservation est une convention entre les auteurs des dessins.
 
 À chaque image, appeler `BeginFrame()`, puis `TryDraw(image, x, y, frame, flipX, flipY)` dans l’ordre de priorité voulu, puis `EndFrame()`. Les trois derniers paramètres sont facultatifs. Les coordonnées sont en pixels écran pour une vue de 256 × 224. Conserver la paire de tailles OBJ utilisée au chargement. Un dessin accepté occupe un emplacement et renvoie `true`. Un sprite entièrement hors champ, une pose invalide ou une plage pleine renvoie `false` et laisse le prochain emplacement disponible. Un sprite partiellement visible utilise le comportement matériel de `SpriteImage.Draw`.

@@ -36,6 +36,14 @@ public sealed class SpriteRange
         return true;
     }
 
+    internal int ReserveBlock(int count)
+    {
+        if (count <= 0 || count > capacity - used) return -1;
+        int slot = first + used;
+        used += count;
+        return slot;
+    }
+
     /// <summary>Hides surplus slots from the previous frame. WaitForFrame publishes the buffered table.</summary>
     public void EndFrame()
     {

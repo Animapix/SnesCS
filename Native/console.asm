@@ -592,3 +592,19 @@ multiply_i32_next:
  ora $0002
  bne multiply_i32_loop
  rts
+
+; Y = byte offset in buffered OAM. The batch writer supplies x/y in $0c/$0e,
+; packed tile/attributes in $08 and the size flag in $0a. Only $00 is scratch.
+set_metasprite_part:
+ lda $08
+ sta $0202,y
+ sep #$20
+ lda $0c
+ sta $0200,y
+ lda $0e
+ sta $0201,y
+ lda $0d
+ and #$01
+ sta $00
+ lda $0a
+ jmp sprite_apply_size

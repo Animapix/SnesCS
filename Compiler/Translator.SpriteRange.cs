@@ -63,6 +63,35 @@ sealed partial class Translator
         Code($"tsc|clc|adc #{Hex(returnBytes)}|tax|jsr draw_sheet_frame|ldy #$0001|rts|{miss}:|ldy #$0000|rts");
     }
 
+    // Handle a directly loaded receiver without pushing and spilling its pointer.
+    // EndFrame still uses the normal hide loop when last frame claimed more slots.
+    bool TryRangeBoundary(byte[] il, BinaryReader r, MethodBase caller, int address)
+    {
+        int pos = (int)r.BaseStream.Position;
+        var target = caller.Module.ResolveMethod(BitConverter.ToInt32(il, pos + 1))!;
+        if (target.DeclaringType?.FullName != "SuperNes.SpriteRange" || target.IsStatic ||
+            target.Name is not ("BeginFrame" or "EndFrame") || target.GetParameters().Length != 0) return false;
+        var fields = Fields(target.DeclaringType);
+        int Offset(string name) => 4 * Array.FindIndex(fields, field => field.Name == name);
+        int used = Offset("used"), previous = Offset("previous");
+        if (used < 0 || previous < 0) return false;
+        Code($"ldx {Hex(address)}"); Require("bne");
+        if (target.Name == "BeginFrame")
+        {
+            Code($"lda #$0000|sta.l ${0x7e0000 + used:x6},x|sta.l ${0x7e0002 + used:x6},x");
+        }
+        else
+        {
+            string done = Fresh();
+            Code($"lda.l ${0x7e0000 + used:x6},x|cmp.l ${0x7e0000 + previous:x6},x|beq {done}");
+            var frame = Register(target);
+            calls[caller].Add(target);
+            Code($"stx {Hex(frame.Base)}|stz {Hex(frame.Base+2)}|jsr {Name(target)}|{done}:");
+        }
+        r.BaseStream.Position += 5;
+        return true;
+    }
+
     bool EmitSpriteRangeEnd(MethodBase m, Frame f)
     {
         var fields = Fields(m.DeclaringType!);

@@ -8,6 +8,17 @@ sealed class FinishCounter : AnimationFinishedHandler
 
 static class Game
 {
+    static SpriteRange edgeRange;
+    static Metasprite edgeSprite;
+
+    static bool DrawMirrored(int x, int y)
+    {
+        edgeRange.BeginFrame();
+        bool drawn = edgeSprite.TryDraw(edgeRange, x, y, 0, 0, true, true);
+        edgeRange.EndFrame();
+        return drawn;
+    }
+
     static void Main()
     {
         SnesConsole.InitializeBlank();
@@ -75,6 +86,50 @@ static class Game
         range.EndFrame();
         if (Bus.Read8(0x03f4) != 12 || Bus.Read8(0x03f5) != 225 ||
             Bus.Read8(0x03f7) != 0xb7) return;
+        var pair = new Metasprite(16, 16, false, new SpritePart[] {
+            new SpritePart(-8, -4, 0x101), new SpritePart(0, -4, 2, true)
+        });
+        range.BeginFrame();
+        if (!pair.TryDraw(range, 20, 20, 1, 2, true, true)) return;
+        range.EndFrame();
+        // Mirroring around (20,20) moves both overlapping parts and toggles their flips.
+        if (Bus.Read8(0x03f4) != 12 || Bus.Read8(0x03f5) != 8 ||
+            Bus.Read8(0x03f6) != 1 || Bus.Read8(0x03f7) != 0xe3 ||
+            Bus.Read8(0x03f8) != 4 || Bus.Read8(0x03fb) != 0xa2) return;
+        range.BeginFrame();
+        if (!range.TryDraw(sheet, 12, 10, 0) || pair.TryDraw(range, 20, 20, 1, 2)) return;
+        // A failed reservation leaves the previous bytes alone and the last slot available.
+        if (Bus.Read8(0x03f8) != 4 || !range.TryDraw(sheet, 77, 11, 0)) return;
+        range.EndFrame();
+        range.BeginFrame();
+        if (pair.TryDraw(range, int.MinValue, 0, 1, 2) ||
+            !pair.TryDraw(range, -8, 20, 1, 2)) return;
+        range.EndFrame();
+        if (Bus.Read8(0x03f5) != 224 || Bus.Read8(0x03f8) != 248 || Bus.Read8(0x03f9) != 16) return;
+        range.BeginFrame();
+        if (pair.TryDraw(range, -16, 20, 1, 2)) return;
+        range.EndFrame();
+        if (Bus.Read8(0x03f9) != 224 || Bus.Read8(0x03fd) != 3) return;
+        // A sparse layout can intersect the viewport without any visible part.
+        var gap = new Metasprite(16, 16, false, new SpritePart[] {
+            new SpritePart(-300, 0, 10), new SpritePart(300, 0, 11)
+        });
+        range.BeginFrame();
+        if (gap.TryDraw(range, 0, 5, 0, 0) || !pair.TryDraw(range, 20, 20, 1, 2)) return;
+        range.EndFrame();
+        // Distant anchors and large offsets still use the full signed coordinate range.
+        var far = new Metasprite(16, 16, false, new SpritePart[] { new SpritePart(32767, -32768, 9) });
+        range.BeginFrame();
+        if (!far.TryDraw(range, -32767, 32768, 0, 0) ||
+            !far.TryDraw(range, 32783, -32752, 0, 0, true, true)) return;
+        range.EndFrame();
+        if (Bus.Read8(0x03f4) != 0 || Bus.Read8(0x03f5) != 0 ||
+            Bus.Read8(0x03f8) != 0 || Bus.Read8(0x03f9) != 0 || Bus.Read8(0x03fb) != 0xc0) return;
+        edgeRange = range;
+        edgeSprite = new Metasprite(16, 16, false, new SpritePart[] { new SpritePart(0, 0, 7) });
+        if (DrawMirrored(0, 1) || !DrawMirrored(1, 1) || DrawMirrored(1, 0)) return;
+        if (Bus.Read8(0x03f5) != 224 || !DrawMirrored(271, 239) || DrawMirrored(272, 239) ||
+            DrawMirrored(271, 240) || DrawMirrored(65537, 1) || DrawMirrored(1, -65535)) return;
         Bus.Write8(0x7f0000, 0xaa);
     }
 }
