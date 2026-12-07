@@ -339,6 +339,51 @@ public sealed class Tilemap
         Text.WriteTiles(textMap + (column >> 5) * 1024, column & 31, row, text, FontOffset, cellPixels == 16 ? 32 : 0);
     }
 
+    /// <summary>Replaces a rectangular text field during forced blank. Wraps at spaces, honors LF or CRLF and pads unused cells with spaces. An empty string clears the window.</summary>
+    /// <param name="column">World column in 8-pixel characters.</param>
+    /// <param name="row">First character row on the page.</param>
+    /// <param name="width">Window width in characters, within a single 32-column page.</param>
+    /// <param name="height">Number of character rows, within the 32-row page.</param>
+    /// <param name="text">Printable ASCII message with optional line breaks. Long words split across rows.</param>
+    /// <returns>False for invalid bounds or an unloaded font. Excess text is clipped in a valid window.</returns>
+    public bool WriteWindow(int column, int row, int width, int height, string text)
+    {
+        if (!fontLoaded || column < 0 || column >= pages * 32 || row < 0 || row >= 32 ||
+            width <= 0 || width > 32 - (column & 31) || height <= 0 || height > 32 - row) return false;
+        int source = Graphics.ReadInt32(Text.GetDescriptor(text) + 20);
+        int address = textMap + (column >> 5) * 1024 + row * 32 + (column & 31);
+        int first = FontOffset;
+        int attributes = cellPixels == 16 ? 32 : 0;
+        for (int line = 0; line < height; line++)
+        {
+            int count = 0;
+            int lastSpace = -1;
+            int c = Bus.Read8(source);
+            while (count < width && c >= 32)
+            {
+                if (c == 32) lastSpace = count;
+                count++;
+                c = Bus.Read8(source + count);
+            }
+            if (count == width && c > 32 && lastSpace > 0) count = lastSpace;
+            Address(address);
+            for (int i = 0; i < width; i++)
+            {
+                int glyph = first;
+                if (i < count) glyph += Bus.Read8(source + i) - 32;
+                Bus.Write8(Registers.VMDATAL, glyph);
+                Bus.Write8(Registers.VMDATAH, attributes);
+            }
+            source += count;
+            while (Bus.Read8(source) == 32) source++;
+            c = Bus.Read8(source);
+            if (c == 13 && Bus.Read8(source + 1) == 10) source++;
+            if (c != 0 && c < 32) source++;
+            address += 32;
+        }
+        return true;
+    }
+
     /// <summary>Writes a fixed-width signed decimal field using the loaded font during forced blank or VBlank.</summary>
     /// <param name="column">World column in 8-pixel characters.</param>
     /// <param name="row">Character row from 0 to 31.</param>

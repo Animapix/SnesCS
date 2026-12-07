@@ -1,0 +1,40 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        var map = new Tilemap(8);
+        if (!map.Load("window-font.png", 1) || !map.LoadFont("window-font.png")) return;
+        Ppu.SetMainScreenLayers(Layer.BG1);
+        map.WriteText(5, 9, "######################");
+        map.WriteText(5, 13, "######################");
+        for (int row = 10; row <= 12; row++)
+        {
+            map.WriteText(5, row, "#");
+            map.WriteText(26, row, "#");
+        }
+        bool showLong = true;
+        while (true)
+        {
+            Video.ForceBlank();
+            if (showLong)
+            {
+                Bus.Write8(0x7f0000, 1);
+                map.WriteWindow(6, 10, 20, 3, "LE CHAMPIGNON RAMASSE UNE PIECE.\nPORTAIL OUVERT");
+                Bus.Write8(0x7f0000, 2);
+            }
+            else
+            {
+                Bus.Write8(0x7f0000, 3);
+                map.WriteWindow(6, 10, 20, 3, "BRAVO !");
+                Bus.Write8(0x7f0000, 4);
+            }
+            SnesConsole.WaitForFrame();
+            Video.SetBrightness(15);
+            for (int frame = 0; frame < 100; frame++) SnesConsole.WaitForFrame();
+            showLong = !showLong;
+        }
+    }
+}

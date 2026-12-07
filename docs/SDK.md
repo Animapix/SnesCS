@@ -270,6 +270,16 @@ Chaque instance utilise 8 octets sur le tas WRAM. Le compilateur émet une écri
 
 - `void Write(int tilemap, int column, int row, string text)` — Écrit un texte ASCII imprimable dans une carte vidéo de 32 × 32 tuiles. carte est son adresse VRAM en mots. colonne et ligne vont de 0 à 31. La tuile 0 de la police doit représenter l’espace. L’écriture s’arrête au bord droit. Une position hors carte est ignorée. Charge la police et effectue l’écriture pendant le blanking.
 
+### Fenêtres de texte
+
+`Tilemap.WriteWindow(column, row, width, height, text)` remplace le contenu d’un rectangle avec la police ASCII chargée par `Tilemap.LoadFont`. Les coordonnées et les dimensions sont exprimées en caractères de 8 × 8 pixels. Le rectangle doit avoir une largeur et une hauteur positives et tenir sur une seule page de 32 × 32 caractères.
+
+Les mots passent à la ligne au niveau des espaces. Un mot plus large que la fenêtre est réparti sur plusieurs lignes. LF (`\n`) et CRLF (`\r\n`) forcent un retour à la ligne. Le texte qui dépasse la dernière ligne est tronqué. Les cases inutilisées sont remplies d’espaces à chaque appel, et une chaîne vide efface toute la fenêtre.
+
+La méthode renvoie `true` après l’écriture, même si le texte a été tronqué. Si la police n’est pas chargée ou si le rectangle est invalide, elle renvoie `false` avant toute écriture en VRAM.
+
+Appeler la méthode pendant le blanking forcé, au changement du message. Le texte reste affiché entre les appels. Sur une fenêtre de 20 × 3 caractères en PAL Standard, Mesen a mesuré **1,44 ms** pour écrire le message de test sur trois lignes et **0,70 ms** pour le remplacer par sept caractères, effacement compris.
+
 ### Affichage numérique
 
 - `Tilemap.WriteNumber(int column, int row, int value, int width, bool zeroPad = false)` écrit un entier signé dans un champ fixe avec la police chargée par `LoadFont`. Pour cet affichage, la police doit contenir l’espace, les chiffres de 0 à 9, le signe moins et le caractère # à leurs positions ASCII. Le champ doit tenir sur une seule page de 32 colonnes. Appelle la méthode pendant le blanking forcé ou le VBlank. En PAL Standard sur Mesen, l’écriture mesurée de `99` dans un champ de quatre caractères a pris environ 0,37 ms avec l’écriture native, contre 1,03 ms avec sa première version. Vérifie le budget VBlank si plusieurs champs changent sur la même image.

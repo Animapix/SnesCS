@@ -76,6 +76,10 @@ try {
     Copy-Item "$PSScriptRoot/Graphics/text-number.lua" .
     Build-Rom
     Test-Rom 'text-number.lua'
+    Copy-Item "$PSScriptRoot/Graphics/window-font.png","$PSScriptRoot/Graphics/text-window.lua" .
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/TextWindow.cs.txt"))
+    Build-Rom
+    Test-Rom 'text-window.lua'
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/ScreenFade.cs.txt"))
     Copy-Item "$PSScriptRoot/Graphics/screen-fade.lua" .
     Build-Rom
