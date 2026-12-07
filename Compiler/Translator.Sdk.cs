@@ -29,6 +29,11 @@ sealed partial class Translator
         return true;
     }
 
+    // These complete native bodies only address arguments in the method frame.
+    static bool UsesNativeAreaTraversal(MethodBase m) =>
+        m.DeclaringType!.FullName == "SuperNes.ActiveArea" && m.IsPrivate &&
+        (m.IsStatic ? m.Name == "MoveEdge" : m.Name is "Prune" or "Scroll" or "DropAll");
+
     // Use the ordinary IL body when no specialized implementation applies.
     bool EmitSdkBody(MethodBase m, Frame f)
     {
@@ -179,14 +184,10 @@ sealed partial class Translator
             Code($"lda {Hex(f.Base + 8)}|and #$03|ora $0000|sta $2107,x|rep #$20|rts");
             return true;
         }
-        if (type == "SuperNes.ActiveArea" && m.IsPrivate && !m.IsStatic && m.Name is "Prune" or "Scroll" or "DropAll")
+        if (UsesNativeAreaTraversal(m))
         {
-            EmitAreaTraversal(m, f);
-            return true;
-        }
-        if (type == "SuperNes.ActiveArea" && m.IsPrivate && m.IsStatic && m.Name == "MoveEdge")
-        {
-            EmitMoveAreaEdge(f);
+            if (m.IsStatic) EmitMoveAreaEdge(f);
+            else EmitAreaTraversal(m, f);
             return true;
         }
         if (type == "SuperNes.ActiveArea" && m.IsPrivate && !m.IsStatic &&

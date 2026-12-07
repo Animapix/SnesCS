@@ -53,8 +53,15 @@ public static class Graphics
         return new BackgroundLayer(isBg2 ? Registers.BG2HOFS : Registers.BG3HOFS);
     }
 
-    static int nextRow;
+    static int legacyTileCount;
     static int nextPalette;
+
+    /// <summary>Reserves contiguous OBJ tiles until the game restarts. Returns the first tile index or -1 on failure. Does not upload graphics.</summary>
+    /// <param name="count">Number of consecutive 8 by 8 tiles, from 1 to 512.</param>
+    /// <param name="alignment">Required starting tile alignment, a power of two from 1 to 512.</param>
+    /// <param name="firstTile">Exact starting tile, or -1 to find the first aligned free range.</param>
+    public static int ReserveSpriteTiles(int count, int alignment = 1, int firstTile = -1)
+        => SpriteTileMemory.Reserve(count, alignment, firstTile);
 
     /// <summary>Uploads one square PNG as a drawable OBJ image during forced blank. Returns null for incompatible assets or insufficient space.</summary>
     /// <param name="fileName">Project-relative PNG path.</param>
@@ -87,15 +94,16 @@ public static class Graphics
         if (width % size != 0 || height % size != 0) return null;
 
         int side = size >> 3;
-        int firstRow = (nextRow + side - 1) & -side;
         int sourceColumns = width / size;
         int count = sourceColumns * (height / size);
         int columns = 128 / size;
         int layout = descriptor + (size == 32 ? 36 : 48);
         bool packed = size >= 32 && ReadInt32(layout + 4) != 0;
         if (!packed && sourceColumns < columns) columns = sourceColumns;
-        int endRow = firstRow + ((count + columns - 1) / columns) * side;
-        if (count < 1 || endRow > 32) return null;
+        if (count < 1 || columns < 1) return null;
+        int firstTile = ReserveSpriteTiles(((count + columns - 1) / columns) * side * 16, side * 16);
+        if (firstTile < 0) return null;
+        int firstRow = firstTile >> 4;
 
         var tiles = new int[count];
         int source = ReadInt32(descriptor);
@@ -120,7 +128,6 @@ public static class Graphics
         }
         Video.LoadPalette(ReadInt32(descriptor + 8), 128 + nextPalette * 16, 32);
         var image = new SpriteImage(tiles, nextPalette, size == big, size);
-        nextRow = endRow;
         nextPalette++;
         return image;
     }
@@ -170,6 +177,14 @@ public static class Graphics
 
     static bool UploadSprite(int descriptor, int tiles, int size, int frameCount, int frameSize)
     {
+        int count = (size + 31) >> 5;
+        if (legacyTileCount == 0 && nextPalette != 0) return false;
+        if (count > legacyTileCount)
+        {
+            if (ReserveSpriteTiles(count - legacyTileCount, 1, legacyTileCount) < 0) return false;
+            legacyTileCount = count;
+        }
+        if (nextPalette == 0) nextPalette = 1;
         Video.LoadVram(tiles, 0, size);
         Video.LoadPalette(ReadInt32(descriptor+8), 128, 32);
         loadedFrameCount = frameCount;

@@ -1,0 +1,34 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Ppu.SetSpriteSizes(SpriteSizePair.Size16x16And32x32);
+        if (Graphics.ReserveSpriteTiles(0) != -1 || Graphics.ReserveSpriteTiles(513) != -1 ||
+            Graphics.ReserveSpriteTiles(1, 3) != -1 || Graphics.ReserveSpriteTiles(1, 4, 2) != -1 ||
+            Graphics.ReserveSpriteTiles(1, 1, -2) != -1 || Graphics.ReserveSpriteTiles(2, 1, 511) != -1) return;
+
+        if (!Graphics.LoadSprite("Resources/mushroom.png") || !Graphics.LoadSprite("Resources/mushroom.png", 32)) return;
+        if (Graphics.ReserveSpriteTiles(1, 1, 63) != -1 ||
+            Graphics.ReserveSpriteTiles(2, 1, 127) != 127 ||
+            Graphics.ReserveSpriteTiles(64, 64, 64) != -1) return;
+
+        // Both candidate rows at 64 and 128 hit the fixed reservation.
+        var image = Graphics.LoadImage("Resources/mushroom.png");
+        if (image == null) return;
+        image.Draw(0, 0, 0);
+        if (Bus.Read8(0x0202) != 192 || (Bus.Read8(0x0203) & 15) != 2) return;
+        if (Graphics.ReserveSpriteTiles(1, 1, 192) != -1) return;
+        var sheet = Graphics.LoadSheet("Resources/mushroom.png", 32);
+        if (sheet == null) return;
+        sheet.Draw(0, 0, 0);
+        if (Bus.Read8(0x0202) != 0 || (Bus.Read8(0x0203) & 15) != 5) return;
+        // First fit reuses the gaps on both sides of the fixed block.
+        if (Graphics.ReserveSpriteTiles(63) != 64 || Graphics.ReserveSpriteTiles(63) != 129 ||
+            Graphics.ReserveSpriteTiles(192, 64) != 320 || Graphics.ReserveSpriteTiles(1) != -1 ||
+            Graphics.LoadImage("Resources/mushroom.png") != null) return;
+        Bus.Write8(0x7f0000, 0xaa);
+    }
+}

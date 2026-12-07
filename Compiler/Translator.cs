@@ -107,7 +107,10 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         // The native SpriteRange writer reads arguments from the evaluation stack.
         // Its managed locals and parameters never occupy a static WRAM frame.
         if (m != rangeDrawMethod)
-            nextFrame += 4 * (args + body.LocalVariables.Count);
+        {
+            int locals = UsesNativeAreaTraversal(m) ? 0 : body.LocalVariables.Count;
+            nextFrame += 4 * (args + locals);
+        }
         if (nextFrame > 0x1000) throw new NotSupportedException("MÃ©moire des cadres de mÃ©thodes Ã©puisÃ©e.");
         frames.Add(m, frame);
         calls[m] = [];
