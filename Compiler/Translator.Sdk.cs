@@ -179,6 +179,21 @@ sealed partial class Translator
         }
 
         if (type == "SuperNes.SoundEffects" && m.Name is "Request" or "Update") return EmitSoundEffects(m, f) || EmitDualEffects(m, f);
+        if (type == "SuperNes.Audio" && m.Name == "PlayPanned" && assets.UsesStandardAudioDriver)
+        {
+            string wave = Fresh();
+            Code($"lda {Hex(f.Base)}|ora {Hex(f.Base+2)}");
+            Require("bne");
+            Code($"lda {Hex(f.Base)}|sta $08|lda {Hex(f.Base+2)}|sta $0a|ldy #$0018|sep #$20|lda [$08],y|cmp #$06|beq {wave}");
+            Code("rep #$20|stz $00|stz $02|rts");
+            Code($"{wave}:|lda [$08]|rep #$20|and #$00ff|ldx #{Hex(f.Base)}|jsr audio_play_panned|lda #$0001|sta $00|stz $02|rts");
+            return true;
+        }
+        if (type == "SuperNes.Audio" && m.Name == "PlayStereo" && assets.UsesStandardAudioDriver)
+        {
+            Code($"ldx #{Hex(f.Base)}|jsr audio_play_stereo_note|rts");
+            return true;
+        }
         if (type == "SuperNes.Audio" && m.Name == "WriteRegister")
         {
             // The port pair receives the DSP register and value before the token is published.

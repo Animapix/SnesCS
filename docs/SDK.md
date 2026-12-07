@@ -546,6 +546,14 @@ Une cadence répartit du travail sur plusieurs mises à jour du jeu. Elle démar
 - `bool Play(int voice, string fileName, int pitch, int volume)` — Joue le WAV désigné par son chemin relatif au projet. Les paramètres de lecture sont identiques à ceux de la surcharge numérique. Renvoie `false` pour un descripteur d’un autre type.
 - `void StopVoices(int voiceMask)` — Envoie un arrêt aux voix indiquées par le masque. Le bit n sélectionne la voix n.
 
+### Panoramique par voix
+
+`Audio.PlayPanned(path, voice, pan, pitch = 4096, volume = 80)` déclenche le WAV sur une voix explicite (0 à 7). Les deux volumes sont appliqués avant le démarrage du son. `pan` va de −128 (gauche) à +128 (droite). Au centre (0), chaque canal reçoit le volume demandé. Entre le centre et un bord, le canal opposé est atténué linéairement, avec arrondi à l’entier le plus proche. Les valeurs au-delà des bords sont saturées. La méthode renvoie `false` pour une ressource reconnue d’un autre type.
+
+`Audio.SetPan(voice, pan, volume = 80)` ajuste les volumes d’une voix en cours sans relancer la note. `Audio.StopVoice(voice)` envoie un key-off à cette seule voix. Utiliser une voix réservée aux effets pour conserver le mixage pendant un morceau. La prochaine attaque MIDI ou demande arbitrée sur la même voix réécrit ses volumes. Ces appels manuels ne modifient pas les priorités ni les demandes de `SoundEffects`.
+
+Dans le test PAL avec musique active et deux voix réservées, les deux appels à `PlayPanned` prennent ensemble 0,78 ms au centre et 0,87 ms aux bords gauche et droit avec le pilote standard (16 674 et 18 414 cycles maîtres dans Mesen). La mesure inclut le déclenchement des sons. Un panoramique fixe ne nécessite aucun appel supplémentaire pendant leur lecture.
+
 ### Arbitrage des bruitages
 
 Après `Audio.Initialize()`, appeler `SoundEffects.Request(path, priority = 0, protectFrames = 0, pitch = 4096, volume = 80)` pour chaque bruitage demandé, puis `SoundEffects.Update()` une fois en fin de logique de jeu, y compris les images sans demande. Par défaut, la voix 7 joue au plus une attaque par appel à Update. La plus haute priorité gagne, la première demande départage les égalités. Les demandes écartées sont abandonnées.

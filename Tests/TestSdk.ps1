@@ -245,6 +245,11 @@ try {
         [IO.File]::WriteAllText("$project/two-effects.lua", "local voices=$voices" + [Environment]::NewLine + [IO.File]::ReadAllText("$PSScriptRoot/Audio/two-effects.lua"))
         Test-Rom 'two-effects.lua'
     }
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/Panning.cs.txt"))
+    Copy-Item "$PSScriptRoot/Audio/panning.lua" .
+    & $dotnet build SnesGame.csproj -p:SnesSoundEffectVoices=2 --disable-build-servers --nologo
+    if ($LASTEXITCODE) { throw 'Stereo panning ROM build failed' }
+    Test-Rom 'panning.lua'
     Write-Host 'Entiers 32 bits, division, tableaux, champs statiques, appels virtuels et allocations valides.'
     [IO.File]::WriteAllText("$project\Game.cs", 'class Game { static void Main() => System.Console.WriteLine("PC"); }')
     $diagnostic = & $dotnet build SnesGame.csproj --disable-build-servers --nologo

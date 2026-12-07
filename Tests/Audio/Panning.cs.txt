@@ -1,0 +1,43 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Audio.Initialize();
+        for (int pass = 0; pass < 2; pass++)
+        {
+            int pan = pass == 0 ? 0 : 128;
+            if (!Music.Play("Sounds/Chord.mid", true)) return;
+            Music.Update();
+            SnesConsole.WaitForFrame();
+            Bus.Write8(0x7f0000, 1);
+            Bus.Write8(0x7f0000, 2);
+            Audio.PlayPanned("Sounds/jump.wav", 7, -pan, 2048);
+            Audio.PlayPanned("Sounds/coin.wav", 6, pan);
+            Bus.Write8(0x7f0000, 3);
+            SnesConsole.WaitForFrame();
+            Audio.StopVoice(7);
+            Bus.Write8(0x7f0000, 4);
+            for (int i = 0; i < 40; i++)
+            {
+                SnesConsole.WaitForFrame();
+                Music.Update();
+            }
+            Audio.SetPan(6, -64, 80);
+            Bus.Write8(0x7f0000, 5);
+            Audio.StopVoice(6);
+            Music.Stop();
+        }
+        Bus.Write8(0x7f0000, 6);
+        // Sweep every pan position, including both clamped ends and signed extremes.
+        for (int pan = -129; pan <= 129; pan++)
+            if (!Audio.PlayPanned("Sounds/coin.wav", 6, pan, 3072, 79)) return;
+        Audio.PlayPanned("Sounds/jump.wav", 7, int.MinValue, 4096, 127);
+        Audio.PlayPanned("Sounds/jump.wav", 7, int.MaxValue, 4096, 0);
+        if (Audio.PlayPanned("Sounds/Chord.mid", 7, 0)) return;
+        Bus.Write8(0x7f0000, 7);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

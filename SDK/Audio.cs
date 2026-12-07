@@ -58,6 +58,56 @@ public static class Audio
     public static bool Play(string path, int voice = 7, int pitch = 4096, int volume = 80) =>
         Play(voice, path, pitch, volume);
 
+    // Linear balance: keep the louder side at full level. Endpoints avoid multiplication.
+    static int ChannelVolume(int volume, int attenuation)
+    {
+        if (attenuation <= 0) return volume;
+        if (attenuation >= 128) return 0;
+        return (volume * (128 - attenuation) + 64) >> 7;
+    }
+
+    /// <summary>Starts a WAV on an explicit voice with its stereo balance set before key-on.</summary>
+    /// <param name="path">Project-relative WAV path.</param>
+    /// <param name="voice">DSP voice from 0 to 7. Use a reserved effect voice during music playback.</param>
+    /// <param name="pan">Balance from -128 (left) to 128 (right), with 0 at the center.</param>
+    /// <param name="pitch">DSP pitch, 0 to 16383. 4096 plays at the original rate.</param>
+    /// <param name="volume">Level of the louder channel, from 0 to 127.</param>
+    public static bool PlayPanned(string path, int voice, int pan, int pitch = 4096, int volume = 80)
+    {
+        int descriptor = Graphics.GetDescriptor(path);
+        if (Bus.Read8(descriptor + 24) != 6) return false;
+        int instrument = Bus.Read8(descriptor);
+        if (pan == 0) Play(voice, instrument, pitch, volume);
+        else if (pan < 0) PlayStereo(voice, instrument, pitch, volume, pan <= -128 ? 0 : ChannelVolume(volume, -pan));
+        else PlayStereo(voice, instrument, pitch, ChannelVolume(volume, pan), volume);
+        return true;
+    }
+
+    // The standard driver receives these five arguments in two port handshakes.
+    static void PlayStereo(int voice, int instrument, int pitch, int left, int right)
+    {
+        int v = (voice & 7) << 4;
+        WriteRegister(v, left); WriteRegister(v + 1, right);
+        WriteRegister(v + 2, pitch); WriteRegister(v + 3, pitch >> 8);
+        WriteRegister(v + 4, instrument); WriteRegister(v + 5, 0); WriteRegister(v + 7, 127);
+        WriteRegister(0x5c, 0); WriteRegister(0x4c, 1 << (voice & 7));
+    }
+
+    /// <summary>Adjusts an active voice's stereo balance without restarting its sample.</summary>
+    /// <param name="voice">DSP voice from 0 to 7.</param>
+    /// <param name="pan">Balance from -128 (left) to 128 (right), with 0 at the center.</param>
+    /// <param name="volume">Level of the louder channel, from 0 to 127.</param>
+    public static void SetPan(int voice, int pan, int volume = 80)
+    {
+        int v = (voice & 7) << 4;
+        WriteRegister(v, ChannelVolume(volume, pan));
+        WriteRegister(v + 1, pan <= -128 ? 0 : ChannelVolume(volume, -pan));
+    }
+
+    /// <summary>Sends key-off to a single voice.</summary>
+    /// <param name="voice">DSP voice from 0 to 7.</param>
+    public static void StopVoice(int voice) => StopVoices(1 << (voice & 7));
+
     /// <summary>Stops the voices selected by the bit mask. For example, 128 stops voice 7.</summary>
     /// <param name="voiceMask">One bit per voice to stop. For example, 1 selects voice 0 and 128 selects voice 7.</param>
     public static void StopVoices(int voiceMask) => WriteRegister(0x5c,voiceMask);

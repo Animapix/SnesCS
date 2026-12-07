@@ -422,6 +422,107 @@ audio_play_note:
  rep #$20
  rts
 
+; A = WAV number, X = private PlayPanned argument frame (path,voice,pan,pitch,volume).
+; Reuse the consumed arguments as the driver's (voice,sample,pitch,left,right) frame.
+audio_play_panned:
+ tay
+ lda $0004,x
+ sta $0000,x
+ tya
+ sta $0004,x
+ lda $0008,x
+ sta $00
+ lda $000a,x
+ sta $02
+ lda $000c,x
+ sta $0008,x
+ lda $0010,x
+ sta $000c,x
+ lda $0002
+ bmi pan_negative
+ bne pan_full_right
+ lda $0000
+ beq pan_center
+ cmp #$0080
+ bcs pan_full_right
+ eor #$ffff
+ inc
+ clc
+ adc #$0080
+ ldy #$0000
+ bra pan_attenuate
+pan_negative:
+ cmp #$ffff
+ bne pan_full_left
+ lda $0000
+ cmp #$ff80
+ bcc pan_full_left
+ clc
+ adc #$0080
+ beq pan_full_left
+ ldy #$0001
+pan_attenuate:
+ ; A = linear gain (1..127). Only the low 16 product bits contribute
+ ; to the DSP byte after rounding and shifting. Leave the hardware multiplier free.
+ phy
+ sta $00
+ lda $0010,x
+ sta $08
+ lda #$0040
+pan_product:
+ lsr $0000
+ bcc pan_no_add
+ clc
+ adc $0008
+pan_no_add:
+ asl $0008
+ ldy $0000
+ bne pan_product
+ ply
+ asl
+ xba
+ and #$00ff
+ cpy #$0000
+ beq pan_store_left
+ sta $0010,x
+ jmp audio_play_stereo_note
+pan_store_left:
+ sta $000c,x
+ jmp audio_play_stereo_note
+pan_full_left:
+ stz $0010,x
+ jmp audio_play_stereo_note
+pan_full_right:
+ stz $000c,x
+ jmp audio_play_stereo_note
+pan_center:
+ jmp audio_play_note
+
+; Stereo: stage voice/sample/pitch low, then commit pitch high and both levels.
+audio_play_stereo_note:
+ sep #$20
+ lda $0000,x
+ and #$07
+ ora #$a0
+ sta $2143
+ lda $0004,x
+ sta $2141
+ lda $0008,x
+ sta $2142
+ jsr audio_commit_register
+ lda $0009,x
+ and #$3f
+ ora #$40
+ sta $2143
+ lda $000c,x
+ sta $2141
+ lda $0010,x
+ sta $2142
+ jsr audio_commit_register
+ stz $2143
+ rep #$20
+ rts
+
 ; X points at four Int32 arguments: voice, instrument, pitch and volume.
 ; Write the same nine DSP registers as individual commands, preserving their
 ; order and acknowledgement. The game may also use its own SPC driver.
