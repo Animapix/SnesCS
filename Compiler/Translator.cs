@@ -793,6 +793,13 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             return;
         }
         if(target.Module.Assembly!=assembly) throw new NotSupportedException($"Bibliothèque hors profil : {target.DeclaringType}.{target.Name}");
+        if (target.DeclaringType!.FullName == "SuperNes.SpriteRange" && target.Name == "TryDraw" && UseRangeDrawStack(target))
+        {
+            Register(target);
+            calls[caller].Add(target);
+            Code($"jsr {Name(target)}|tsc|clc|adc #$001c|tcs|pea $0000|phy");
+            return;
+        }
         if (target.DeclaringType!.FullName == "SuperNes.SpriteImage" && target.Name == "Draw" &&
             EmitSpriteDraw(target, caller)) return;
         if (target.DeclaringType!.FullName == "SuperNes.Graphics" && target.Name == "CullSprite")

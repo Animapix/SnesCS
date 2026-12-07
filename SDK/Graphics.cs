@@ -119,7 +119,7 @@ public static class Graphics
             }
         }
         Video.LoadPalette(ReadInt32(descriptor + 8), 128 + nextPalette * 16, 32);
-        var image = new SpriteImage(tiles, nextPalette, size == big);
+        var image = new SpriteImage(tiles, nextPalette, size == big, size);
         nextRow = endRow;
         nextPalette++;
         return image;

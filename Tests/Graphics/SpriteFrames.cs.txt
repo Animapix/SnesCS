@@ -5,7 +5,7 @@ static class Game
     static void Main()
     {
         SnesConsole.InitializeBlank();
-        var sheet = new SpriteImage(new int[] { 0x112, 5 }, 3, true);
+        var sheet = new SpriteImage(new int[] { 0x112, 5 }, 3, true, 32);
         sheet.Draw(127, -3, 9, 1, true, true);
         sheet.Draw(127, 2, 3, -1);
         sheet.Draw(127, 2, 3, 2);
@@ -17,6 +17,33 @@ static class Game
         sheet.Draw(127, 2, 3, 0, false, true);
         if (Bus.Read8(0x03fe) != 0x12 || Bus.Read8(0x03ff) != 0xb7 ||
             (Bus.Read8(0x041f) & 0xc0) != 0x80) return;
+        // A two-slot range shares the high OAM byte with the manual sprite at 127.
+        var range = new SpriteRange(125, 2);
+        range.BeginFrame();
+        if (range.TryDraw(sheet, -32, 0) || range.TryDraw(sheet, 256, 0) ||
+            range.TryDraw(sheet, 0, -32) || range.TryDraw(sheet, 0, 224) ||
+            range.TryDraw(sheet, 0, 0, -1) || range.TryDraw(sheet, 0, 0, 2)) return;
+        // A distant sprite or frame must not wrap into view on the 16-bit CPU.
+        if (range.TryDraw(sheet, 65536, 0) || range.TryDraw(sheet, 0, -65537) ||
+            range.TryDraw(sheet, int.MinValue, 0) || range.TryDraw(sheet, 0, int.MaxValue) ||
+            range.TryDraw(sheet, 0, 0, 65536)) return;
+        if (!range.TryDraw(sheet, -31, 5, 1, true) || !range.TryDraw(sheet, 8, 223) ||
+            range.TryDraw(sheet, 1, 1)) return;
+        range.EndFrame();
+        if (Bus.Read8(0x03f4) != 225 || Bus.Read8(0x03f5) != 5 ||
+            Bus.Read8(0x03f6) != 5 || Bus.Read8(0x03f7) != 0x76 ||
+            Bus.Read8(0x03f9) != 223) return;
+        range.BeginFrame();
+        range.EndFrame();
+        if (Bus.Read8(0x03f5) != 224 || Bus.Read8(0x03f9) != 224 ||
+            Bus.Read8(0x03fd) != 3 || (Bus.Read8(0x041f) & 0xc0) != 0x80) return;
+        var invalid = new SpriteRange(127, 2);
+        if (invalid.TryDraw(sheet, 0, 0)) return;
+        range.BeginFrame();
+        if (!range.TryDraw(sheet, 12, -31, 0, false, true)) return;
+        range.EndFrame();
+        if (Bus.Read8(0x03f4) != 12 || Bus.Read8(0x03f5) != 225 ||
+            Bus.Read8(0x03f7) != 0xb7) return;
         Bus.Write8(0x7f0000, 0xaa);
     }
 }

@@ -98,6 +98,14 @@ Pour régler la parallaxe, conserver la référence renvoyée par `LoadBackdrop`
 - `void DrawSpriteFrame(int slot, int x, int y, int frame, bool flipX = false, bool flipY = false)` affiche une pose, numérotée de gauche à droite puis de haut en bas à partir de zéro. Un index hors plage est ignoré. Le SDK choisit la taille de sprite d’après la taille de pose.
 - `void DrawSprite(int slot, int x, int y, bool flipX = false, bool flipY = false)` — Place la tuile 0 de la planche dans l’emplacement numero (0 à 127), aux coordonnées x et y en pixels. Utilise la palette OBJ 0, la priorité 3, la petite taille configurée et les symétries demandées. Pour les deux méthodes, `flipX` inverse gauche et droite, et `flipY` inverse haut et bas.
 
+### Plage de sprites OAM
+
+`new SpriteRange(first, capacity)` alloue un objet au chargement. Les emplacements vont de `first` à `first + capacity - 1` inclus, dans les 128 entrées OAM. Une capacité nulle, négative ou hors limites donne une plage vide. Le jeu choisit des plages disjointes et les conserve entre les parties. La réservation est une convention entre les auteurs des dessins.
+
+À chaque image, appeler `BeginFrame()`, puis `TryDraw(image, x, y, frame, flipX, flipY)` dans l’ordre de priorité voulu, puis `EndFrame()`. Les trois derniers paramètres sont facultatifs. Les coordonnées sont en pixels écran pour une vue de 256 × 224. Conserver la paire de tailles OBJ utilisée au chargement. Un dessin accepté occupe un emplacement et renvoie `true`. Un sprite entièrement hors champ, une pose invalide ou une plage pleine renvoie `false` et laisse le prochain emplacement disponible. Un sprite partiellement visible utilise le comportement matériel de `SpriteImage.Draw`.
+
+`EndFrame()` masque les anciens emplacements devenus inutiles. Une image vide suffit à effacer la plage, y compris au changement de scène. Ces opérations travaillent sur la copie OAM en WRAM, sans allocation par image ni DMA implicite. `SnesConsole.WaitForFrame()` la publie via le canal DMA 0. Le jeu garde `Ppu.SetSprite` et `SpriteImage.Draw` pour les emplacements extérieurs à la plage. La limite matérielle de sprites par ligne continue de s’appliquer. Le compilateur spécialise `TryDraw` sur 65816 et transmet les arguments déjà sur la pile à la routine de dessin des sprites.
+
 ## Video
 
 - `void SetBrightness(int level)` — Active l’affichage au niveau indiqué, de 0 (noir) à 15 (maximum). Met fin au blanking forcé.

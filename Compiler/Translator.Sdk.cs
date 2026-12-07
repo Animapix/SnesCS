@@ -33,6 +33,8 @@ sealed partial class Translator
     bool EmitSdkBody(MethodBase m, Frame f)
     {
         string type = m.DeclaringType!.FullName!;
+        if (m == rangeDrawMethod) { EmitSpriteRangeDraw(m); return true; }
+        if (type == "SuperNes.SpriteRange" && m.Name == "EndFrame") return EmitSpriteRangeEnd(m, f);
         if (type == "SuperNes.GameRandom") return EmitGameRandom(m, f);
         if (type == "SuperNes.TilemapStream" && m.Name == "MoveWindow")
         {

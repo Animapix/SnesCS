@@ -85,6 +85,11 @@ try {
     [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Graphics\SpriteFrames.cs.txt"))
     Build-Rom
     Test-Rom 'success-marker.lua'
+    # The multi-bank calling convention pushes a three-byte return address.
+    & $dotnet build SnesGame.csproj -p:SnesCode=MultiBanque --disable-build-servers --nologo
+    if ($LASTEXITCODE) { throw 'Multi-bank sprite range build failed' }
+    Test-Rom 'success-marker.lua'
+
     [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\LDtk\LdtkFields.cs.txt"))
     Copy-Item "$PSScriptRoot\LDtk\LdtkFields.ldtk" Fixture.ldtk
     Copy-Item "$PSScriptRoot\LDtk\LdtkTiles.ldtk" Tiles.ldtk

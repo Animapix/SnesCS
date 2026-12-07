@@ -9,8 +9,11 @@ public sealed class SpriteImage
     readonly int palette;
     readonly bool large;
 
-    internal SpriteImage(int[] tiles, int palette, bool large)
+    internal readonly int Size;
+
+    internal SpriteImage(int[] tiles, int palette, bool large, int size)
     {
+        Size = size;
         this.tiles = tiles;
         // OAM bytes 2 and 3: tile index and attributes for the unflipped first frame.
         int tile = tiles[0];
