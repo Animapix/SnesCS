@@ -258,8 +258,12 @@ try {
     Test-Rom 'envelope.lua'
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/GroupVolume.cs.txt"))
     Copy-Item "$PSScriptRoot/Audio/group-volume.lua" .
-    & $dotnet build SnesGame.csproj -p:SnesRegion=PAL --disable-build-servers --nologo
-    if ($LASTEXITCODE) { throw 'Group volume ROM build failed' }
+    $audioBuild = & $dotnet build SnesGame.csproj -p:SnesRegion=PAL --disable-build-servers --nologo
+    if ($LASTEXITCODE) { throw ($audioBuild -join [Environment]::NewLine) }
+    $report = @($audioBuild | Select-String 'Audio RAM: (\d+)/65536 bytes allocated, (\d+) free')
+    if ($report.Count -ne 1) { throw 'Expected one audio RAM budget' }
+    $numbers = $report[0].Matches[0].Groups
+    if ([int]$numbers[1].Value + [int]$numbers[2].Value -ne 65536) { throw 'Incorrect audio RAM total' }
     Test-Rom 'group-volume.lua'
     Write-Host 'Entiers 32 bits, division, tableaux, champs statiques, appels virtuels et allocations valides.'
     [IO.File]::WriteAllText("$project\Game.cs", 'class Game { static void Main() => System.Console.WriteLine("PC"); }')

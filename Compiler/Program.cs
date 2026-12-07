@@ -26,6 +26,7 @@ try
     if(settings.Length==4 && settings[3]!="MultiBanque") throw new InvalidDataException("SnesCode accepte MultiBanque ou une valeur vide.");
     var assembly = Assembly.LoadFile(Path.GetFullPath(args[0]));
     string native = Path.Combine(args[1], "Native");
+    string audioBudget = null;
     byte[] Construire(bool multiBanque)
     {
         var rom = new LoRom(multiBanque);
@@ -37,7 +38,7 @@ try
         string project = args[2];
         if (rom.References("install_audio_driver"))
         {
-            byte[] audio=AudioCompiler.Construire(project,args[1],assets.WaveFiles,rom.References("audio_group_volume"));
+            byte[] audio=AudioCompiler.Construire(project,args[1],assets.WaveFiles,rom.References("audio_group_volume"), out audioBudget);
             rom.Define("audio_image_size",audio.Length);
             rom.Emit(File.ReadAllText(Path.Combine(native,"audio.asm")));
             rom.Label("audio_block_table");
@@ -69,6 +70,7 @@ try
     string temporary = output + "." + Guid.NewGuid() + ".tmp";
     try { File.WriteAllBytes(temporary, image); File.Move(temporary, output, true); }
     finally { File.Delete(temporary); }
+    if (audioBudget != null) Console.WriteLine(audioBudget);
     Console.WriteLine($"ROM Super NES : {output} ({image.Length} octets)");
     return 0;
 }

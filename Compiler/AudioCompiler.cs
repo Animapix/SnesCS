@@ -5,7 +5,7 @@ using System.Text;
 // Image ARAM chargée à $0200. Pilote SPC700, répertoire DSP à $0300, données à $0700.
 static class AudioCompiler
 {
-    public static byte[] Construire(string project, string sdk, IReadOnlyList<string> files, bool groupMixer)
+    public static byte[] Construire(string project, string sdk, IReadOnlyList<string> files, bool groupMixer, out string budget)
     {
         byte[] image=new byte[0x500];
         string source = ProjectFiles.CustomAudioDriver(project) ?? Path.Combine(sdk, "Native", groupMixer ? "driver-mixer.spc" : "driver.spc");
@@ -21,11 +21,18 @@ static class AudioCompiler
         for(int i=0;i<files.Count;i++)
             try { var sample=Encoder(files[i]); Append(i+1,sample.Data,sample.LoopOffset); }
             catch(Exception e) { throw new InvalidDataException($"{files[i]} : {e.Message}",e); }
+        // Count allocated regions, including padding in the driver's first page.
+        int driverRegion = image.Length - 1024;
+        int samples = checked((int)output.Length - image.Length);
+        int free = 0xffc0 - (0x0200 + (int)output.Length);
+        budget = $"Audio RAM: {65536 - free}/65536 bytes allocated, {free} free " +
+            $"(driver region {driverRegion}, DSP directory 1024, BRR {samples}, " +
+            "SDK echo buffer 0, low memory and IPL window 576).";
         return output.ToArray();
         void Append(int index,byte[] brr,int loopOffset=0)
         {
             int addr=checked((int)output.Length+0x200);
-            if(addr+brr.Length>0xffc0) throw new InvalidDataException("Échantillons trop grands pour la RAM audio.");
+            if(addr+brr.Length>0xffc0) throw new InvalidDataException($"Audio RAM: {brr.Length} BRR bytes required, {0xffc0-addr} available (over by {addr+brr.Length-0xffc0} bytes).");
             output.Position=0x100+4*index;
             output.WriteByte((byte)addr);output.WriteByte((byte)(addr>>8));
             int loopAddress=addr+loopOffset;

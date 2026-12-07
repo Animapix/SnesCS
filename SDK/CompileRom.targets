@@ -10,7 +10,7 @@
     <Error Condition="'$(SnesSoundEffectVoices)'!='1' and '$(SnesSoundEffectVoices)'!='2'" Text="SnesSoundEffectVoices must be 1 or 2." />
     <WriteLinesToFile File="$(IntermediateOutputPath)snes-cartridge.txt" Lines="$(SnesCartridge);$(SnesRegion);$(SnesTitle);$(SnesCode)" Overwrite="true" Encoding="UTF-8"/>
     <WriteLinesToFile File="$(IntermediateOutputPath)snes-sheets.txt" Lines="@(SnesSpriteSheet->'%(FullPath)|%(FrameSize)')" Overwrite="true" Encoding="UTF-8"/>
-    <Exec ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" Command="dotnet &quot;$(SnesCompiler)&quot; &quot;$(TargetPath)&quot; &quot;$(SnesRoot)&quot; &quot;$(MSBuildProjectDirectory)&quot; &quot;$(MSBuildProjectDirectory)/$(IntermediateOutputPath)snes-cartridge.txt&quot; &quot;$(MSBuildProjectDirectory)/$(IntermediateOutputPath)snes-sheets.txt&quot;">
+    <Exec StandardOutputImportance="high" ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" Command="dotnet &quot;$(SnesCompiler)&quot; &quot;$(TargetPath)&quot; &quot;$(SnesRoot)&quot; &quot;$(MSBuildProjectDirectory)&quot; &quot;$(MSBuildProjectDirectory)/$(IntermediateOutputPath)snes-cartridge.txt&quot; &quot;$(MSBuildProjectDirectory)/$(IntermediateOutputPath)snes-sheets.txt&quot;">
       <Output TaskParameter="ConsoleOutput" ItemName="_SnesCompilerOutput" />
       <Output TaskParameter="ExitCode" PropertyName="_SnesCompilerExitCode" />
     </Exec>

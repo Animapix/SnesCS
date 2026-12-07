@@ -546,6 +546,12 @@ Une cadence répartit du travail sur plusieurs mises à jour du jeu. Elle démar
 - `bool Play(int voice, string fileName, int pitch, int volume)` — Joue le WAV désigné par son chemin relatif au projet. Les paramètres de lecture sont identiques à ceux de la surcharge numérique. Renvoie `false` pour un descripteur d’un autre type.
 - `void StopVoices(int voiceMask)` — Envoie un arrêt aux voix indiquées par le masque. Le bit n sélectionne la voix n.
 
+### Budget de RAM audio à la compilation
+
+Quand la ROM installe le pilote audio, la ligne `Audio RAM:` de `dotnet build` indique les octets alloués sur 65 536 et les octets encore disponibles pour les échantillons. Le bilan compte la région réservée au pilote (alignement et mixeur facultatif inclus), les 1 024 octets du répertoire DSP, les échantillons compressés en BRR (instrument intégré compris), et les 576 octets réservés en bas de mémoire et dans la fenêtre IPL. Le SDK ne réserve actuellement aucun tampon d’écho. Les séquences MIDI sont lues en ROM. Les réservations effectuées par du code audio personnalisé ne sont pas analysées.
+
+Si un échantillon ne tient plus dans la banque, le diagnostic indique le fichier concerné. Au moment du placement, il donne la taille BRR requise, la place encore disponible et le dépassement en octets.
+
 ### Volume de la musique et des bruitages
 
 Après `Audio.Initialize()`, `Music.SetVolume(level)` règle les voix musicales. `SoundEffects.SetVolume(level)` règle la ou les voix réservées aux effets. Les deux groupes démarrent à 128. Les valeurs sont bornées entre 0 (muet) et 128 (volume initial). À 64, chaque canal reçoit la moitié de son amplitude initiale, arrondie vers le bas. Le réglage conserve le panoramique et agit sur les notes en cours et les suivantes. La lecture continue même à zéro.
