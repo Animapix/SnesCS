@@ -10,6 +10,7 @@ Les types publics appartiennent à l’espace de noms `SuperNes`. Les coordonné
 | Vidéo | [Graphics](#graphics), [Video](#video), [Palette](#palette), [Ppu](#ppu), [Text](#text), [Tilemap](#tilemap), [EditableTilemap](#editabletilemap) |
 | Import LDtk | [Format](#import-ldtk), [LdtkBackground](#ldtkbackground), [LdtkIntGrid](#ldtkintgrid), [LdtkLayer](#ldtklayer), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
 | Géométrie et sélection spatiale | [Camera2D](#camera2d), [Subpixel](#subpixel), [Collision](#collision), [CollisionGrid](#collisiongrid), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
+| Gestion des emplacements | [IndexPool](#indexpool) |
 | Tirages pseudo-aléatoires | [GameRandom](#gamerandom) |
 | Cadence | [FrameCadence](#framecadence) |
 | Audio | [Audio](#audio), [Music](#music) |
@@ -338,6 +339,38 @@ Mesures par appel dans Mesen, en ROM standard PAL, sur une grille de 34 × 34 ce
 La durée dépend aussi de l’angle, de la taille des cellules et de la position des extrémités. Sur la même grille LDtk, un tir de (256, 137) sans obstacle prend 1,72 ms. Il prend 3,43 ms en partant un pixel à gauche de la carte. Pour les coordonnées extrêmes, le compilateur conserve les calculs sur toute la largeur d’un entier.
 
 Sur cette grille LDtk, une boucle de douze tirs horizontaux de 16 pixels sans impact a pris 5,61 ms, soit 28 % du budget de 20 ms à 50 images par seconde. Cette mesure comprend le calcul des coordonnées et les requêtes de collision. Le rendu et l’audio sont exclus.
+
+## IndexPool
+
+`IndexPool` distribue des indices entiers pour accéder à des emplacements réutilisables. Le jeu choisit ce que contient chaque emplacement et réserve ses tableaux ou ses objets séparément. Un même indice peut ainsi désigner une position, une vitesse et un état dans trois tableaux distincts.
+
+| Appel | Fonctionnement |
+|---|---|
+| `new IndexPool(capacity)` | Réserve la table à la création. Une capacité positive donne des indices de `0` à `capacity - 1`. Une capacité nulle ou négative crée un pool vide. La capacité est fixe. |
+| `Acquire()` | Renvoie un indice disponible. Les indices neufs sont attribués dans l’ordre croissant. Les indices rendus sont prioritaires, en commençant par le dernier rendu. Quand le pool est plein ou vide de capacité, renvoie `-1` et conserve son état. L’indice `0` est valide. |
+| `Release(id)` | Rend immédiatement l’indice disponible pour une nouvelle acquisition dans ce pool. Un indice hors limites, jamais attribué ou déjà libre est ignoré. |
+
+### Cycle de vie
+
+Créer le pool et les données associées au chargement. À chaque acquisition, vérifier `id >= 0` avant d’indexer les tableaux. Initialiser les données de l’emplacement, car elles peuvent provenir de son occupation précédente. Si `Acquire()` renvoie `-1`, le jeu choisit de reporter ou d’abandonner la demande.
+
+Lors du retrait, terminer l’utilisation de l’emplacement puis appeler `Release(id)`. Les données restent en mémoire. Le jeu gère lui-même la liste des éléments à mettre à jour ou à dessiner. Chaque pool est indépendant. Un indice est un simple entier, valable uniquement pour le pool qui l’a attribué et jusqu’à sa libération. Après réattribution, un ancien détenteur qui rappelle `Release(id)` libérerait le nouvel occupant.
+
+### Coût mémoire et temps de calcul
+
+Sur la cible SNES actuelle, un pool de capacité positive N occupe **16 octets fixes, plus la table des emplacements** sur le tas WRAM. L’objet occupe 12 octets et l’en-tête du seul tableau alloué 4 octets. Jusqu’à 255 places incluses, chaque emplacement occupe un octet et la taille de la table est arrondie au nombre pair supérieur. Dès 256 places, la table occupe 2 × N octets. Un pool vide occupe 16 octets. Ajouter séparément le coût des données du jeu. La capacité doit tenir dans le tas disponible à la création. Comme pour les autres tableaux du SDK, un dépassement du tas déclenche l’arrêt de sécurité.
+
+La création initialise le tableau en O(N). Ensuite, `Acquire()` et `Release(id)` effectuent un nombre borné d’opérations en O(1), quel que soit le nombre d’emplacements occupés. Ils ne font aucune allocation. Le compilateur lit les liens sur 8 ou 16 bits selon la capacité et transmet les références et les indices aux routines 65816 par registres. L’API conserve les indices C# de type `int`.
+
+Mesures Mesen en ROM standard PAL. Un seul emplacement est libre, au dernier indice. Chaque série effectue 16 acquisitions et libérations successives du même emplacement. Les chiffres ci-dessous indiquent le temps moyen par paire dans la série médiane de huit séries, boucle et instrumentation comprises.
+
+| Capacité | Tas WRAM du pool | Pool, acquisition et libération | Recherche depuis l’indice 0 dans un `byte[]`, puis libération |
+|---:|---:|---:|---:|
+| 12 | 28 octets | 0,11 ms | 1,08 ms |
+| 64 | 80 octets | 0,11 ms | 5,08 ms |
+| 300 | 616 octets | 0,12 ms | 23,25 ms |
+
+La recherche linéaire est ici mesurée dans un cas défavorable. Elle peut trouver une place dès le premier indice sur une table peu remplie et demande moins de mémoire pour ses marqueurs. Le pool apporte surtout un coût prévisible à forte occupation. Face à une création répétée d’objets, il permet aussi de réutiliser leurs données **si le jeu les préalloue**. Le tas SNES du SDK ne récupère pas les objets abandonnés. Le pool n’accélère pas le mouvement, les collisions ou le dessin des éléments actifs.
 
 ## GameRandom
 

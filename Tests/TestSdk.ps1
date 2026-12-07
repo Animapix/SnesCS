@@ -83,6 +83,9 @@ try {
     [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Gameplay\GameRandom.cs.txt"))
     Build-Rom
     Test-Rom 'success-marker.lua'
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/IndexPool.cs.txt"))
+    Build-Rom
+    Test-Rom 'success-marker.lua'
     [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Gameplay\CollisionGroup.cs.txt"))
     Build-Rom
     Test-Rom 'success-marker.lua'

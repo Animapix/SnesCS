@@ -63,6 +63,7 @@ sealed partial class Translator
         }
         if (m == rangeDrawMethod) { EmitSpriteRangeDraw(m); return true; }
         if (type == "SuperNes.SpriteRange" && m.Name == "EndFrame") return EmitSpriteRangeEnd(m, f);
+        if (UsesNativeIndexPool(m)) { EmitIndexPool(m); return true; }
         if (type == "SuperNes.GameRandom") return EmitGameRandom(m, f);
         if (type == "SuperNes.TilemapStream" && m.Name == "MoveWindow")
         {

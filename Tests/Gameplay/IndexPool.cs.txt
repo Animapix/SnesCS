@@ -1,0 +1,60 @@
+using SuperNes;
+
+static class Game
+{
+    static bool CheckWidth(int capacity)
+    {
+        var pool = new IndexPool(capacity);
+        for (int id = 0; id < capacity; id++)
+            if (pool.Acquire() != id) return false;
+        int last = capacity - 1;
+        pool.Release(last);
+        pool.Release(0);
+        pool.Release(last);
+        pool.Release(int.MinValue);
+        pool.Release(65536);
+        if (pool.Acquire() != 0 || pool.Acquire() != last || pool.Acquire() != -1) return false;
+        pool.Release(0);
+        pool.Release(last);
+        return pool.Acquire() == last && pool.Acquire() == 0 && pool.Acquire() == -1;
+    }
+
+    static void Main()
+    {
+        if (!CheckWidth(255) || !CheckWidth(256)) return;
+        var empty = new IndexPool(0);
+        var negative = new IndexPool(-1);
+        empty.Release(0);
+        if (empty.Acquire() != -1 || negative.Acquire() != -1) return;
+
+        var pool = new IndexPool(300);
+        var other = new IndexPool(1);
+        if (other.Acquire() != 0 || other.Acquire() != -1) return;
+        pool.Release(42);
+        for (int id = 0; id < 300; id++)
+            if (pool.Acquire() != id) return;
+        pool.Release(-1);
+        pool.Release(300);
+        pool.Release(65536);
+        if (pool.Acquire() != -1) return;
+        pool.Release(0);
+        pool.Release(299);
+        pool.Release(299);
+        for (int i = 0; i < 128; i++)
+        {
+            if (pool.Acquire() != 299) return;
+            pool.Release(299);
+        }
+        if (pool.Acquire() != 299 || pool.Acquire() != 0 || pool.Acquire() != -1 ||
+            other.Acquire() != -1) return;
+
+        pool.Release(299);
+        pool.Release(17);
+        if (pool.Acquire() != 17 || pool.Acquire() != 299) return;
+
+        other.Release(0);
+        other.Release(other.Acquire());
+        if (other.Acquire() != 0 || other.Acquire() != -1) return;
+        Bus.Write8(0x7f0000, 0xaa);
+    }
+}

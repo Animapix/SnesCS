@@ -104,9 +104,9 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (m is MethodInfo info) TypeCheck(info.ReturnType);
         int args = m.GetParameters().Length + (m.IsStatic ? 0 : 1);
         var frame = new Frame(nextFrame, args, body);
-        // The native SpriteRange writer reads arguments from the evaluation stack.
-        // Its managed locals and parameters never occupy a static WRAM frame.
-        if (m != rangeDrawMethod)
+        // The native sprite-range writer uses the evaluation stack; the index pool
+        // uses registers. Neither needs a static frame for arguments or locals.
+        if (m != rangeDrawMethod && !UsesNativeIndexPool(m))
         {
             int locals = UsesNativeAreaTraversal(m) || UsesNativeTileLookup(m) ? 0 : body.LocalVariables.Count;
             nextFrame += 4 * (args + locals);
@@ -236,6 +236,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             r.BaseStream.Position += 5;
             return true;
         }
+        if (!literal && TryIndexPoolSlot(il, r, targets, method, value)) return true;
         if (!literal && next == 0x6f && TryRangeBoundary(il, r, method, value)) return true;
         if (!literal && TryConstantMetaspriteDraw(il, r, targets, value, method)) return true;
         if (TryConstantRandom(il, r, targets, value, literal, method)) return true;
@@ -963,6 +964,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         }
         Frame f = Register(target);
         calls[caller].Add(target);
+        if (UsesNativeIndexPool(target)) { CallIndexPool(target); return; }
         if (UsesStackOneWay(target))
         {
             Code($"jsr {Name(target)}|tsc|clc|adc #$001c|tcs");
