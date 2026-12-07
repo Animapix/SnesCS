@@ -5,46 +5,80 @@ sealed partial class Translator
 {
     bool EmitNumberTiles(MethodBase method, Frame frame)
     {
-        if (method.Name != "WriteNumberTiles" || !method.IsStatic ||
+        bool tilemap = method.DeclaringType!.FullName == "SuperNes.Tilemap";
+        Type[] staticArgs = [typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(bool), typeof(int), typeof(int)];
+        Type[] instanceArgs = [typeof(int), typeof(int), typeof(int), typeof(int), typeof(bool)];
+        if (method.Name != (tilemap ? "WriteNumber" : "WriteNumberTiles") || method.IsStatic == tilemap ||
             method is not MethodInfo info || info.ReturnType != typeof(bool) ||
-            !method.GetParameters().Select(p => p.ParameterType).SequenceEqual(
-                new[] { typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(bool), typeof(int), typeof(int) }))
+            !method.GetParameters().Select(p => p.ParameterType).SequenceEqual(tilemap ? instanceArgs : staticArgs))
             return false;
 
+        var fields = Fields(method.DeclaringType);
+        int Offset(string name, Type type) => 4 * Array.FindIndex(fields, field => field.Name == name && field.FieldType == type);
+        int loaded = Offset("fontLoaded", typeof(bool)), pages = Offset("pages", typeof(int));
+        int map = Offset("textMap", typeof(int)), size = Offset("cellPixels", typeof(int));
+        if (tilemap && (loaded < 0 || pages < 0 || map < 0 || size < 0)) return false;
+        string Field(int offset) => $"${0x7e0000 + offset:x6},x";
         string Arg(int i, int word = 0) => Hex(frame.Base + i * 4 + word);
+        string column = tilemap ? "$18" : Arg(1);
         string invalid = Fresh(), overflow = Fresh();
         string magnitude = Fresh(), scan = Fresh(), found = Fresh(), pad = Fresh();
         string padding = Fresh(), sign = Fresh(), digits = Fresh(), subtract = Fresh(), digit = Fresh();
         string next = Fresh(), hashes = Fresh(), powers = Fresh();
 
         Code($"lda {Arg(1,2)}|ora {Arg(2,2)}|ora {Arg(4,2)}"); Require("beq", invalid);
-        Code($"lda {Arg(1)}|cmp #$0020"); Require("bcc", invalid);
+        if (tilemap)
+        {
+            string fontReady = Fresh();
+            Code($"ldx {Arg(0)}|lda.l {Field(loaded)}"); Require("bne", invalid);
+            Code($"lda {Arg(1)}|and #$001f|sta $18");
+            Code($"lda {Arg(1)}|lsr|lsr|lsr|lsr|lsr|cmp.l {Field(pages)}"); Require("bcc", invalid);
+            Code($"asl|asl|asl|asl|asl|asl|asl|asl|asl|asl|clc|adc.l {Field(map)}|sta $1a");
+            Code($"lda.l {Field(size)}|cmp #$0010|bne {fontReady}|lda #$2020|bra {fontReady}_store|{fontReady}:|lda #$0000|{fontReady}_store:|sta $14");
+        }
+        else
+        {
+            Code($"lda {Arg(1)}|cmp #$0020"); Require("bcc", invalid);
+            Code($"lda {Arg(7)}|xba|and #$ff00|ora {Arg(6)}|sta $14");
+        }
         Code($"lda {Arg(2)}|cmp #$0020"); Require("bcc", invalid);
         Code($"lda {Arg(4)}"); Require("bne", invalid);
-        Code($"lda #$0020|sec|sbc {Arg(1)}|cmp {Arg(4)}"); Require("bcs", invalid);
+        Code($"lda #$0020|sec|sbc {column}|cmp {Arg(4)}"); Require("bcs", invalid);
 
         // Configure the sequential tilemap write. A word store writes both the tile and its attributes.
-        Code($"lda {Arg(2)}|asl|asl|asl|asl|asl|clc|adc {Arg(1)}|clc|adc {Arg(0)}|tay");
+        string mapAddress = tilemap ? "$1a" : Arg(0);
+        Code($"lda {Arg(2)}|asl|asl|asl|asl|asl|clc|adc {column}|clc|adc {mapAddress}|tay");
         Code("sep #$20|lda #$80|sta $2115|rep #$20|sty $2116");
-        Code($"lda {Arg(7)}|xba|and #$ff00|ora {Arg(6)}|sta $14");
 
         // Unsigned magnitude represents Int32.MinValue exactly.
         Code($"stz $12|lda {Arg(3)}|sta $08|lda {Arg(3,2)}|sta $0a|bpl {magnitude}");
         Code("inc $12|lda #$0000|sec|sbc $08|sta $08|lda #$0000|sbc $0a|sta $0a");
-        Code($"{magnitude}:|ldx #$0000|lda #$000a|sta $10");
         string low = powers + "_low", high = powers + "_high";
+        string scanWide = Fresh(), scanWord = Fresh();
+        Code($"{magnitude}:|lda $0a|bne {scanWide}|ldx #$0014|lda #$0005|sta $10|bra {scanWord}");
+        Code($"{scanWide}:|ldx #$0000|lda #$000a|sta $10");
         Code($"{scan}:|lda $0a|cmp.l {high},x|bcc {next}|bne {found}|lda $08|cmp.l {low},x|bcs {found}");
-        Code($"{next}:|cpx #$0024|beq {found}|inx|inx|inx|inx|dec $10|bra {scan}");
+        Code($"{next}:|inx|inx|inx|inx|dec $10|bra {scan}");
+        Code($"{scanWord}:|cpx #$0024|beq {found}|lda $08|cmp.l {low},x|bcs {found}|inx|inx|inx|inx|dec $10|bra {scanWord}");
         Code($"{found}:|lda $10|clc|adc $12|sta $16|lda {Arg(4)}|sec|sbc $16"); Require("bcs", overflow);
         Code($"tay|lda {Arg(5)}|beq {pad}|lda $12|beq {pad}|lda #$000d|clc|adc $14|sta $2118");
         Code($"{pad}:|cpy #$0000|beq {sign}|lda {Arg(5)}|beq {padding}|lda #$0010");
         Code($"{padding}:|clc|adc $14|{padding}_loop:|sta $2118|dey|bne {padding}_loop");
         Code($"{sign}:|lda {Arg(5)}|bne {digits}|lda $12|beq {digits}|lda #$000d|clc|adc $14|sta $2118");
 
-        Code($"{digits}:|lda.l {low},x|sta $0c|lda.l {high},x|sta $0e|ldy #$0010");
+        string wordDigits = Fresh(), wordSubtract = Fresh(), wordDigit = Fresh(), done = Fresh();
+        Code($"{digits}:|cpx #$0018|bcs {wordDigits}|lda.l {low},x|sta $0c|lda.l {high},x|sta $0e|ldy #$0010");
         Code($"{subtract}:|lda $08|sec|sbc $0c|sta $16|lda $0a|sbc $0e|bcc {digit}");
         Code($"sta $0a|lda $16|sta $08|iny|bra {subtract}");
-        Code($"{digit}:|tya|clc|adc $14|sta $2118|inx|inx|inx|inx|dec $10|bne {digits}");
+        Code($"{digit}:|tya|clc|adc $14|sta $2118|inx|inx|inx|inx|dec $10|bne {digits}|bra {done}");
+
+        // Once the current place is 1000 or less, the remainder fits in one word.
+        // Subtract eight places at once when possible, then finish the digit.
+        string small = Fresh();
+        Code($"{wordDigits}:|lda.l {low},x|sta $0c|asl|asl|asl|sta $16|ldy #$0010|lda $08");
+        Code($"cmp $16|bcc {wordSubtract}|sbc $16|ldy #$0018");
+        Code($"{wordSubtract}:|sec|sbc $0c|bcc {small}|iny|bra {wordSubtract}");
+        Code($"{small}:|adc $0c|sta $08|tya|clc|adc $14|sta $2118|inx|inx|inx|inx|dec $10|bne {wordDigits}|{done}:");
         Code("lda #$0001|sta $00|stz $02|rts");
         Code($"{overflow}:|ldy {Arg(4)}|lda #$0003|clc|adc $14|{hashes}:|sta $2118|dey|bne {hashes}");
         Code($"{invalid}:|stz $00|stz $02|rts");

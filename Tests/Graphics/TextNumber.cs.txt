@@ -24,6 +24,8 @@ static class Game
         if (Text.WriteNumberTiles(0x4000, 0, 4, 100, 2, false, 0, 0)) return;
         if (Text.WriteNumberTiles(0x4000, 31, 4, 5, 2, false, 0, 0)) return;
         if (!Text.WriteNumberTiles(0x4000, 0, 5, int.MaxValue, 10, false, 32, 32)) return;
+        if (!Text.WriteNumberTiles(0x4000, 0, 6, 199999, 6, false, 0, 0)) return;
+        if (!Text.WriteNumberTiles(0x4000, 0, 7, 65535, 5, false, 0, 0)) return;
         if (heap != (Bus.Read8(4) | (Bus.Read8(5) << 8))) return;
         Bus.Write8(0x7f0000, 0xaa);
     }

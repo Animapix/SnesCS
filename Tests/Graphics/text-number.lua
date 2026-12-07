@@ -1,4 +1,4 @@
-local expected = {"   0", "-007", "-2147483648", " 99", "##", "2147483647"}
+local expected = {"   0", "-007", "-2147483648", " 99", "##", "2147483647", "199999", "65535"}
 emu.addMemoryCallback(function(_, marker)
     if marker ~= 0xaa then return end
     for i, line in ipairs(expected) do
