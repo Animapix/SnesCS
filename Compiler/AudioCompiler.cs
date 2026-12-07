@@ -5,12 +5,13 @@ using System.Text;
 // Image ARAM chargée à $0200. Pilote SPC700, répertoire DSP à $0300, données à $0700.
 static class AudioCompiler
 {
-    public static byte[] Construire(string project, string sdk, IReadOnlyList<string> files)
+    public static byte[] Construire(string project, string sdk, IReadOnlyList<string> files, bool groupMixer)
     {
         byte[] image=new byte[0x500];
-        string source = ProjectFiles.CustomAudioDriver(project) ?? Path.Combine(sdk, "Native", "driver.spc");
+        string source = ProjectFiles.CustomAudioDriver(project) ?? Path.Combine(sdk, "Native", groupMixer ? "driver-mixer.spc" : "driver.spc");
         byte[] driver=Asar.Assembler(sdk,source);
-        if(driver.Length is 0 or >256) throw new InvalidDataException($"{source} : le pilote doit tenir dans $0200-$02FF.");
+        if(driver.Length == 0 || (!groupMixer && driver.Length > 256)) throw new InvalidDataException($"{source} : le pilote doit tenir dans $0200-$02FF.");
+        if (groupMixer) Array.Resize(ref image, Math.Max(image.Length, driver.Length));
         driver.CopyTo(image,0);
         using var output=new MemoryStream();
         output.Write(image);

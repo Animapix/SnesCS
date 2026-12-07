@@ -1,0 +1,49 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Audio.Initialize();
+        var map = new Tilemap(8);
+        if (!map.Load("window-font.png", 1) || !map.LoadFont("window-font.png")) return;
+        Ppu.SetMainScreenLayers(Layer.BG1);
+        map.WriteText(2, 4, "A2 - VOLUME PAR GROUPE");
+        map.WriteText(2, 8, "A  MUSIQUE 50%");
+        map.WriteText(2,10, "X  MUSIQUE 100%");
+        map.WriteText(2,12, "Y  MUSIQUE MUETTE");
+        map.WriteText(2,14, "B  JOUER LE BRUITAGE");
+        Video.SetBrightness(15);
+        Music.Play("Sounds/Chord.mid", true);
+        Music.Update();
+        Audio.Play("Sounds/envelope-tone.wav");
+        Bus.Write8(0x7f0000, 1);
+        Bus.Write8(0x7f0000, 2);
+        Music.SetVolume(64);
+        Bus.Write8(0x7f0000, 3);
+        SoundEffects.SetVolume(0);
+        Bus.Write8(0x7f0000, 4);
+        Music.SetVolume(128);
+        Bus.Write8(0x7f0000, 5);
+        SoundEffects.SetVolume(128);
+        Audio.StopVoice(7);
+        Music.SetVolume(64);
+        Music.Stop();
+        Music.Play("Sounds/Chord.mid", true);
+        Music.Update();
+        Bus.Write8(0x7f0000, 6);
+        Music.SetVolume(128);
+        var pad = new Controller();
+        while (true)
+        {
+            SnesConsole.WaitForFrame();
+            Music.Update();
+            pad.Read();
+            if (pad.IsButtonPressed(Button.A)) Music.SetVolume(64);
+            if (pad.IsButtonPressed(Button.X)) Music.SetVolume(128);
+            if (pad.IsButtonPressed(Button.Y)) Music.SetVolume(0);
+            if (pad.IsButtonPressed(Button.B)) Audio.Play("Sounds/envelope-tone.wav");
+        }
+    }
+}

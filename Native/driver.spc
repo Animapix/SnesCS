@@ -2,6 +2,9 @@ norom
 org $000000
 arch spc700
 base $0200
+if defined("group_mixer")
+call mixer_init
+endif
 mov x,$f4
 mov $f4,x
 ; Timer 0 counts at 8 kHz. Publish a 100 Hz clock on output port 2.
@@ -40,6 +43,18 @@ beq stage_attack
 and a,#$c0
 cmp a,#$40
 beq play_stereo
+if defined("group_mixer")
+mov a,$f7
+cmp a,#$20
+bne check_group
+jmp mixer_pan
+check_group:
+and a,#$fe
+cmp a,#$d0
+bne raw_register
+jmp mixer_group
+raw_register:
+endif
 mov $f2,$f5
 mov $f3,$f6
 ack:
@@ -90,11 +105,15 @@ mov a,x
 xcn a
 mov x,a
 ; Commit both levels before key-on.
+if defined("group_mixer")
+call mixer_note
+else
 mov $f2,x
 mov $f3,$06
 inc x
 mov $f2,x
 mov $f3,$f6
+endif
 inc x
 mov $f2,x
 mov $f3,$02
@@ -131,3 +150,149 @@ jmp ack
 
 voice_masks:
 db $01,$02,$04,$08,$10,$20,$40,$80
+
+if defined("group_mixer")
+; The DSP directory occupies $0300-$06ff. Place the optional mixer after it;
+; AudioCompiler appends BRR samples after the assembled image.
+assert pc() <= $0300
+org $000500
+base $0700
+mixer_init:
+mov $09,#$80
+mov $0a,#$80
+mov $0b,#$70
+mov x,#$73
+mov a,#0
+mixer_clear:
+mov $20+x,a
+dec x
+bpl mixer_clear
+ret
+
+; X = voice register base. Keep both original levels and an initialized flag.
+mixer_note:
+mov a,$06
+mov $20+x,a
+mov a,$f6
+mov $21+x,a
+mov a,#1
+mov $22+x,a
+; An unset attenuation flag means unity. Both channels can be copied directly.
+mov a,$23+x
+bne mixer_note_scaled
+mov $f2,x
+mov $f3,$06
+inc x
+mov $f2,x
+mov $f3,$f6
+ret
+mixer_note_scaled:
+; The low byte of twice (gain XOR $80) is twice the DSP gain.
+asl a
+mov $0e,a
+push y
+mov y,a
+mov a,$20+x
+mul ya
+mov $f2,x
+mov $f3,y
+inc x
+mov y,$0e
+mov a,$20+x
+mul ya
+mov $f2,x
+mov $f3,y
+pop y
+ret
+; Scale only managed volume writes. Y is the published timer accumulator.
+mixer_channel:
+cmp x,$0b
+bcs mixer_effect_gain
+mov a,$09
+bra mixer_scale
+mixer_effect_gain:
+mov a,$0a
+mixer_scale:
+cmp a,#$80
+beq mixer_unity
+asl a
+push y
+mov y,a
+mov a,$20+x
+mul ya
+mov a,y
+pop y
+bra mixer_write
+mixer_unity:
+mov a,$20+x
+mixer_write:
+mov $f2,x
+mov $f3,a
+ret
+
+mixer_pan:
+mov x,$f5
+mov a,$f6
+mov $20+x,a
+call mixer_channel
+mov a,x
+and a,#$f0
+mov x,a
+mov a,#1
+mov $22+x,a
+jmp ack
+
+mixer_group:
+mov a,$f5
+xcn a
+mov $0b,a
+mov a,$f7
+and a,#1
+bne mixer_effects
+mov a,$f6
+cmp a,$09
+beq mixer_done
+mov $09,a
+mov $0c,$0b
+mov x,#0
+bra mixer_prepare
+mixer_effects:
+mov a,$f6
+cmp a,$0a
+beq mixer_done
+mov $0a,a
+mov $0c,#$80
+mov x,$0b
+mixer_prepare:
+mov a,$f6
+eor a,#$80
+mov $0d,a
+mixer_loop:
+mov a,$0d
+mov $23+x,a
+mov a,$22+x
+beq mixer_next
+mov a,$0d
+bne mixer_group_scaled
+mov a,$20+x
+mov $f2,x
+mov $f3,a
+inc x
+mov a,$20+x
+mov $f2,x
+mov $f3,a
+bra mixer_group_advance
+mixer_group_scaled:
+call mixer_note_scaled
+mixer_group_advance:
+dec x
+mixer_next:
+mov a,x
+clrc
+adc a,#$10
+mov x,a
+cmp x,$0c
+bne mixer_loop
+mixer_done:
+jmp ack
+endif

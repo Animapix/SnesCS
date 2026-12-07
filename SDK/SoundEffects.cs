@@ -5,6 +5,10 @@ namespace SuperNes;
 /// <summary>Arbitrates requested WAV effects on the reserved DSP voices.</summary>
 public static class SoundEffects
 {
+    /// <summary>Sets the level of active and future sounds on the reserved effect voices. Requires the standard driver.</summary>
+    /// <param name="level">0 mutes, 64 halves each channel, and 128 restores the original levels.</param>
+    public static void SetVolume(int level) => Audio.SetGroupVolume(1, level);
+
 #if SNES_TWO_EFFECT_VOICES
     /// <summary>Number of DSP voices reserved for arbitration by this build.</summary>
     public const int VoiceCount = 2;

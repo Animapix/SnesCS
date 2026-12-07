@@ -546,6 +546,14 @@ Une cadence répartit du travail sur plusieurs mises à jour du jeu. Elle démar
 - `bool Play(int voice, string fileName, int pitch, int volume)` — Joue le WAV désigné par son chemin relatif au projet. Les paramètres de lecture sont identiques à ceux de la surcharge numérique. Renvoie `false` pour un descripteur d’un autre type.
 - `void StopVoices(int voiceMask)` — Envoie un arrêt aux voix indiquées par le masque. Le bit n sélectionne la voix n.
 
+### Volume de la musique et des bruitages
+
+Après `Audio.Initialize()`, `Music.SetVolume(level)` règle les voix musicales. `SoundEffects.SetVolume(level)` règle la ou les voix réservées aux effets. Les deux groupes démarrent à 128. Les valeurs sont bornées entre 0 (muet) et 128 (volume initial). À 64, chaque canal reçoit la moitié de son amplitude initiale, arrondie vers le bas. Le réglage conserve le panoramique et agit sur les notes en cours et les suivantes. La lecture continue même à zéro.
+
+Appelez ces méthodes au changement de volume. Le pilote SPC700 standard applique le gain sans mise à jour par image. Le compilateur inclut le mixeur quand la ROM utilise cette API. Les écritures DSP directes par `Audio.WriteRegister` contournent le mixeur.
+
+Dans la ROM PAL de test, Mesen mesure environ 0,72 ms pour atténuer trois voix musicales, 0,38 ms pour couper une voix de bruitage et 0,59 ms pour rétablir les trois voix musicales. Sur un test de déclenchement séparé, le même bruitage à plein volume coûte 0,542 ms avec le pilote standard. Avec le mixeur, il coûte 0,583 ms avec la musique à 100 % et 0,579 ms avec la musique à 50 %, soit environ 0,04 ms de surcoût par déclenchement. Ces mesures incluent l’attente de la réponse du SPC700.
+
 ### Enveloppe matérielle par note
 
 `Audio.PlayWithEnvelope(path, voice, attack, decay = 0, sustainLevel = 7, sustainRate = 0, pitch = 4096, volume = 80)` lance un WAV. Le DSP applique l’enveloppe dès le début de la note. Les valeurs sont des indices matériels. Une valeur d’enveloppe hors plage ou une ressource reconnue d’un autre type fait renvoyer `false` avant tout déclenchement.

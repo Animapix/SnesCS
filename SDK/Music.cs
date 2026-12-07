@@ -3,6 +3,10 @@ namespace SuperNes;
 
 public static class Music
 {
+    /// <summary>Sets the music group level for active and future notes. Requires the standard driver.</summary>
+    /// <param name="level">0 mutes, 64 halves each channel, and 128 restores the original levels.</param>
+    public static void SetVolume(int level) => Audio.SetGroupVolume(0, level);
+
     static int start, position, frame, activeVoices;
     static bool looping;
     static int clockRate, lastTick, remainder, nextEvent;

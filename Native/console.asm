@@ -398,6 +398,21 @@ audio_commit_wait:
  bne audio_commit_wait
  rts
 
+; Group, first effect voice, and absolute gain (0..128).
+audio_group_volume:
+ sep #$20
+ lda $0000,x
+ ora #$d0
+ sta $2143
+ lda $0004,x
+ sta $2141
+ lda $0008,x
+ sta $2142
+ jsr audio_commit_register
+ stz $2143
+ rep #$20
+ rts
+
 ; Standard driver MIDI command: stage sample/pitch low, then commit pitch high/volume.
 ; The second acknowledgement follows KON. Restore the ordinary register-write mode.
 audio_play_note:

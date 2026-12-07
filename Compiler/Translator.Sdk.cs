@@ -207,6 +207,17 @@ sealed partial class Translator
             Code($"ldx #{Hex(f.Base)}|jsr audio_play_stereo_note|rts");
             return true;
         }
+        if (type == "SuperNes.Audio" && m.Name == "SendGroupLevel")
+        {
+            if (!assets.UsesStandardAudioDriver) throw new NotSupportedException("Group volume requires the standard SPC700 audio driver.");
+            Code($"ldx #{Hex(f.Base)}|jsr audio_group_volume|rts");
+            return true;
+        }
+        if (type == "SuperNes.Audio" && m.Name == "WritePanRegister" && assets.UsesStandardAudioDriver)
+        {
+            Code($"sep #$20|lda #$20|sta $2143|lda {Hex(f.Base)}|sta $2141|lda {Hex(f.Base+4)}|sta $2142|jsr audio_commit_register|stz $2143|rep #$20|rts");
+            return true;
+        }
         if (type == "SuperNes.Audio" && m.Name == "WriteRegister")
         {
             // The port pair receives the DSP register and value before the token is published.

@@ -89,6 +89,18 @@ public static class Audio
         WriteRegister(0x5c, 0); WriteRegister(0x4c, 1 << (voice & 7));
     }
 
+    internal static void SetGroupVolume(int group, int level)
+    {
+        int gain = level < 0 ? 0 : level > 128 ? 128 : level;
+        SendGroupLevel(group, 8 - SoundEffects.VoiceCount, gain);
+    }
+
+    static void SendGroupLevel(int group, int firstEffectVoice, int level) =>
+        throw new System.PlatformNotSupportedException();
+
+    // Tag managed pan writes so the optional mixer can retain unscaled levels.
+    static void WritePanRegister(int register, int value) => WriteRegister(register, value);
+
     // Linear balance: keep the louder side at full level. Endpoints avoid multiplication.
     static int ChannelVolume(int volume, int attenuation)
     {
@@ -131,8 +143,8 @@ public static class Audio
     public static void SetPan(int voice, int pan, int volume = 80)
     {
         int v = (voice & 7) << 4;
-        WriteRegister(v, ChannelVolume(volume, pan));
-        WriteRegister(v + 1, pan <= -128 ? 0 : ChannelVolume(volume, -pan));
+        WritePanRegister(v, ChannelVolume(volume, pan));
+        WritePanRegister(v + 1, pan <= -128 ? 0 : ChannelVolume(volume, -pan));
     }
 
     /// <summary>Sends key-off to a single voice.</summary>

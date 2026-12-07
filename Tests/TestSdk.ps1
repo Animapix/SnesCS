@@ -256,6 +256,11 @@ try {
     & $dotnet build SnesGame.csproj -p:SnesRegion=PAL --disable-build-servers --nologo
     if ($LASTEXITCODE) { throw 'Envelope ROM build failed' }
     Test-Rom 'envelope.lua'
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/GroupVolume.cs.txt"))
+    Copy-Item "$PSScriptRoot/Audio/group-volume.lua" .
+    & $dotnet build SnesGame.csproj -p:SnesRegion=PAL --disable-build-servers --nologo
+    if ($LASTEXITCODE) { throw 'Group volume ROM build failed' }
+    Test-Rom 'group-volume.lua'
     Write-Host 'Entiers 32 bits, division, tableaux, champs statiques, appels virtuels et allocations valides.'
     [IO.File]::WriteAllText("$project\Game.cs", 'class Game { static void Main() => System.Console.WriteLine("PC"); }')
     $diagnostic = & $dotnet build SnesGame.csproj --disable-build-servers --nologo

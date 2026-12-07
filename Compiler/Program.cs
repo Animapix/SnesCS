@@ -37,7 +37,7 @@ try
         string project = args[2];
         if (rom.References("install_audio_driver"))
         {
-            byte[] audio=AudioCompiler.Construire(project,args[1],assets.WaveFiles);
+            byte[] audio=AudioCompiler.Construire(project,args[1],assets.WaveFiles,rom.References("audio_group_volume"));
             rom.Define("audio_image_size",audio.Length);
             rom.Emit(File.ReadAllText(Path.Combine(native,"audio.asm")));
             rom.Label("audio_block_table");
