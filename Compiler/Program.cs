@@ -35,6 +35,18 @@ try
         int effectVoices = (int?)assembly.GetType("SuperNes.SoundEffects")?.GetField("VoiceCount")?.GetRawConstantValue() ?? 1;
         var assets = new Resources(args[2],cart,settings[1]=="PAL", args.Length > 4 ? args[4] : null, 8 - effectVoices);
         new Translator(assembly, rom, assets).Generate();
+        if (rom.References("mode7_camera"))
+        {
+            rom.Emit(File.ReadAllText(Path.Combine(native, "mode7-camera.asm")));
+            rom.Label("mode7_camera_sine");
+            var sine = new byte[256 * sizeof(short)];
+            for (int angle = 0; angle < 256; angle++)
+            {
+                short value = (short)Math.Round(256 * Math.Sin(angle * Math.Tau / 256));
+                System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(sine.AsSpan(2 * angle), value);
+            }
+            rom.Data(sine);
+        }
         string project = args[2];
         if (rom.References("install_audio_driver") || rom.References("switch_audio_bank"))
         {

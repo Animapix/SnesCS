@@ -1,0 +1,42 @@
+using SuperNes;
+
+static class Game
+{
+    [RomResource("mode7-board.bin")] static int Board() => 0;
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Ppu.SetMode(7, 0);
+        Ppu.SetMainScreenLayers(Layer.BG1);
+        Bus.Write8(0x211a, 0);
+        Video.LoadVram(Board(), 0, 32768);
+        Palette.SetColor(1, 3, 10, 15);
+        Palette.SetColor(2, 16, 25, 27);
+        Palette.SetColor(3, 31, 0, 0);
+        Palette.SetColor(4, 31, 31, 0);
+        int angle = 0, zoom = 256;
+        Ppu.SetMode7Camera(384, 320, angle, zoom);
+        Video.SetBrightness(15);
+        while (true)
+        {
+            SnesConsole.WaitForFrame();
+            int pad = SnesConsole.ReadController(0);
+            int nextAngle = angle, nextZoom = zoom;
+            if ((pad & Button.Left) != 0) nextAngle--;
+            if ((pad & Button.Right) != 0) nextAngle++;
+            if ((pad & Button.A) != 0 && zoom < 1024) nextZoom += 4;
+            if ((pad & Button.B) != 0 && zoom > 64) nextZoom -= 4;
+            nextAngle &= 255;
+            if (nextAngle != angle || nextZoom != zoom)
+            {
+                angle = nextAngle;
+                zoom = nextZoom;
+                Bus.Write8(0x7f0000, 1);
+                Bus.Write8(0x7f0000, 2);
+                Ppu.SetMode7Camera(384, 320, angle, zoom);
+                Bus.Write8(0x7f0000, 3);
+            }
+        }
+    }
+}

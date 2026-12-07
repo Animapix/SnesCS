@@ -68,6 +68,11 @@ sealed partial class Translator
     {
         string type = m.DeclaringType!.FullName!;
         // Emit a complete fast path; other layouts fall through to the managed body.
+        if (type == "SuperNes.Ppu" && m.Name == "SetMode7Camera")
+        {
+            Code($"ldx #{Hex(f.Base)}|jsr mode7_camera|rts");
+            return true;
+        }
         if (type == "SuperNes.Metasprite" && m.Name == "TryDraw") EmitMetaspriteFastPath(m, f);
         if (type == "SuperNes.CollisionGrid" && m.Name is "MoveX" or "MoveY" or "MoveYOneWay") EmitShortGridMove(m, f);
         if (type == "SuperNes.CollisionGrid" && m.Name == "CellValue" && m.IsPrivate)

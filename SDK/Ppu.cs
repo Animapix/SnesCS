@@ -99,6 +99,20 @@ public static class Ppu
         WriteTwice(0x211d,c); WriteTwice(0x211e,d);
         WriteTwice(0x211f,centerX); WriteTwice(0x2120,centerY);
     }
+    /// <summary>Rotates and zooms a Mode 7 map about a map point centered in a 256 by 224 viewport. Call during blanking, with Mode 7 flipping disabled.</summary>
+    /// <param name="centerX">Horizontal map coordinate in pixels.</param>
+    /// <param name="centerY">Vertical map coordinate in pixels.</param>
+    /// <param name="angle">Clockwise visual rotation, in 256 steps per turn.</param>
+    /// <param name="zoom">Magnification in units of 1/256. 256 is actual size. Values are clamped to 64 through 1024.</param>
+    public static void SetMode7Camera(int centerX, int centerY, int angle, int zoom)
+    {
+        int scale = zoom < 64 ? 64 : zoom > 1024 ? 1024 : zoom;
+        int a = (Subpixel.Cos(angle) << 8) / scale;
+        int b = (Subpixel.Sin(angle) << 8) / scale;
+        SetScroll(0, centerX - 128, centerY - 112);
+        SetMode7Matrix(a, b, -b, a, centerX, centerY);
+    }
+
     /// <summary>Applies a mosaic effect to the selected backgrounds. Bit 0 selects BG1. The block size ranges from 1 to 16 pixels.</summary>
     /// <param name="size">Width and height of each mosaic block in pixels, from 1 to 16.</param>
     /// <param name="layerMask">Backgrounds to apply the effect to. Bits 0 to 3 select BG1 to BG4.</param>
