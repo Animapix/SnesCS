@@ -10,6 +10,9 @@ public sealed class LdtkIntGrid
     /// <summary>Number of rows.</summary>
     public readonly int Rows;
 
+    /// <summary>Side of one authored square cell in pixels.</summary>
+    public readonly int CellSize;
+
     /// <summary>Opens the IntGrid stored in the cartridge.</summary>
     /// <param name="resource">Literal resource key, for example "Levels/World.ldtk#Level_0/IntGrid:Collision".</param>
     public LdtkIntGrid(string resource)
@@ -21,6 +24,7 @@ public sealed class LdtkIntGrid
             Columns = Graphics.ReadInt32(p + 4);
             Rows = Graphics.ReadInt32(p + 8);
             stride = Graphics.ReadInt32(p + 12);
+            CellSize = Graphics.ReadInt32(p + 16);
         }
     }
 

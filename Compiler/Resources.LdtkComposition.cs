@@ -6,6 +6,7 @@ sealed partial class Resources
     int ImportLayerGroup(string file, JsonElement root, JsonElement level, JsonElement layers, string selection, string key)
     {
         string[] parts = selection.Split(':', 2);
+        if (parts[0] == "TagGrid") return PackTagGrid(root, layers, parts[1], key);
         if (parts[0] == "IntGrid")
         {
             var layer = Named(layers, "__identifier", parts[1]);
@@ -16,12 +17,14 @@ sealed partial class Resources
             if (cols <= 0 || rows <= 0 || cols > 1024 || rows > 1024 || values.Length != cols * rows ||
                 values.Any(v => v < 0 || v > ushort.MaxValue))
                 throw new InvalidDataException("Invalid IntGrid dimensions or values (expected 0..65535).");
+            // Older minimal exports still support cell reads without pixel metadata.
+            int cellSize = layer.TryGetProperty("__gridSize", out var gridSize) ? gridSize.GetInt32() : 0;
             bool wide = values.Any(v => v > 255);
-            return Add(key, PackInt32s([PackRows(key, values, rows, cols, wide), cols, rows, wide ? 2 : 1, 0, 0, 11]));
+            return Add(key, PackInt32s([PackRows(key, values, rows, cols, wide), cols, rows, wide ? 2 : 1, cellSize, 0, 11]));
         }
 
         int bg = parts[0] switch { "BG1" => 1, "BG2" => 2, "BG3" => 3,
-            _ => throw new InvalidDataException("Expected BG1:, BG2:, BG3: or IntGrid:.") };
+            _ => throw new InvalidDataException("Expected BG1:, BG2:, BG3:, IntGrid: or TagGrid:.") };
         var requested = parts[1].Split(',').Select(s => s.Trim()).ToArray();
         var remaining = requested.ToHashSet(StringComparer.Ordinal);
         if (remaining.Count != requested.Length || remaining.Contains(""))
@@ -76,6 +79,54 @@ sealed partial class Resources
         }
         if (remaining.Count != 0) throw new InvalidDataException($"Unknown layer(s): {string.Join(", ", remaining)}.");
         return PackComposition(key, bg, w, h, cols8, rows8, cells);
+    }
+
+    // Merge tile tags during compilation so collision queries read a single ROM cell.
+    int PackTagGrid(JsonElement root, JsonElement layers, string selection, string key)
+    {
+        string[] parts = selection.Split(':');
+        if (parts.Length != 2) throw new InvalidDataException("Expected TagGrid:Layer[,Layer]:Tag[,Tag].");
+        var tags = parts[1].Split(',').Select(s => s.Trim()).ToHashSet(StringComparer.Ordinal);
+        if (tags.Contains("")) throw new InvalidDataException("Expected a tile tag.");
+        var defined = new HashSet<string>();
+        int rows = 0, cols = 0, size = 0;
+        int[] cells = null;
+        foreach (string name in parts[0].Split(','))
+        {
+            var layer = Named(layers, "__identifier", name.Trim());
+            int r = Number(layer, "__cHei"), c = Number(layer, "__cWid"), s = Number(layer, "__gridSize");
+            if (r < 1 || r > 1024 || c < 1 || c > 1024 || s <= 0 ||
+                Number(layer, "__pxTotalOffsetX") != 0 || Number(layer, "__pxTotalOffsetY") != 0 ||
+                (cells != null && (rows != r || cols != c || size != s)))
+                throw new InvalidDataException("TagGrid layers need matching dimensions, cell size and zero offsets.");
+            rows = r; cols = c; size = s;
+            cells ??= new int[rows * cols];
+            string tiles = layer.GetProperty("__type").GetString() switch {
+                "Tiles" => "gridTiles", "IntGrid" or "AutoLayer" => "autoLayerTiles",
+                _ => throw new InvalidDataException("TagGrid requires a tile layer.") };
+            var atlas = root.GetProperty("defs").GetProperty("tilesets").EnumerateArray()
+                .Single(t => Number(t, "uid") == Number(layer, "__tilesetDefUid"));
+            var tagged = new HashSet<int>();
+            if (atlas.TryGetProperty("enumTags", out var definitions))
+                foreach (var tag in definitions.EnumerateArray())
+                {
+                    string id = tag.GetProperty("enumValueId").GetString()!;
+                    defined.Add(id);
+                    if (tags.Contains(id)) tagged.UnionWith(tag.GetProperty("tileIds").EnumerateArray().Select(t => t.GetInt32()));
+                }
+            var seen = new HashSet<int>();
+            foreach (var tile in layer.GetProperty(tiles).EnumerateArray().Reverse())
+            {
+                var px = tile.GetProperty("px");
+                int x = px[0].GetInt32(), y = px[1].GetInt32();
+                if (x < 0 || y < 0 || x % s != 0 || y % s != 0 || x/s >= cols || y/s >= rows)
+                    throw new InvalidDataException($"Unaligned or out-of-range tile in {name} at ({x}, {y}).");
+                int i = y / s * cols + x / s;
+                if (seen.Add(i) && tagged.Contains(Number(tile, "t"))) cells[i] = 1;
+            }
+        }
+        if (!tags.IsSubsetOf(defined)) throw new InvalidDataException("Unknown tile tag: " + string.Join(", ", tags.Except(defined)));
+        return Add(key, PackInt32s([PackRows(key, cells!, rows, cols, false), cols, rows, 1, size, 0, 11]));
     }
 
     int PackComposition(string key, int bg, int width, int height, int cols, int rows, int[][] cells)

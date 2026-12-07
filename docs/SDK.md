@@ -9,7 +9,7 @@ Les types publics appartiennent à l’espace de noms `SuperNes`. Les coordonné
 | Initialisation et entrées | [SnesConsole](#snesconsole), [Controller](#controller), [Button](#button), [Input](#input) |
 | Vidéo | [Graphics](#graphics), [Video](#video), [Palette](#palette), [Ppu](#ppu), [Text](#text), [Tilemap](#tilemap) |
 | Import LDtk | [Format](#import-ldtk), [LdtkBackground](#ldtkbackground), [LdtkIntGrid](#ldtkintgrid), [LdtkLayer](#ldtklayer), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
-| Géométrie et sélection spatiale | [Collision](#collision), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
+| Géométrie et sélection spatiale | [Collision](#collision), [CollisionGrid](#collisiongrid), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
 | Tirages pseudo-aléatoires | [GameRandom](#gamerandom) |
 | Cadence | [FrameCadence](#framecadence) |
 | Audio | [Audio](#audio), [Music](#music) |
@@ -232,6 +232,30 @@ Le clip ne charge aucune image et ne réserve aucun emplacement OAM. Les indices
 
 - `bool RectanglesOverlap(int ax, int ay, int widthA, int heightA, int bx, int by, int widthB, int heightB)` — Renvoie true si les deux rectangles alignés sur les axes se recouvrent. Donne le coin supérieur gauche et les dimensions de chaque rectangle dans la même unité. Deux bords qui se touchent ou une dimension nulle ou négative donnent false.
 
+## CollisionGrid
+
+`CollisionGrid` calcule le déplacement autorisé d’une hitbox rectangulaire sur une grille de cases carrées. La case zéro est vide. Toute valeur de case différente de zéro est solide sur ses quatre faces. L’extérieur de la carte est vide.
+
+| Appel | Rôle |
+| --- | --- |
+| `new CollisionGrid(byte[,] cells, int cellSize)` | Utilise le tableau C# indexé par ligne puis colonne. La taille de case est exprimée en pixels. Toute modification du tableau prend effet à la prochaine requête. |
+| `new CollisionGrid(LdtkIntGrid grid)` | Utilise la taille de case enregistrée dans LDtk et lit les valeurs directement en ROM. Aucune copie du niveau en WRAM. |
+| `MoveX(x, y, width, height, dx)` | Renvoie la distance horizontale signée autorisée en pixels. Une valeur positive déplace vers la droite. |
+| `MoveY(x, y, width, height, dy)` | Renvoie la distance verticale signée autorisée en pixels. Une valeur positive déplace vers le bas. |
+
+Les coordonnées sont locales à la grille. La hitbox commence en `(x, y)`, avec des bords droit et inférieur exclus. Un contact exact autorise le glissement le long d’une face. Partir d’une position libre de tout chevauchement. Les méthodes examinent les rangées ou colonnes traversées par le bord avant, y compris si le déplacement dépasse plusieurs cases.
+
+Appliquer la distance renvoyée avant de résoudre le second axe. L’ordre choisi détermine comment la hitbox contourne un coin.
+
+Pour les cases de 8, 16 ou 32 pixels, par exemple, un déplacement d’au plus une case peut atteindre une seule nouvelle rangée ou colonne. Le compilateur optimise ce cas pour les coordonnées usuelles du niveau. Tant que le bord de la hitbox reste dans la même case, aucune cellule de collision n’est lue. Les déplacements plus longs conservent le balayage complet. Le SDK ne lance aucune vérification automatique par image.
+
+```csharp
+x += grid.MoveX(x, y, width, height, dx);
+y += grid.MoveY(x, y, width, height, dy);
+```
+
+Une grille vide autorise le déplacement complet. Une dimension de hitbox nulle ou négative renvoie zéro. Une taille de case absente ou non positive, ou une étendue de grille en pixels supérieure à `int.MaxValue`, renvoie également zéro. Les requêtes réutilisent la grille et ne font aucune allocation.
+
 ## GameRandom
 
 `new GameRandom(int seed = 1234)` crée un générateur indépendant avec huit octets d’état. Toutes les valeurs de graine de type `int` sont acceptées. Deux instances qui reçoivent la même graine puis les mêmes appels produisent la même suite. Pour varier les parties, le jeu peut fournir le nombre d’images écoulées avant le premier appui sur Start.
@@ -407,7 +431,11 @@ Un plan matériel affiche un seul groupe à la fois. Les couleurs et les caract�
 
 ### LdtkIntGrid
 
-`new LdtkIntGrid("chemin.ldtk#niveau/IntGrid:Calque")` ouvre les valeurs entières d’un calque IntGrid, y compris sans tileset. `Rows` et `Columns` donnent les dimensions de la grille. `GetValue(row, column)` lit la valeur LDtk de la case en ROM et renvoie zéro pour une case vide ou hors limites. Les valeurs de 0 à 255 utilisent un octet par case. Au-delà, la grille utilise deux octets par case, jusqu’à 65 535. Les coordonnées sont locales au calque.
+Pour `TagGrid`, les calques `Tiles` fournissent les tuiles peintes et les calques `IntGrid` ou `AutoLayer` fournissent les tuiles générées par les règles LDtk. La limite est de 1 024 cases par axe. Le compilateur signale tout tag demandé qui est absent des planches sélectionnées. Un tag comme `PassThrough` sert de filtre lors de l’import. Le jeu choisit sur quels axes et dans quel sens il interroge la grille.
+
+`new LdtkIntGrid("chemin.ldtk#niveau/TagGrid:Terrain,Deco:Solid,PassThrough")` ouvre une grille binaire préparée à la compilation. Une case vaut 1 si la tuile supérieure d’au moins un des calques sélectionnés porte un des tags demandés. Les autres cases valent 0. Les calques doivent partager les mêmes dimensions et la même taille de case, avec un décalage nul. Cette grille peut être passée directement à `CollisionGrid`.
+
+`new LdtkIntGrid("chemin.ldtk#niveau/IntGrid:Calque")` ouvre les valeurs entières d’un calque IntGrid, y compris sans tileset. `Rows` et `Columns` donnent les dimensions de la grille. `CellSize` donne le côté d’une case en pixels (zéro si la métadonnée est absente). `GetValue(row, column)` lit la valeur LDtk de la case en ROM et renvoie zéro pour une case vide ou hors limites. Les valeurs de 0 à 255 utilisent un octet par case. Au-delà, la grille utilise deux octets par case, jusqu’à 65 535. Les coordonnées sont locales au calque.
 
 ### LdtkLayer
 

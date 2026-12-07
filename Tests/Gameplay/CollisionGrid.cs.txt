@@ -1,0 +1,64 @@
+using SuperNes;
+
+static class Game
+{
+    static bool Check(CollisionGrid grid)
+    {
+        if (grid.MoveX(0, 10, 4, 4, 60) != 16 || grid.MoveX(45, 10, 3, 5, -40) != -15 ||
+            grid.MoveY(20, -14, 3, 4, 80) != 20 || grid.MoveY(20, 45, 3, 4, -80) != -25) return false;
+        // Exact contact, a subsequent push, moving away, and sliding along a corner.
+        if (grid.MoveX(0, 10, 4, 2, 16) != 16 || grid.MoveX(16, 10, 4, 2, 1) != 0 ||
+            grid.MoveX(16, 10, 4, 2, -3) != -3 || grid.MoveX(0, 0, 2, 10, 60) != 60 ||
+            grid.MoveY(10, -5, 10, 2, 40) != 40) return false;
+        // A wide box must also test cells between its corners.
+        if (grid.MoveY(-12, 0, 56, 1, 50) != 9 || grid.MoveX(-25, 30, 5, 1, 40) != 20 ||
+            grid.MoveY(-10, 29, 10, 1, 5) != 5 || grid.MoveY(-9, 29, 10, 1, 5) != 0) return false;
+        int x = grid.MoveX(0, 0, 10, 10, 15);
+        if (x != 15 || grid.MoveY(x, 0, 10, 10, 20) != 0) return false;
+        return grid.MoveX(0, 0, 0, 2, 4) == 0 && grid.MoveY(0, 0, 2, -1, 4) == 0 &&
+            grid.MoveX(0, 10, 1, 1, int.MaxValue) == 19 &&
+            grid.MoveX(int.MaxValue, 10, 1, 1, int.MinValue) == 30 - int.MaxValue &&
+            grid.MoveX(int.MinValue, 30, 1, 1, int.MaxValue) == int.MaxValue &&
+            grid.MoveY(65536, 0, 1, 1, 123) == 123;
+    }
+
+    // The solid cell (row 1, column 2) is in the middle of the tested edge.
+    static bool ShortMoves(CollisionGrid grid, int size)
+    {
+        int wall = size * 2;
+        return grid.MoveX(wall - 5, 0, 3, size * 3, 5) == 2 &&
+            grid.MoveX(wall - 5, 0, 3, size * 3, 2) == 2 &&
+            grid.MoveX(wall + size + 2, 0, 3, size * 3, -5) == -2 &&
+            grid.MoveX(wall + size, size, 1, 1, -1) == 0 &&
+            grid.MoveY(size, size - 5, size * 3, 3, 5) == 2 &&
+            grid.MoveY(size, wall + 2, size * 3, 1, -5) == -2 &&
+            grid.MoveY(wall, wall, 1, 1, -1) == 0 &&
+            grid.MoveX(0, 0, 1, 1, -size) == -size &&
+            grid.MoveY(0, size * 4, size * 9, 1, size) == size;
+    }
+
+    static void Main()
+    {
+        var cells = new byte[4,5];
+        cells[1,2] = 2;
+        cells[3,0] = 1;
+        var grid = new CollisionGrid(cells, 10);
+        var layer = new LdtkIntGrid("CollisionGrid.ldtk#Room/IntGrid:Walls");
+        if (layer.CellSize != 10 || layer.GetValue(1, 2) != 300 || !Check(grid) ||
+            !Check(new CollisionGrid(layer))) return;
+        if (!ShortMoves(new CollisionGrid(cells, 8), 8) ||
+            !ShortMoves(new CollisionGrid(cells, 32), 32) ||
+            !ShortMoves(new CollisionGrid(new LdtkIntGrid("CollisionGrid.ldtk#Room/IntGrid:Wide")), 16))
+            return;
+        cells[1,2] = 0;
+        if (grid.MoveX(0, 10, 4, 4, 60) != 60) return;
+        var empty = new CollisionGrid(new byte[0,2], 8);
+        if (empty.MoveY(0, 0, 3, 3, -36) != -36) return;
+        var invalid = new CollisionGrid(cells, 0);
+        if (invalid.MoveX(0, 0, 1, 1, 7) != 0) return;
+        var tags = new LdtkIntGrid("CollisionGrid.ldtk#Room/TagGrid:Ground,Decor:Solid,Platform");
+        if (tags.CellSize != 16 || tags.GetValue(0, 0) != 1 || tags.GetValue(0, 1) != 1 ||
+            tags.GetValue(0, 2) != 0) return;
+        Bus.Write8(0x7f0000, 0xaa);
+    }
+}
