@@ -72,6 +72,10 @@ try {
     Copy-Item "$PSScriptRoot\Graphics\tilemap.lua" tilemap.lua
     Build-Rom
     Test-Rom 'tilemap.lua'
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/ScreenFade.cs.txt"))
+    Copy-Item "$PSScriptRoot/Graphics/screen-fade.lua" .
+    Build-Rom
+    Test-Rom 'screen-fade.lua'
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/ButtonRepeat.cs.txt"))
     Copy-Item "$PSScriptRoot/Gameplay/button-repeat.lua" .
     Build-Rom

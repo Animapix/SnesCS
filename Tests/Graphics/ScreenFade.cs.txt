@@ -1,0 +1,25 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        var fade = new ScreenFade();
+        fade.Start(20, -1);
+        Run(fade);
+        fade.Start(0, 3);
+        Run(fade);
+        fade.Start(5, 5);
+        Run(fade);
+        Bus.Write8(0x7f0000, 0xaa);
+    }
+
+    static void Run(ScreenFade fade)
+    {
+        do
+        {
+            SnesConsole.WaitForFrame();
+        } while (!fade.Advance());
+    }
+}

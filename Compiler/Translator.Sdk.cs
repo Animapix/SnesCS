@@ -42,6 +42,27 @@ sealed partial class Translator
         return new[] { "Columns", "Rows", "rowTable", "wideCells" }.All(fields.Contains);
     }
 
+    bool EmitScreenFade(MethodBase method, Frame frame)
+    {
+        if (method.IsStatic || method.Name != "Advance" || method.GetParameters().Length != 0 ||
+            method is not MethodInfo info || info.ReturnType != typeof(bool)) return false;
+        var fields = Fields(method.DeclaringType!);
+        int level = Array.FindIndex(fields, field => field.Name == "level" && field.FieldType == typeof(int));
+        int target = Array.FindIndex(fields, field => field.Name == "target" && field.FieldType == typeof(int));
+        if (level < 0 || target < 0) return false;
+
+        // Start clamps both values to 0..15. Write only INIDISP's byte,
+        // then keep the comparison and the next level in the accumulator.
+        string brightness = $"${0x7e0000 + 4 * level:x6},x";
+        string destination = $"${0x7e0000 + 4 * target:x6},x";
+        string finished = Fresh(), increase = Fresh(), store = Fresh();
+        Code($"ldx {Hex(frame.Base)}|lda.l {brightness}|sep #$20|sta $2100|rep #$20");
+        Code($"cmp.l {destination}|beq {finished}|bcc {increase}|dec|bra {store}|{increase}:|inc");
+        Code($"{store}:|sta.l {brightness}|stz $00|stz $02|rts");
+        Code($"{finished}:|lda #$0001|sta $00|stz $02|rts");
+        return true;
+    }
+
     // Use the ordinary IL body when no specialized implementation applies.
     bool EmitSdkBody(MethodBase m, Frame f)
     {
@@ -63,6 +84,7 @@ sealed partial class Translator
         }
         if (m == rangeDrawMethod) { EmitSpriteRangeDraw(m); return true; }
         if (type == "SuperNes.SpriteRange" && m.Name == "EndFrame") return EmitSpriteRangeEnd(m, f);
+        if (type == "SuperNes.ScreenFade" && EmitScreenFade(m, f)) return true;
         if (UsesNativeIndexPool(m)) { EmitIndexPool(m); return true; }
         if ((type is "SuperNes.Controller" or "SuperNes.InputActions") && EmitInputQuery(m, f)) return true;
         if (type == "SuperNes.GameRandom") return EmitGameRandom(m, f);

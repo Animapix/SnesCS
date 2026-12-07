@@ -20,7 +20,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     {
         int address=nextFrame;
         nextFrame+=4;
-        if(nextFrame>0x1000) throw new NotSupportedException("Mémoire des champs statiques épuisée.");
+        if(nextFrame>FrameLimit) throw new NotSupportedException("Mémoire des champs statiques épuisée.");
         return address;
     }
     void InitializeType(Type type,MethodBase caller)
@@ -33,6 +33,8 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         Call(caller,ctor,"call");
         rom.Label(done);
     }
+    // Frames grow up from OAM while the hardware stack grows down from $1fff.
+    const int FrameLimit = 0x1800;
     int nextFrame = 0x0420;
     int StaticAddress(FieldInfo field)
     {
@@ -111,7 +113,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             int locals = UsesNativeAreaTraversal(m) || UsesNativeTileLookup(m) ? 0 : body.LocalVariables.Count;
             nextFrame += 4 * (args + locals);
         }
-        if (nextFrame > 0x1000) throw new NotSupportedException("MÃ©moire des cadres de mÃ©thodes Ã©puisÃ©e.");
+        if (nextFrame > FrameLimit) throw new NotSupportedException("MÃ©moire des cadres de mÃ©thodes Ã©puisÃ©e.");
         frames.Add(m, frame);
         calls[m] = [];
         pending.Enqueue(m);
@@ -167,7 +169,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             visiting.Remove(m);
             return lengths[m] = 4 * frames[m].Body.MaxStackSize + 8 + below;
         }
-        if (StackBytes(main) > 4096) throw new NotSupportedException("Pile matÃ©rielle insuffisante.");
+        if (StackBytes(main) > Math.Min(4096, 0x2000 - nextFrame - 8)) throw new NotSupportedException("Pile matÃ©rielle insuffisante.");
     }
     static FieldInfo[] Fields(Type t)
     {
