@@ -177,7 +177,8 @@ sealed partial class Translator
             Code($"ldx #{Hex(f.Base)}|jsr set_sprite|rts");
             return true;
         }
-        if (type == "SuperNes.SoundEffects" && m.Name is "Request" or "Update") return EmitSoundEffects(m, f);
+
+        if (type == "SuperNes.SoundEffects" && m.Name is "Request" or "Update") return EmitSoundEffects(m, f) || EmitDualEffects(m, f);
         if (type == "SuperNes.Audio" && m.Name == "WriteRegister")
         {
             // The port pair receives the DSP register and value before the token is published.

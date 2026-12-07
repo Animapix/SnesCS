@@ -60,7 +60,7 @@ public static class Music
         return false;
     }
 
-    /// <summary>Dispatches due notes on voices 0 to 6. Call after WaitForFrame. The standard SPC700 driver keeps time between calls. A custom driver advances the sequence by one frame per call.</summary>
+    /// <summary>Dispatches due notes on voices 0 to 6 by default, or 0 to 5 when two sound effect voices are reserved. Call after WaitForFrame. The standard SPC700 driver keeps time between calls. A custom driver advances the sequence by one frame per call.</summary>
     public static void Update()
     {
         if(position==0) return;

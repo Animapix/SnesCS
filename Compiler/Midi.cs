@@ -6,7 +6,7 @@ using System.Buffers.Binary;
 static class Midi
 {
     record Event(long Tick,int Order,int Status,int A,int B);
-    public static byte[] Convertir(byte[] data,bool pal, (int Sample,int Root)[] bank=null)
+    public static byte[] Convertir(byte[] data,bool pal, (int Sample,int Root)[] bank=null, int musicVoices=7, string path="MIDI")
     {
         int p=0,order=0;
         int U16(){int v=BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(p));p+=2;return v;}
@@ -83,7 +83,7 @@ static class Midi
             {
                 if(active.ContainsKey(key)) throw new InvalidDataException("Deux notes identiques se chevauchent sur le même canal.");
                 int voice=0;while(active.ContainsValue(voice)) voice++;
-                if(voice>=7) throw new InvalidDataException("Limiter la musique à sept notes simultanées.");
+                if(voice>=musicVoices) throw new InvalidDataException($"{path}: MIDI requires more than {musicVoices} simultaneous notes at frame {frame} ({8-musicVoices} sound effect voices reserved).");
                 int channel=e.Status&15;
                 if(bank!=null && channel>=bank.Length) throw new InvalidDataException($"Canal MIDI {channel+1} absent de la banque.");
                 var (sample,root)=bank==null ? (0,69) : bank[channel];

@@ -31,7 +31,8 @@ try
         var rom = new LoRom(multiBanque);
         rom.Emit(File.ReadAllText(Path.Combine(native, "console.asm")));
         var cart = Cartridge.Profil(settings[0]);
-        var assets = new Resources(args[2],cart,settings[1]=="PAL", args.Length > 4 ? args[4] : null);
+        int effectVoices = (int?)assembly.GetType("SuperNes.SoundEffects")?.GetField("VoiceCount")?.GetRawConstantValue() ?? 1;
+        var assets = new Resources(args[2],cart,settings[1]=="PAL", args.Length > 4 ? args[4] : null, 8 - effectVoices);
         new Translator(assembly, rom, assets).Generate();
         string project = args[2];
         if (rom.References("install_audio_driver"))

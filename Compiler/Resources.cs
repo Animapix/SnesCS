@@ -10,6 +10,7 @@ sealed partial class Resources
 
     public bool UsesStandardAudioDriver => ProjectFiles.CustomAudioDriver(projectDirectory) == null;
     readonly bool pal;
+    readonly int musicVoices;
     readonly List<string> waveFiles = [];
     public IReadOnlyList<string> WaveFiles => waveFiles;
     readonly Dictionary<string,string> audioAliases = new(StringComparer.OrdinalIgnoreCase);
@@ -62,7 +63,7 @@ sealed partial class Resources
         }
         else
         {
-            byte[] sequence = Midi.Convertir(File.ReadAllBytes(file), pal, ReadBank(file));
+            byte[] sequence = Midi.Convertir(File.ReadAllBytes(file), pal, ReadBank(file), musicVoices, relative);
             value = Add("$sequence/" + relative, sequence);
             length = sequence.Length;
             kind = 2;
@@ -246,10 +247,11 @@ sealed partial class Resources
         }
     }
 
-    public Resources(string project, Cartridge cart,bool palRegion, string sheetManifest = null)
+    public Resources(string project, Cartridge cart,bool palRegion, string sheetManifest = null, int musicVoices = 7)
     {
         this.cart=cart;
         pal = palRegion;
+        this.musicVoices = musicVoices;
         projectDirectory = Path.GetFullPath(project);
         glyphs = ReadGlyphs(Path.Combine(projectDirectory, "font.charset"));
         if (sheetManifest != null && File.Exists(sheetManifest))

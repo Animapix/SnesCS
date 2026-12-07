@@ -548,9 +548,13 @@ Une cadence répartit du travail sur plusieurs mises à jour du jeu. Elle démar
 
 ### Arbitrage des bruitages
 
-Après `Audio.Initialize()`, appeler `SoundEffects.Request(path, priority = 0, protectFrames = 0, pitch = 4096, volume = 80)` pour chaque bruitage demandé, puis `SoundEffects.Update()` une fois en fin de logique de jeu, y compris les images sans demande. La voix 7 joue au plus une attaque par appel à Update. La plus haute priorité gagne, la première demande départage les égalités. Les demandes écartées sont abandonnées.
+Après `Audio.Initialize()`, appeler `SoundEffects.Request(path, priority = 0, protectFrames = 0, pitch = 4096, volume = 80)` pour chaque bruitage demandé, puis `SoundEffects.Update()` une fois en fin de logique de jeu, y compris les images sans demande. Par défaut, la voix 7 joue au plus une attaque par appel à Update. La plus haute priorité gagne, la première demande départage les égalités. Les demandes écartées sont abandonnées.
 
-`protectFrames` réserve la voix pendant ce nombre d’appels suivants à Update. Seule une priorité strictement supérieure peut interrompre cette protection. Zéro autorise un nouveau son dès la prochaine image. La protection mesure une durée choisie par le jeu, indépendamment de la durée du WAV. À son expiration, le son continue jusqu’à sa fin ou son remplacement. `SoundEffects.Stop()` coupe la voix 7 et annule la demande en attente et la protection. `Music.Stop()` libère les voix musicales. Les appels directs à `Audio.Play` et `Audio.StopVoices` gardent le contrôle matériel immédiat et contournent cet arbitrage.
+`protectFrames` réserve la voix pendant ce nombre d’appels suivants à Update. Seule une priorité strictement supérieure peut interrompre cette protection. Zéro autorise un nouveau son dès la prochaine image. La protection mesure une durée choisie par le jeu, indépendamment de la durée du WAV. À son expiration, le son continue jusqu’à sa fin ou son remplacement. `SoundEffects.Stop()` coupe toutes les voix réservées aux effets et annule la demande en attente et la protection. `Music.Stop()` libère les voix musicales. Les appels directs à `Audio.Play` et `Audio.StopVoices` gardent le contrôle matériel immédiat et contournent cet arbitrage.
+
+Pour réserver deux voix, définir `<SnesSoundEffectVoices>2</SnesSoundEffectVoices>` dans le `PropertyGroup` du projet, ou compiler avec `-p:SnesSoundEffectVoices=2`. Le jeu conserve les mêmes appels. Les voix DSP 7 et 6 peuvent chacune démarrer un son par image. Le séquenceur MIDI utilise exclusivement les voix 0 à 5. Un accord de sept notes simultanées déclenche une erreur de compilation avec le chemin du MIDI et l’image concernée. La valeur par défaut est 1. `SoundEffects.VoiceCount` indique le nombre choisi à la compilation.
+
+En mode deux voix, une demande occupe de préférence une voix disponible. Lorsque les deux sont protégées ou déjà attribuées dans l’image, seule une demande plus prioritaire que la plus faible peut la remplacer. Pour garder un son en cours pendant plusieurs images, spécifier `protectFrames`.
 
 Mesures de référence dans Mesen sur la ROM de test PAL avec le pilote audio standard. Les durées incluent les appels à `Request`, l’appel à `Update` et, lorsqu’un son est retenu, son déclenchement sur le DSP.
 
@@ -560,15 +564,17 @@ Mesures de référence dans Mesen sur la ROM de test PAL avec le pilote audio st
 | Une demande et un déclenchement | 0,40 ms |
 | Trois demandes de priorités 1, 3 et 2, un déclenchement | 0,60 ms |
 
+Avec la musique active, sur la séquence PAL « saut + pièce, puis impact », le coût mesuré des seuls appels aux bruitages est de 0,028 ms au repos après initialisation, 0,82 ms pour lancer les deux sons et 0,47 ms pour remplacer le moins prioritaire. Sur le même trajet en mode une voix, les mesures sont respectivement de 0,014 ms, 0,53 ms (seule la pièce démarre) et 0,41 ms.
+
 ## Music
 
 - `bool Play(string fileName, bool loop)` — Sélectionne le MIDI par son chemin relatif au projet, arrête la séquence précédente et prépare la lecture. repeter active la boucle. Renvoie true pour une séquence reconnue et false si le descripteur est d’un autre type.
 - `void Stop()` — Coupe les voix actives de la séquence et remet la lecture à l’arrêt.
-- `void Update()` — Envoie aux voix 0 à 6 les événements arrivés à échéance selon l’horloge du SPC700. Appeler après chaque `WaitForFrame()`. Un appel tardif rattrape le temps écoulé, mais les attaques sont émises au moment de cet appel. Le compteur matériel du pilote standard boucle après 2,56 secondes. Pour une suspension prolongée, arrêter puis relancer la musique. Avec un pilote personnalisé `AudioDriver.spc`, le séquenceur conserve une avance d’une image par appel.
+- `void Update()` — Envoie aux voix musicales (0 à 6 par défaut, 0 à 5 avec deux voix de bruitage) les événements arrivés à échéance selon l’horloge du SPC700. Appeler après chaque `WaitForFrame()`. Un appel tardif rattrape le temps écoulé, mais les attaques sont émises au moment de cet appel. Le compteur matériel du pilote standard boucle après 2,56 secondes. Pour une suspension prolongée, arrêter puis relancer la musique. Avec un pilote personnalisé `AudioDriver.spc`, le séquenceur conserve une avance d’une image par appel.
 
 ### Banque d’instruments MIDI
 
-À côté de `theme.mid`, le fichier facultatif `theme.bank.json` associe les canaux MIDI aux échantillons. Le tableau contient de 1 à 16 objets dans l’ordre des canaux, à partir du canal 1. Chaque canal qui joue une note doit avoir une entrée. `Wave` est le chemin du WAV relatif au dossier du MIDI, dans le projet. `Root` est le numéro de note MIDI (0 à 127) qui joue le WAV à sa fréquence d’origine. En l’absence de banque, le séquenceur utilise l’onde intégrée. Le canal MIDI détermine le timbre. Le séquenceur attribue séparément une voix matérielle à chaque note, dans la limite de sept notes simultanées pour l’ensemble du morceau. Les changements de programme MIDI doivent conserver la valeur 0.
+À côté de `theme.mid`, le fichier facultatif `theme.bank.json` associe les canaux MIDI aux échantillons. Le tableau contient de 1 à 16 objets dans l’ordre des canaux, à partir du canal 1. Chaque canal qui joue une note doit avoir une entrée. `Wave` est le chemin du WAV relatif au dossier du MIDI, dans le projet. `Root` est le numéro de note MIDI (0 à 127) qui joue le WAV à sa fréquence d’origine. En l’absence de banque, le séquenceur utilise l’onde intégrée. Le canal MIDI détermine le timbre. Le séquenceur attribue séparément une voix matérielle à chaque note, dans la limite de sept notes simultanées (six avec deux voix de bruitage) pour l’ensemble du morceau. Les changements de programme MIDI doivent conserver la valeur 0.
 
 ```json
 [{"Wave":"instruments/flute.wav","Root":72}]
@@ -798,7 +804,7 @@ Les projets existants peuvent conserver les dossiers `Ressources`, `Assembleur`,
 | `Resources/*.txt` | Jusqu’à 32 lignes de 32 caractères ASCII imprimables. Produit un fichier `.map` de même nom, une carte de 2 048 octets. Charge séparément les tuiles de la police, dans l’ordre ASCII à partir de l’espace, et configure la couche de fond pour afficher la carte. |
 | `Resources/*.bin` | Données brutes de 1 à 32 768 octets. Obtiens leur adresse avec `[RomResource(fileName)]` et lis-les avec `Bus.Read8`, ou transfère-les par DMA. |
 | `*.wav` | WAV PCM mono 16 bits à 22 050, 32 000 ou 44 100 Hz. Le compilateur rééchantillonne les sources à 22 050 et 44 100 Hz vers 32 000 Hz avant l’encodage BRR. Les WAV directement sous `Audio/` conservent leurs indices à partir de 1 dans l’ordre ordinal des noms. Les WAV des autres dossiers sont inclus sur référence et accessibles par chemin. L’instrument 0 est réservé à l’onde intégrée. L’ensemble doit tenir en RAM audio. |
-| `*.mid`, `*.midi` | MIDI 0 ou 1 en ticks par noire. Exporte les notes et le tempo avec le programme 0, au plus sept notes simultanées et des fins de notes explicites. Le compilateur convertit les durées pour la région choisie. |
+| `*.mid`, `*.midi` | MIDI 0 ou 1 en ticks par noire. Exporte les notes et le tempo avec le programme 0, au plus sept notes simultanées (six avec deux voix de bruitage) et des fins de notes explicites. Le compilateur convertit les durées pour la région choisie. |
 
 ## Attributs
 

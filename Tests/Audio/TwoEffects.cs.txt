@@ -1,0 +1,46 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Audio.Initialize();
+        if (!Music.Play("Sounds/Chord.mid", true)) return;
+        Music.Update();
+        SnesConsole.WaitForFrame();
+        Bus.Write8(0x7f0000, 1);
+        Bus.Write8(0x7f0000, 2);
+        SoundEffects.Update();
+        Bus.Write8(0x7f0000, 3);
+        SoundEffects.Request("Sounds/jump.wav", 1, 10, 2048);
+        SoundEffects.Request("Sounds/coin.wav", 2, 10, 4096);
+        SoundEffects.Update();
+        Bus.Write8(0x7f0000, 4);
+        SnesConsole.WaitForFrame();
+        Music.Update();
+        Bus.Write8(0x7f0000, 5);
+        SoundEffects.Request("Sounds/impact.wav", 3, 10, 3072);
+        SoundEffects.Update();
+        Bus.Write8(0x7f0000, 6);
+        SnesConsole.WaitForFrame();
+        SoundEffects.Request("Sounds/jump.wav", 1);
+        SoundEffects.Update();
+        Music.Stop();
+        Bus.Write8(0x7f0000, 7);
+        SoundEffects.Stop();
+        Bus.Write8(0x7f0000, 8);
+        // Equal priorities retain the earlier request; a larger signed priority
+        // can replace the other one. Negative protection expires immediately.
+        SoundEffects.Request("Sounds/jump.wav", int.MinValue, 65536, 2048);
+        SoundEffects.Request("Sounds/coin.wav", int.MinValue, 65536, 4096);
+        SoundEffects.Request("Sounds/Chord.mid", int.MaxValue);
+        SoundEffects.Request("Sounds/impact.wav", int.MaxValue, -1, 3072);
+        SoundEffects.Update();
+        SoundEffects.Update();
+        SoundEffects.Request("Sounds/coin.wav", int.MinValue, 0, 4096);
+        SoundEffects.Update();
+        Bus.Write8(0x7f0000, 9);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

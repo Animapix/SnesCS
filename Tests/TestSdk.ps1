@@ -237,6 +237,14 @@ try {
     Copy-Item "$PSScriptRoot/Audio/sound-effects.lua" .
     Build-Rom
     Test-Rom 'sound-effects.lua'
+    Copy-Item Sounds/impact.wav Sounds/coin.wav
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/TwoEffects.cs.txt"))
+    foreach ($voices in 1,2) {
+        & $dotnet build SnesGame.csproj "-p:SnesSoundEffectVoices=$voices" --disable-build-servers --nologo
+        if ($LASTEXITCODE) { throw "Sound effect build failed ($voices voices)" }
+        [IO.File]::WriteAllText("$project/two-effects.lua", "local voices=$voices" + [Environment]::NewLine + [IO.File]::ReadAllText("$PSScriptRoot/Audio/two-effects.lua"))
+        Test-Rom 'two-effects.lua'
+    }
     Write-Host 'Entiers 32 bits, division, tableaux, champs statiques, appels virtuels et allocations valides.'
     [IO.File]::WriteAllText("$project\Game.cs", 'class Game { static void Main() => System.Console.WriteLine("PC"); }')
     $diagnostic = & $dotnet build SnesGame.csproj --disable-build-servers --nologo
