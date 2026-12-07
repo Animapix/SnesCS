@@ -29,7 +29,8 @@ end,emu.eventType.inputPolled)
 
 emu.addEventCallback(function()
     frame = frame + 1
-    if frame == 60 then heap=heapEnd(); if heap ~= 0x2034 then emu.stop(57) end end
+    -- Include the sprite tile allocator's 32 Int32 rows and four-byte array header.
+    if frame == 60 then heap=heapEnd(); if heap ~= 0x2034 + 32*4 + 4 then emu.stop(57) end end
     if frame > 60 and heapEnd()~=heap then emu.stop(56); return end
     if frame == 60 and (not ligne(7):find("LA TRAVERSEE") or not ligne(23):find("GAMECODEUR")) then emu.stop(51)
     elseif frame == 100 then

@@ -19,6 +19,28 @@ sealed partial class Translator
         return true;
     }
 
+    // The method prologue has already initialized its own type. Accesses to
+    // other types still go through their normal static initialization guard.
+    bool OwnStatic(byte[] il, int token, MethodBase method, out int address)
+    {
+        var field = method.Module.ResolveField(BitConverter.ToInt32(il, token))!;
+        address = 0;
+        if (field.DeclaringType != method.DeclaringType || !field.IsStatic ||
+            field.IsDefined(typeof(ThreadStaticAttribute), false) ||
+            field.Attributes.HasFlag(FieldAttributes.HasFieldRVA)) return false;
+        TypeCheck(field.FieldType);
+        address = StaticAddress(field);
+        return true;
+    }
+
+    bool ScalarStore(byte[] il, int p, MethodBase method, out int dst, out int end)
+    {
+        if (LocalStore(il, p, frames[method], out dst, out end)) return true;
+        if (p >= il.Length || il[p] != 0x80 || !OwnStatic(il, p + 1, method, out dst)) return false;
+        end = p + 5;
+        return true;
+    }
+
     static bool SimpleSource(byte[] il, ref int p, Frame f, out string low, out string high)
     {
         low = high = "";
@@ -63,14 +85,27 @@ sealed partial class Translator
             Require(branch is 0x2d or 0x3a ? "beq" : "bne", Name(method) + "_" + (reader.BaseStream.Position + delta));
             return true;
         }
-        if (LocalStore(il, pos, f, out int dst, out int end))
+        if (branch == 0x2a && Result(method))
+        {
+            Code($"lda {low}|sta $0000|lda {high}|sta $0002|rts");
+            reader.BaseStream.Position = pos + 1;
+            return true;
+        }
+        if (ScalarStore(il, pos, method, out int dst, out int end))
         {
             Code($"lda {low}|sta {Hex(dst)}|lda {high}|sta {Hex(dst+2)}");
             reader.BaseStream.Position = end;
             return true;
         }
         int p = pos;
-        if (!SimpleSource(il, ref p, f, out var rhs, out var upper) || p >= il.Length || targets.Contains(p)) return false;
+        string rhs, upper;
+        if (il[p] == 0x7e && OwnStatic(il, p + 1, method, out int address))
+        {
+            rhs = Hex(address); upper = Hex(address + 2);
+            p += 5;
+        }
+        else if (!SimpleSource(il, ref p, f, out rhs, out upper)) return false;
+        if (p >= il.Length || targets.Contains(p)) return false;
         if (IsSubpixelCall(p, "Add"))
         {
             // X may still index the source array. Keep the low sum in Y until overflow is known.
@@ -81,6 +116,12 @@ sealed partial class Translator
             return true;
         }
         int op = il[p++];
+        if (op == 0x28 && IsCameraProjection(method.Module.ResolveMethod(BitConverter.ToInt32(il, p))!))
+        {
+            // Share the normal subtraction path, including a following local store.
+            op = 0x59;
+            p += 4;
+        }
         if (op == 0xfe && p < il.Length && il[p] == 0x04 && rhs == "#$0000" && upper == "#$0000")
         {
             // clt with zero extracts the sign of the high word.
@@ -122,7 +163,7 @@ sealed partial class Translator
             string operation = op switch { 0x58 => "adc", 0x59 => "sbc", 0x5f => "and", 0x60 => "ora", 0x61 => "eor", _ => "" };
             if (operation.Length == 0) return false;
             if (op == 0x58 && rhs == "#$0001" && upper == "#$0000" && !targets.Contains(p) &&
-                LocalStore(il, p, f, out dst, out end) && low == Hex(dst))
+                ScalarStore(il, p, method, out dst, out end) && low == Hex(dst))
             {
                 string done = Fresh();
                 Code($"inc {low}|bne {done}|inc {high}|{done}:");
@@ -132,7 +173,7 @@ sealed partial class Translator
             if (op == 0x58) Code("clc");
             if (op == 0x59) Code("sec");
             Code($"lda {low}|{operation} {rhs}");
-            if (!targets.Contains(p) && LocalStore(il, p, f, out dst, out end))
+            if (!targets.Contains(p) && ScalarStore(il, p, method, out dst, out end))
             {
                 Code($"sta {Hex(dst)}|lda {high}|{operation} {upper}|sta {Hex(dst+2)}");
                 p = end;

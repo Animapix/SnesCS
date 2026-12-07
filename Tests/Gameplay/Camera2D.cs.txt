@@ -1,0 +1,67 @@
+using SuperNes;
+
+static class Game
+{
+    static readonly Tilemap map = new Tilemap(16);
+    static int origin;
+    static int screen;
+
+    static class Bounds
+    {
+        public static int Start = 65535;
+    }
+
+    static int Project(int world)
+    {
+        screen = Camera2D.ToScreen(world, origin);
+        return screen;
+    }
+
+    static void Show(byte[,] room, int targetX, int targetY, int stage)
+    {
+        int x = Camera2D.CenterOn(targetX, room.GetLength(1) * 16, 256);
+        int y = Camera2D.CenterOn(targetY, room.GetLength(0) * 16, 224);
+        SnesConsole.WaitForFrame();
+        map.SetCamera(x, y);
+        // Slot zero marks the world tile at (10,8). Slot one is a screen-space HUD.
+        Ppu.SetSprite(0, Camera2D.ToScreen(160, x), Camera2D.ToScreen(128, y), 0, 0, 0, false, false, false);
+        Ppu.SetSprite(1, 8, 8, 0, 0, 0, false, false, false);
+        SnesConsole.WaitForFrame();
+        Bus.Write8(0x7f0000, stage);
+    }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        origin = Bounds.Start;
+        if (Project(65536) != 1) return;
+        origin++;
+        if (Project(65535) != -1 || origin != 65536) return;
+        // Exercise borrow across the low word and compare full-width origins.
+        if (Camera2D.Clamp(70001, 131072, 65537) != 65535 ||
+            Camera2D.Clamp(70001, 140000, 65537) != 70001 ||
+            Camera2D.CenterOn(100000, 200000, 131073) != 34464 ||
+            Camera2D.CenterOn(65536, 200000, 131074) != 0 ||
+            Camera2D.CenterOn(500, int.MinValue, 224) != 0 ||
+            Camera2D.Clamp(int.MinValue, int.MaxValue, 1) != 0 ||
+            Camera2D.Clamp(int.MaxValue, int.MaxValue, -1) != 0) return;
+        if (Camera2D.Clamp(50, 64, 256) != 0 || Camera2D.Clamp(50, 300, 0) != 0 ||
+            Camera2D.CenterOn(int.MinValue, 768, 256) != 0 ||
+            Camera2D.CenterOn(int.MaxValue, 768, 256) != 512 ||
+            Camera2D.CenterOn(9, 40, 5) != 7 || Camera2D.ToScreen(7, 12) != -5) return;
+        if (!map.Load("mushroom.png", 2)) return;
+        var room = new byte[20,24];
+        room[8,10] = 4;
+        map.Draw(room);
+        Show(room, 0, 0, 1);
+        Show(room, 383, 0, 2);
+        Show(room, 383, 319, 3);
+        Show(room, 0, 319, 4);
+        var small = new byte[9,11];
+        small[8,10] = 4;
+        map.Draw(small);
+        Show(small, 175, 143, 5);
+        map.Draw(room);
+        Show(room, 180, 150, 6);
+    }
+}

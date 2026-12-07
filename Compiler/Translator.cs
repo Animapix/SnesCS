@@ -222,6 +222,20 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         int pos = (int)r.BaseStream.Position;
         if (pos == il.Length || targets.Contains(pos)) return false;
         int next = il[pos];
+        if (literal && next == 0x28 &&
+            TryCameraViewport(method.Module.ResolveMethod(BitConverter.ToInt32(il, pos + 1))!, value))
+        {
+            r.BaseStream.Position += 5;
+            return true;
+        }
+        if (next == 0x28 && IsCameraProjection(method.Module.ResolveMethod(BitConverter.ToInt32(il, pos + 1))!))
+        {
+            string rightLow = literal ? "#" + Hex(value & 65535) : Hex(value);
+            string rightHigh = literal ? "#" + Hex((int)((uint)value >> 16)) : Hex(value + 2);
+            Code($"sec|pla|sbc {rightLow}|tay|pla|sbc {rightHigh}|pha|phy");
+            r.BaseStream.Position += 5;
+            return true;
+        }
         if (!literal && next == 0x6f && TryRangeBoundary(il, r, method, value)) return true;
         if (!literal && TryConstantMetaspriteDraw(il, r, targets, value, method)) return true;
         if (TryConstantRandom(il, r, targets, value, literal, method)) return true;
@@ -775,6 +789,33 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         return true;
     }
 
+    bool IsCameraProjection(MethodBase target) => target.Module.Assembly == assembly &&
+        target.DeclaringType?.FullName == "SuperNes.Camera2D" && target.Name == "ToScreen";
+
+    // At a literal viewport call site the two remaining stack values are the
+    // requested position and world size. Keep signed Int32 semantics on both axes.
+    bool TryCameraViewport(MethodBase target, int viewport)
+    {
+        if (target.Module.Assembly != assembly || target.DeclaringType?.FullName != "SuperNes.Camera2D" ||
+            target.Name is not ("Clamp" or "CenterOn")) return false;
+        if (viewport <= 0)
+        {
+            Code("pla|pla|pla|pla|pea $0000|pea $0000");
+            return true;
+        }
+        string small = Fresh(), zero = Fresh(), limit = Fresh(), result = Fresh(), done = Fresh();
+        // Compute the last origin, admitting only nonnegative world sizes >= viewport.
+        Code($"pla|sec|sbc #{Hex(viewport & 65535)}|sta $08|pla|bmi {small}|sbc #{Hex(viewport >> 16)}|bcc {small}|sta $0a");
+        int half = target.Name == "CenterOn" ? viewport >> 1 : 0;
+        if (half != 0)
+            Code($"pla|sec|sbc #{Hex(half & 65535)}|tax|pla|bmi {zero}|sbc #{Hex(half >> 16)}|bcc {zero}");
+        else Code($"pla|tax|pla|bmi {zero}");
+        Code($"cmp $0a|bcc {result}|bne {limit}|cpx $08|bcc {result}");
+        Code($"{limit}:|lda $0a|ldx $08|{result}:|pha|phx|bra {done}");
+        Code($"{small}:|pla|pla|{zero}:|pea $0000|pea $0000|{done}:");
+        return true;
+    }
+
     void Call(MethodBase caller, MethodBase target, string opcode)
     {
         if (target.DeclaringType == typeof(object) && target.IsConstructor && opcode == "call")
@@ -805,6 +846,12 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             return;
         }
         if(target.Module.Assembly!=assembly) throw new NotSupportedException($"Bibliothèque hors profil : {target.DeclaringType}.{target.Name}");
+        if (IsCameraProjection(target))
+        {
+            Store(0);
+            Code("sec|pla|sbc $00|tay|pla|sbc $02|pha|phy");
+            return;
+        }
         if (target.DeclaringType!.FullName == "SuperNes.Subpixel")
         {
             if (target.Name == "ToPixels")

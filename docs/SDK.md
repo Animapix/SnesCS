@@ -9,7 +9,7 @@ Les types publics appartiennent à l’espace de noms `SuperNes`. Les coordonné
 | Initialisation et entrées | [SnesConsole](#snesconsole), [Controller](#controller), [Button](#button), [Input](#input) |
 | Vidéo | [Graphics](#graphics), [Video](#video), [Palette](#palette), [Ppu](#ppu), [Text](#text), [Tilemap](#tilemap) |
 | Import LDtk | [Format](#import-ldtk), [LdtkBackground](#ldtkbackground), [LdtkIntGrid](#ldtkintgrid), [LdtkLayer](#ldtklayer), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
-| Géométrie et sélection spatiale | [Subpixel](#subpixel), [Collision](#collision), [CollisionGrid](#collisiongrid), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
+| Géométrie et sélection spatiale | [Camera2D](#camera2d), [Subpixel](#subpixel), [Collision](#collision), [CollisionGrid](#collisiongrid), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
 | Tirages pseudo-aléatoires | [GameRandom](#gamerandom) |
 | Cadence | [FrameCadence](#framecadence) |
 | Audio | [Audio](#audio), [Music](#music) |
@@ -231,6 +231,31 @@ Le clip ne charge aucune image et ne réserve aucun emplacement OAM. Les indices
 ## Collision
 
 - `bool RectanglesOverlap(int ax, int ay, int widthA, int heightA, int bx, int by, int widthB, int heightB)` — Renvoie true si les deux rectangles alignés sur les axes se recouvrent. Donne le coin supérieur gauche et les dimensions de chaque rectangle dans la même unité. Deux bords qui se touchent ou une dimension nulle ou négative donnent false.
+
+## Camera2D
+
+Ces fonctions statiques travaillent sur un axe à la fois, en pixels entiers. Elles acceptent les dimensions calculées par le jeu, quelle que soit la source des données. Elles ne réservent aucune mémoire par caméra et n’écrivent dans aucun registre vidéo.
+
+| Appel | Résultat |
+|---|---|
+| `Clamp(origin, worldSize, viewportSize)` | Borne la coordonnée du bord gauche ou supérieur entre 0 et `worldSize - viewportSize`. Renvoie 0 si le monde tient dans la fenêtre ou si une dimension est nulle ou négative. |
+| `CenterOn(target, worldSize, viewportSize)` | Place la cible à l’indice `viewportSize / 2` de la fenêtre, puis applique le même bornage. Une petite salle reste alignée sur l’origine. |
+| `ToScreen(worldPosition, cameraOrigin)` | Renvoie la différence signée en pixels. Une position hors écran est conservée. La différence doit tenir dans un `int`. |
+
+Pour une carte C# `byte[,] cells` de tuiles carrées, la largeur en pixels est `cells.GetLength(1) * tileSize` et la hauteur est `cells.GetLength(0) * tileSize`. Calculer l’origine une fois pour l’image et la partager entre le décor et les sprites. Le HUD utilise directement ses coordonnées écran.
+
+```csharp
+int cameraX = Camera2D.CenterOn(targetX, worldWidth, 256);
+int cameraY = Camera2D.CenterOn(targetY, worldHeight, 224);
+map.SetCamera(cameraX, cameraY);
+sprite.Draw(slot, Camera2D.ToScreen(worldX, cameraX), Camera2D.ToScreen(worldY, cameraY));
+```
+
+Le jeu peut appliquer son propre suivi avant d’appeler `Clamp`. Pour une position sous-pixel, convertir d’abord en pixels avec `Subpixel.ToPixels`.
+
+Quand la taille de la fenêtre est une constante, par exemple `256` ou `224`, le compilateur intègre directement le bornage dans le code appelant. Pour `CenterOn`, il calcule aussi la demi-taille de la fenêtre à la compilation. Une taille déterminée en cours de jeu conserve les mêmes règles de centrage et de bornage.
+
+Le compilateur traduit `ToScreen` en soustraction 32 bits. Pour une affectation comme `screenX = Camera2D.ToScreen(worldX, cameraX)`, il peut lire les coordonnées et écrire le résultat directement en mémoire lorsque les opérandes et la destination s’y prêtent. Cela évite des passages par la pile du processeur, y compris lorsque la position à l’écran est négative.
 
 ## Subpixel
 
