@@ -322,6 +322,23 @@ Dans le test PAL Standard sous Mesen (deux langues, deux identifiants), la récu
 
 Dans le test PAL Standard de 20 × 3 cases, Mesen mesure environ 0,158 ms pour lire un indice dans le tampon, calculer la colonne et écrire le glyphe. Cette mesure exclut la préparation de page, la lecture de la manette et la gestion du délai.
 
+#### Choix interactif, changement de police et budget
+
+L’exemple [DialogueChoice](../Tests/Graphics/DialogueChoice.cs.txt) utilise le front d’appui de la manette pour séparer révélation, changement de page et confirmation. Le choix reste un état du jeu. Recharger une planche de 96 glyphes par `LoadFont` pendant le blanking forcé remplace leurs motifs en VRAM. Si les deux planches suivent le même `font.charset`, les indices déjà affichés, le texte préparé en RAM et la position de pagination restent valides.
+
+Mesures sur la ROM de test PAL Standard, dans Mesen :
+
+| Ressource ou opération | Périmètre | Résultat |
+|---|---|---:|
+| Catalogue en ROM | 2 langues × 5 identifiants. Tables et en-tête : 136 octets ; 16 descripteurs de chaînes distinctes : 448 ; chaînes UTF-8 terminées : 256 ; encodages de glyphes supplémentaires : 83. Comptage du format compilé, chaînes partagées comptées une fois. | 923 octets |
+| Objet catalogue en WRAM | Variation du pointeur de tas lors de la construction | 8 octets |
+| Tampon de page en WRAM | Tableau de 20 × 3 cases, 60 octets utiles et en-tête de 4 octets | 64 octets |
+| Police active en VRAM | 96 tuiles de 8 × 8 pixels à 4 bits par pixel, hors palette | 3 072 octets |
+| Préparer une ligne en WRAM | `Text.LayoutPage`, 20 × 1, « La porte est fermée. » | 9 408 cycles maîtres, environ 0,44 ms (contre 112 456 cycles avec la boucle C# générique) |
+| Écrire la même ligne directement en VRAM | `WriteWindowPage`, blanking forcé | 14 826 cycles maîtres, environ 0,70 ms |
+
+Sur la première page française complète de la même fenêtre (20 × 3), la préparation seule passe de 287 632 à 20 728 cycles maîtres, soit environ 13,52 ms puis 0,97 ms. Les deux temps de ligne sont mesurés séparément, coût des marqueurs soustrait. La préparation du tampon a lieu au changement de page. Le tas reste stable pendant le parcours après la création du catalogue et du tampon. Les 72 octets mesurés pour ces deux allocations excluent la pile, les cadres du compilateur et les autres objets du jeu. Le total ROM de 923 octets exclut le code, les polices et le remplissage de la cartouche.
+
 ### Affichage numérique
 
 - `Tilemap.WriteNumber(int column, int row, int value, int width, bool zeroPad = false)` écrit un entier signé dans un champ fixe avec la police chargée par `LoadFont`. Pour cet affichage, la police doit contenir l’espace, les chiffres de 0 à 9, le signe moins et le caractère # à leurs positions ASCII. Le champ doit tenir sur une seule page de 32 colonnes. Appelle la méthode pendant le blanking forcé ou le VBlank. En PAL Standard sur Mesen, l’écriture mesurée de `99` dans un champ de quatre caractères a pris environ 0,37 ms avec l’écriture native, contre 1,03 ms avec sa première version. Vérifie le budget VBlank si plusieurs champs changent sur la même image.

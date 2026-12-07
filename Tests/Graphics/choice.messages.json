@@ -1,0 +1,12 @@
+{
+  "fr": {
+    "Question": "Où est la clé ?\nPrès du chêne.\nLa porte est fermée.\nOuvrir la porte ?",
+    "Yes": "Oui", "No": "Non",
+    "Open": "La porte est ouverte.", "Stay": "Tu restes ici."
+  },
+  "en": {
+    "Question": "where is the key?\nNear the oak.\nThe door is locked.\nOpen the door?",
+    "Yes": "yes", "No": "No",
+    "Open": "The door is open.", "Stay": "you stay here."
+  }
+}

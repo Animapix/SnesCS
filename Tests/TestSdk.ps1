@@ -95,6 +95,11 @@ try {
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/ProgressiveText.cs.txt"))
     Build-Rom
     Test-Rom 'progressive-text.lua'
+    Copy-Item "$PSScriptRoot/Graphics/choice.messages.json" "$project/Dialogues"
+    Copy-Item "$PSScriptRoot/Graphics/french-bold.png","$PSScriptRoot/Graphics/dialogue-choice.lua" .
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/DialogueChoice.cs.txt"))
+    Build-Rom
+    Test-Rom 'dialogue-choice.lua'
     Remove-Item -LiteralPath "$project/font.charset"
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/ScreenFade.cs.txt"))
     Copy-Item "$PSScriptRoot/Graphics/screen-fade.lua" .

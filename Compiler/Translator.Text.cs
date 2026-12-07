@@ -3,6 +3,47 @@ using System.Reflection;
 
 sealed partial class Translator
 {
+    bool EmitLayoutPage(MethodBase method, Frame frame)
+    {
+        Type[] parameters = [typeof(byte[]), typeof(int), typeof(int), typeof(string), typeof(int)];
+        if (!method.IsStatic || method is not MethodInfo info || info.ReturnType != typeof(int) ||
+            !method.GetParameters().Select(p => p.ParameterType).SequenceEqual(parameters)) return false;
+        string Arg(int i, int half = 0) => Hex(frame.Base + i * 4 + half);
+        string invalid = Fresh(), size = Fresh(), pointer = Fresh(), row = Fresh(), scan = Fresh();
+        string printable = Fresh(), lineEnd = Fresh(), pad = Fresh(), spaces = Fresh(), control = Fresh();
+        string consume = Fresh(), advance = Fresh(), done = Fresh(), result = Fresh();
+
+        Code($"lda {Arg(1,2)}|ora {Arg(2,2)}|ora {Arg(4,2)}"); Require("beq", invalid);
+        foreach (int i in new[] {1, 2})
+        {
+            Code($"lda {Arg(i)}|dec|cmp #$0020"); Require("bcc", invalid);
+        }
+        // Validate the entire destination before the first store. Product <= 1024.
+        Code($"ldx {Arg(0)}"); Require("bne", invalid);
+        Code($"ldy {Arg(2)}|lda #$0000|{size}:|clc|adc {Arg(1)}|dey|bne {size}|cmp.l $7e0000,x");
+        string fits = Fresh();
+        Code($"beq {fits}"); Require("bcc", invalid);
+        Code($"{fits}:|txa|clc|adc #$0004|sta $10|lda #$007e|sta $12");
+        Code($"lda {Arg(3)}|sta $08|lda {Arg(3,2)}|sta $0a|ldy #$0010|lda [$08],y|cmp {Arg(4)}"); Require("bcs", invalid);
+        Code($"ldy #$0018|lda [$08],y|and #$00ff|ldy #$0014|cmp #$0003|bne {pointer}|ldy #$0008");
+        Code($"{pointer}:|lda [$08],y|sta $14|clc|adc {Arg(4)}|tax|iny|iny|lda [$08],y|adc #$0000|sta $0a|stx $08");
+
+        // Write glyphs as they are scanned. If the last word wraps, overwrite its
+        // tentative cells with spaces and resume the next row at that word.
+        Code($"{row}:|ldy #$0000|ldx #$0000|sep #$20|{scan}:|lda [$08],y|cmp #$20|bcc {lineEnd}|bne {printable}|tyx");
+        Code($"{printable}:|sec|sbc #$20|sta [$10],y|iny|cpy {Arg(1)}|bcc {scan}");
+        Code($"lda [$08],y|cmp #$21|bcc {lineEnd}|cpx #$0000|beq {lineEnd}|txy");
+        Code($"{lineEnd}:|sty $16|cpy {Arg(1)}|beq {spaces}|lda #$00|{pad}:|sta [$10],y|iny|cpy {Arg(1)}|bcc {pad}");
+        Code($"{spaces}:|ldy $16|{spaces}_loop:|lda [$08],y|cmp #$20|bne {control}|iny|bra {spaces}_loop");
+        Code($"{control}:|cmp #$0d|bne {control}_single|iny|lda [$08],y|cmp #$0a|beq {consume}|bra {advance}");
+        Code($"{control}_single:|cmp #$00|beq {advance}|cmp #$20|bcs {advance}|{consume}:|iny");
+        Code($"{advance}:|rep #$20|tya|clc|adc $08|sta $08|bcc {advance}_bank|inc $0a|{advance}_bank:");
+        Code($"dec {Arg(2)}|beq {done}|lda $10|clc|adc {Arg(1)}|sta $10|jmp {row}");
+        Code($"{done}:|ldy #$0000|sep #$20|lda [$08],y|rep #$20|and #$00ff|beq {result}|lda $08|sec|sbc $14");
+        Code($"{result}:|sta $00|stz $02|rts|{invalid}:|lda #$ffff|sta $00|sta $02|rts");
+        return true;
+    }
+
     bool EmitFontGlyph(MethodBase method, Frame frame)
     {
         if (method.IsStatic || method is not MethodInfo info || info.ReturnType != typeof(void) ||

@@ -1,0 +1,155 @@
+using SuperNes;
+
+static class Game
+{
+    const int Left = 6, Top = 9, Width = 20, Height = 3;
+    static Tilemap map = null!;
+    static Controller pad = null!;
+    static MessageCatalog catalog = null!;
+    static byte[] cells = null!;
+    static bool english, bold;
+
+    static void LoadFont()
+    {
+        Video.ForceBlank();
+        if (!map.LoadFont(bold ? "french-bold.png" : "french-font.png")) return;
+        SnesConsole.WaitForFrame();
+        Video.SetBrightness(15);
+        Bus.Write8(0x7f0000, bold ? 31 : 30);
+    }
+
+    static void ShowChoices(bool yes)
+    {
+        map.WriteText(Left, 14, catalog.Get("Yes"));
+        map.WriteText(Left, 15, catalog.Get("No"));
+        map.WriteText(Left - 2, 14, yes ? "-" : " ");
+        map.WriteText(Left - 2, 15, yes ? " " : "-");
+    }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        map = new Tilemap(8);
+        if (!map.Load("french-font.png", 1) || !map.LoadFont("french-font.png")) return;
+        Ppu.SetMainScreenLayers(Layer.BG1);
+        map.WriteText(2, 20, "A : lire / ok");
+        map.WriteText(2, 22, "Haut / bas : choix");
+        map.WriteText(2, 24, "Select : fr / en");
+        map.WriteText(2, 26, "x : police");
+        pad = new Controller();
+        Bus.Write8(0x7f0000, 40);
+        catalog = new MessageCatalog("Dialogues/choice.messages.json", "fr");
+        Bus.Write8(0x7f0000, 41);
+        cells = new byte[Width * Height];
+        Bus.Write8(0x7f0000, 42);
+
+        // Time a single full row, including its accented glyph, while still blank.
+        const string line = "La porte est fermée.";
+        Bus.Write8(0x7f0000, 50);
+        Bus.Write8(0x7f0000, 51);
+        Text.LayoutPage(cells, Width, 1, line);
+        Bus.Write8(0x7f0000, 52);
+        map.WriteWindowPage(Left, Top, Width, 1, line);
+        Bus.Write8(0x7f0000, 53);
+
+        // Check the RAM layout independently of the direct-to-VRAM line above.
+        if (cells[0] != Text.GetGlyphId("L") || cells[17] != Text.GetGlyphId("é") ||
+            cells[19] != Text.GetGlyphId(".")) return;
+        cells[8] = 77;
+        if (Text.LayoutPage(cells, 4, 2, "AB CDE\r\nFGHIJ") != 8 ||
+            cells[2] != 0 || cells[3] != 0 || cells[4] != Text.GetGlyphId("C") ||
+            cells[7] != 0 || cells[8] != 77) return;
+        if (Text.LayoutPage(cells, 4, 1, "AB CDE\r\nFGHIJ", 8) != 12 ||
+            cells[3] != Text.GetGlyphId("I")) return;
+        if (Text.LayoutPage(cells, 4, 1, "AB CDE\r\nFGHIJ", 12) != 0 ||
+            cells[0] != Text.GetGlyphId("J") || cells[1] != 0) return;
+        if (Text.LayoutPage(cells, 32, 2, "") != -1 ||
+            Text.LayoutPage(cells, 4, 1, "A", 65536) != -1 ||
+            cells[0] != Text.GetGlyphId("J")) return;
+
+        string key = "Question";
+        int offset = 0;
+        while (true)
+        {
+            string message = catalog.Get(key);
+            int next = Text.LayoutPage(cells, Width, Height, message, offset);
+            if (next < 0) return;
+            Video.ForceBlank();
+            map.WriteWindow(Left, Top, Width, Height, "");
+            map.WriteWindow(Left - 2, 14, 12, 2, "");
+            map.WriteText(Left, 7, english ? "EN" : "FR");
+            SnesConsole.WaitForFrame();
+            Video.SetBrightness(15);
+            Bus.Write8(0x7f0000, 1);
+
+            bool yes = true, choosing = false;
+            int cursor = 0, wait = 0;
+            while (true)
+            {
+                SnesConsole.WaitForFrame();
+                pad.Read();
+                if (pad.IsButtonPressed(Button.X)) { bold = !bold; LoadFont(); continue; }
+                if (pad.IsButtonPressed(Button.Select))
+                {
+                    english = !english;
+                    catalog.SetLanguage(english ? "en" : "fr");
+                    offset = 0;
+                    break;
+                }
+                while (cursor < cells.Length && cells[cursor] == 0) cursor++;
+                if (choosing)
+                {
+                    if (pad.IsButtonPressed(Button.Up) || pad.IsButtonPressed(Button.Down))
+                    {
+                        yes = !yes;
+                        Video.ForceBlank();
+                        ShowChoices(yes);
+                        SnesConsole.WaitForFrame();
+                        Video.SetBrightness(15);
+                        Bus.Write8(0x7f0000, 4);
+                    }
+                    if (pad.IsButtonPressed(Button.A))
+                    {
+                        key = yes ? "Open" : "Stay";
+                        offset = 0;
+                        break;
+                    }
+                }
+                else if (cursor < cells.Length)
+                {
+                    if (pad.IsButtonPressed(Button.A))
+                    {
+                        Video.ForceBlank();
+                        map.WriteWindowPage(Left, Top, Width, Height, message, offset);
+                        SnesConsole.WaitForFrame();
+                        Video.SetBrightness(15);
+                        cursor = cells.Length;
+                        Bus.Write8(0x7f0000, 2);
+                    }
+                    else if (wait == 0)
+                    {
+                        map.WriteGlyph(Left + cursor % Width, Top + cursor / Width, cells[cursor]);
+                        cursor++;
+                        wait = 2;
+                    }
+                    else wait--;
+                }
+                else if (next == 0 && key == "Question")
+                {
+                    choosing = true;
+                    Video.ForceBlank();
+                    ShowChoices(yes);
+                    SnesConsole.WaitForFrame();
+                    Video.SetBrightness(15);
+                    Bus.Write8(0x7f0000, 3);
+                }
+                else if (pad.IsButtonPressed(Button.A))
+                {
+                    offset = next;
+                    if (next == 0) key = "Question";
+                    break;
+                }
+            }
+        }
+    }
+}
