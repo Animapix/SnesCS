@@ -13,6 +13,31 @@ sealed partial class Resources
     readonly int musicVoices;
     readonly List<string> waveFiles = [];
     public IReadOnlyList<string> WaveFiles => waveFiles;
+    public Dictionary<string, HashSet<int>> SceneBanks { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    int ImportAudioBank(string path)
+    {
+        string file = ProjectFile(projectDirectory, path);
+        string key = "$sceneAudio/" + file;
+        if (addresses.TryGetValue(key, out int address)) return address;
+        var entries = System.Text.Json.JsonSerializer.Deserialize<string[]>(File.ReadAllText(file))
+            ?? throw new InvalidDataException($"{path}: expected an array of WAV paths.");
+        var ids = new HashSet<int>();
+        foreach (string entry in entries)
+        {
+            if (string.IsNullOrWhiteSpace(entry) || Path.IsPathRooted(entry) || !entry.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"{path}: expected a relative WAV path.");
+            string relative = Path.GetRelativePath(projectDirectory, Path.GetFullPath(entry, Path.GetDirectoryName(file)!));
+            string wave = ProjectFile(projectDirectory, relative);
+            if (!File.Exists(wave)) throw new FileNotFoundException($"{path}: missing sample {entry}", wave);
+            ids.Add(RegisterWave(wave));
+        }
+        byte[] descriptor = new byte[28];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(descriptor, SceneBanks.Count + 1);
+        descriptor[24] = 17;
+        SceneBanks.Add(file, ids);
+        return Add(key, descriptor);
+    }
     readonly Dictionary<string,string> audioAliases = new(StringComparer.OrdinalIgnoreCase);
 
     static bool IsAudioFile(string path) => Path.GetExtension(path).ToLowerInvariant() is ".wav" or ".mid" or ".midi";
@@ -122,6 +147,7 @@ sealed partial class Resources
     readonly Dictionary<string,int> textes=new(StringComparer.Ordinal);
     public int Literal(string value)
     {
+        if (value.EndsWith(".audio.json", StringComparison.OrdinalIgnoreCase)) return ImportAudioBank(value);
         if (value.EndsWith(".messages.json", StringComparison.OrdinalIgnoreCase)) return ImportMessages(value);
         if (value.Contains(".ldtk#", StringComparison.OrdinalIgnoreCase)) return ImportLdtk(value);
         if(value.EndsWith(".png",StringComparison.OrdinalIgnoreCase) || IsAudioFile(value)) return Adresse(value);
@@ -153,14 +179,42 @@ sealed partial class Resources
         string key = $"$array/{token}/{offset}";
         return addresses.TryGetValue(key, out int address) ? address : Add(key, data.ToArray());
     }
-    public byte[] TableAudio(byte[] image)
+    public byte[] TableAudio(byte[] image, int bank)
     {
         using var buffer=new MemoryStream();
         using var writer=new BinaryWriter(buffer);
         for(int p=0;p<image.Length;p+=4096)
-            writer.Write(Add("$audio/"+p,image.AsSpan(p,Math.Min(4096,image.Length-p)).ToArray()));
+            writer.Write(Add($"$audio/{bank}/"+p,image.AsSpan(p,Math.Min(4096,image.Length-p)).ToArray()));
         return buffer.ToArray();
     }
+    // Each ROM record describes complete three-byte packets. For a one- or
+    // two-byte tail, resend the last triple so neither end of ARAM is overrun.
+    public byte[] SceneTransfer(byte[] image, int bank)
+    {
+        using var buffer = new MemoryStream();
+        using var writer = new BinaryWriter(buffer);
+        int sampleStart = System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(0x100));
+        Region(0x0300, 4 * (WaveFiles.Count + 1));
+        Region(sampleStart, image.Length + 0x0200 - sampleStart);
+        writer.Write(0L);
+        return buffer.ToArray();
+
+        void Region(int destination, int size)
+        {
+            int triples = size - size % 3;
+            for (int offset = 0; offset < triples; offset += 4095)
+                Block(destination + offset, Math.Min(4095, triples - offset));
+            if (size != triples) Block(destination + size - 3, 3);
+        }
+
+        void Block(int destination, int count)
+        {
+            writer.Write((ushort)count);
+            writer.Write(checked((ushort)destination));
+            writer.Write(Add($"$scene/{bank}/{destination}", image.AsSpan(destination - 0x0200, count).ToArray()));
+        }
+    }
+
     readonly Dictionary<string, int> sheetSizes = new(OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 

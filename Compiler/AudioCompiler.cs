@@ -5,20 +5,33 @@ using System.Text;
 // Image ARAM chargée à $0200. Pilote SPC700, répertoire DSP à $0300, données à $0700.
 static class AudioCompiler
 {
-    public static byte[] Construire(string project, string sdk, IReadOnlyList<string> files, bool groupMixer, out string budget)
+    public static byte[] Construire(string project, string sdk, IReadOnlyList<string> files, bool groupMixer, bool switchable, HashSet<int> samplesInBank, out string budget)
     {
         byte[] image=new byte[0x500];
-        string source = ProjectFiles.CustomAudioDriver(project) ?? Path.Combine(sdk, "Native", groupMixer ? "driver-mixer.spc" : "driver.spc");
+        string source = ProjectFiles.CustomAudioDriver(project) ?? Path.Combine(sdk, "Native", switchable ? (groupMixer ? "driver-banks-mixer.spc" : "driver-banks.spc") : groupMixer ? "driver-mixer.spc" : "driver.spc");
         byte[] driver=Asar.Assembler(sdk,source);
-        if(driver.Length == 0 || (!groupMixer && driver.Length > 256)) throw new InvalidDataException($"{source} : le pilote doit tenir dans $0200-$02FF.");
-        if (groupMixer) Array.Resize(ref image, Math.Max(image.Length, driver.Length));
+        if(driver.Length == 0 || (!groupMixer && !switchable && driver.Length > 256)) throw new InvalidDataException($"{source} : le pilote doit tenir dans $0200-$02FF.");
+        if (groupMixer || switchable) Array.Resize(ref image, Math.Max(image.Length, driver.Length));
         driver.CopyTo(image,0);
         using var output=new MemoryStream();
         output.Write(image);
         if(files.Count>255) throw new InvalidDataException("255 échantillons WAV maximum.");
         // Instrument synthétique bouclé, index 0. Un cycle de 16 échantillons.
         Append(0,[0xb3,0x23,0x56,0x76,0x53,0xfe,0xba,0x9a,0xbd]);
+        if (switchable)
+        {
+            // Unloaded instrument IDs point to a silent END block, never stale BRR data.
+            int silent = (int)output.Length + 0x200;
+            output.Write(new byte[] { 1,0,0,0,0,0,0,0,0 });
+            for (int id = 1; id <= 255; id++)
+            {
+                output.Position = 0x100 + 4 * id;
+                for (int ptr = 0; ptr < 2; ptr++) { output.WriteByte((byte)silent); output.WriteByte((byte)(silent >> 8)); }
+            }
+            output.Position = output.Length;
+        }
         for(int i=0;i<files.Count;i++)
+            if (samplesInBank == null || samplesInBank.Contains(i+1))
             try { var sample=Encoder(files[i]); Append(i+1,sample.Data,sample.LoopOffset); }
             catch(Exception e) { throw new InvalidDataException($"{files[i]} : {e.Message}",e); }
         // Count allocated regions, including padding in the driver's first page.

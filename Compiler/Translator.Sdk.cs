@@ -207,6 +207,12 @@ sealed partial class Translator
             Code($"ldx #{Hex(f.Base)}|jsr audio_play_stereo_note|rts");
             return true;
         }
+        if (type == "SuperNes.Audio" && m.Name == "SwitchBank")
+        {
+            if (!assets.UsesStandardAudioDriver) throw new NotSupportedException("Scene audio banks require the standard SPC700 driver.");
+            Code($"lda {Hex(f.Base)}|jsr switch_audio_bank|rts");
+            return true;
+        }
         if (type == "SuperNes.Audio" && m.Name == "SendGroupLevel")
         {
             if (!assets.UsesStandardAudioDriver) throw new NotSupportedException("Group volume requires the standard SPC700 audio driver.");

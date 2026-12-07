@@ -1,0 +1,52 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Audio.Initialize();
+        var pad = new Controller();
+        bool second = false;
+        Enter(false);
+        while (true)
+        {
+            SnesConsole.WaitForFrame();
+            Music.Update();
+            pad.Read();
+            if (pad.IsButtonPressed(Button.A))
+            {
+                second = !second;
+                Enter(second);
+            }
+            if (pad.IsButtonPressed(Button.B))
+            {
+                if (second) Audio.Play("Sounds/B.wav");
+                else Audio.Play("Sounds/A.wav");
+            }
+        }
+    }
+
+    static void Enter(bool second)
+    {
+        Bus.Write8(0x7f0000, 1);
+        if (second) Audio.LoadBank("Sounds/B.audio.json");
+        else Audio.LoadBank("Sounds/A.audio.json");
+        Bus.Write8(0x7f0000, 2);
+        if (second)
+        {
+            Palette.SetColor(0, 0, 0, 20);
+            Music.Play("Sounds/B.mid", true);
+            Audio.Play("Sounds/B.wav");
+        }
+        else
+        {
+            Palette.SetColor(0, 0, 20, 0);
+            Music.Play("Sounds/A.mid", true);
+            Audio.Play("Sounds/A.wav");
+        }
+        Video.SetBrightness(15);
+        Music.Update();
+        Bus.Write8(0x7f0000, 3);
+    }
+}

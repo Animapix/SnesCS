@@ -552,6 +552,14 @@ Quand la ROM installe le pilote audio, la ligne `Audio RAM:` de `dotnet build` i
 
 Si un échantillon ne tient plus dans la banque, le diagnostic indique le fichier concerné. Au moment du placement, il donne la taille BRR requise, la place encore disponible et le dépassement en octets.
 
+### Banques audio par scène
+
+Après `Audio.Initialize()`, `Audio.LoadBank("Sounds/Forest.audio.json")` arrête la séquence MIDI, vide les demandes de bruitage et coupe le DSP avant de remplacer la banque. Le chemin doit désigner un manifeste du projet. La méthode renvoie `false` pour un descripteur d’un autre type. Une ressource manquante ou une banque trop volumineuse produit une erreur à la compilation.
+
+Le manifeste est un tableau JSON de chemins WAV relatifs au dossier du manifeste, par exemple `["Flute.wav", "Effects/Jump.wav"]`. Inclure également les WAV associés au MIDI par son fichier `.bank.json`. Les séquences MIDI restent en ROM. Les échantillons référencés qui ne figurent dans aucun manifeste sont communs à toutes les banques et sont disponibles dès l’initialisation. Un même WAV peut appartenir à plusieurs banques. Le numéro de chaque échantillon reste stable dans la ROM (255 WAV distincts maximum). Une entrée absente de la banque active produit du silence.
+
+L’appel est synchrone. Le pilote standard reste en RAM audio. Le SDK transfère les entrées de répertoire nécessaires et les échantillons BRR par paquets de trois octets. Prévoir le transfert pendant une transition. Les volumes de groupe reprennent leur valeur initiale. Après le retour de la méthode, réappliquer les réglages souhaités et appeler `Music.Play` pour démarrer la musique de la scène. Avec la ROM PAL de test, Mesen mesure environ 30 ms pour la banque contenant un WAV de 1 152 octets BRR et 112 ms pour celle contenant un WAV de 4 608 octets BRR, entre l’appel et son retour. Le bilan de compilation affiche séparément la banque initiale et chaque banque de scène.
+
 ### Volume de la musique et des bruitages
 
 Après `Audio.Initialize()`, `Music.SetVolume(level)` règle les voix musicales. `SoundEffects.SetVolume(level)` règle la ou les voix réservées aux effets. Les deux groupes démarrent à 128. Les valeurs sont bornées entre 0 (muet) et 128 (volume initial). À 64, chaque canal reçoit la moitié de son amplitude initiale, arrondie vers le bas. Le réglage conserve le panoramique et agit sur les notes en cours et les suivantes. La lecture continue même à zéro.

@@ -10,6 +10,27 @@ public static class Audio
     public static void Initialize()
     {
         Install();
+        ConfigureMixer();
+    }
+
+    /// <summary>Stops playback and synchronously installs a scene sample bank. Call after Initialize, during a transition.</summary>
+    /// <param name="path">Project-relative .audio.json manifest listing WAV paths relative to the manifest.</param>
+    public static bool LoadBank(string path)
+    {
+        int descriptor = Graphics.GetDescriptor(path);
+        if (Bus.Read8(descriptor + 24) != 17) return false;
+        Music.Stop();
+        SoundEffects.Stop();
+        WriteRegister(0x6c, 0xe0);
+        SwitchBank(Graphics.ReadInt32(descriptor));
+        ConfigureMixer();
+        return true;
+    }
+
+    static void SwitchBank(int index) => throw new System.PlatformNotSupportedException();
+
+    static void ConfigureMixer()
+    {
         WriteRegister(0x6c,0x20); WriteRegister(0x2c,0); WriteRegister(0x3c,0);
         WriteRegister(0x4d,0); WriteRegister(0x2d,0); WriteRegister(0x3d,0);
         WriteRegister(0x5d,3); WriteRegister(0x0c,96); WriteRegister(0x1c,96); WriteRegister(0x5c,0);

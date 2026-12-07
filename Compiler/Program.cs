@@ -36,13 +36,47 @@ try
         var assets = new Resources(args[2],cart,settings[1]=="PAL", args.Length > 4 ? args[4] : null, 8 - effectVoices);
         new Translator(assembly, rom, assets).Generate();
         string project = args[2];
-        if (rom.References("install_audio_driver"))
+        if (rom.References("install_audio_driver") || rom.References("switch_audio_bank"))
         {
-            byte[] audio=AudioCompiler.Construire(project,args[1],assets.WaveFiles,rom.References("audio_group_volume"), out audioBudget);
-            rom.Define("audio_image_size",audio.Length);
+            bool switchable = rom.References("switch_audio_bank");
+            bool mixer = rom.References("audio_group_volume");
+            var named = assets.SceneBanks;
+            var common = Enumerable.Range(1, assets.WaveFiles.Count).ToHashSet();
+            foreach (var ids in named.Values) common.ExceptWith(ids);
+            var tables = new List<byte>();
+            var budgets = new List<string>();
+            var sizes = new List<int>();
+            var offsets = new List<int>();
+            void BuildAudioBank(string name, HashSet<int> ids)
+            {
+                byte[] audio;
+                try
+                {
+                    audio = AudioCompiler.Construire(project, args[1], assets.WaveFiles, mixer, switchable, ids, out string budget);
+                    budgets.Add(name == null ? budget : $"{name}: {budget}");
+                }
+                catch (InvalidDataException ex) when (name != null)
+                {
+                    throw new InvalidDataException($"{name}: {ex.Message}", ex);
+                }
+                offsets.Add(tables.Count);
+                sizes.Add(audio.Length);
+                tables.AddRange(name == null ? assets.TableAudio(audio, sizes.Count) : assets.SceneTransfer(audio, sizes.Count));
+            }
+            BuildAudioBank(null, switchable ? common : null);
+            if (switchable)
+                foreach (var (name, ids) in named) BuildAudioBank(Path.GetRelativePath(project,name), common.Union(ids).ToHashSet());
+            audioBudget = string.Join(Environment.NewLine,budgets);
+            rom.Define("audio_image_size",sizes[0]);
             rom.Emit(File.ReadAllText(Path.Combine(native,"audio.asm")));
+            if (switchable)
+            {
+                rom.Emit(File.ReadAllText(Path.Combine(native, "audio-switch.asm")));
+                rom.Label("audio_bank_offsets");
+                rom.Data(offsets.SelectMany(n => BitConverter.GetBytes(checked((ushort)n))).ToArray());
+            }
             rom.Label("audio_block_table");
-            rom.Data(assets.TableAudio(audio));
+            rom.Data(tables.ToArray());
         }
         foreach (var file in ProjectFiles.FilesIn(project, "*.asm", "Assembly", "Assembleur"))
         {

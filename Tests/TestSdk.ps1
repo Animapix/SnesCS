@@ -265,6 +265,17 @@ try {
     $numbers = $report[0].Matches[0].Groups
     if ([int]$numbers[1].Value + [int]$numbers[2].Value -ne 65536) { throw 'Incorrect audio RAM total' }
     Test-Rom 'group-volume.lua'
+    foreach ($room in 'A','B') {
+        Copy-Item "$PSScriptRoot/Audio/scene-$($room.ToLowerInvariant()).wav" "Sounds/$room.wav"
+        Copy-Item "$PSScriptRoot/Audio/Chord.mid" "Sounds/$room.mid"
+        ConvertTo-Json -InputObject @("$room.wav") -Compress | Set-Content "Sounds/$room.audio.json"
+        ConvertTo-Json -InputObject @(@{ Wave="$room.wav"; Root=60 }) -Compress | Set-Content "Sounds/$room.bank.json"
+    }
+    Copy-Item "$PSScriptRoot/Audio/scene-banks.lua" .
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/SceneBanks.cs.txt"))
+    & $dotnet build SnesGame.csproj -p:SnesRegion=PAL --disable-build-servers --nologo
+    if ($LASTEXITCODE) { throw 'Scene bank ROM build failed' }
+    Test-Rom 'scene-banks.lua'
     Write-Host 'Entiers 32 bits, division, tableaux, champs statiques, appels virtuels et allocations valides.'
     [IO.File]::WriteAllText("$project\Game.cs", 'class Game { static void Main() => System.Console.WriteLine("PC"); }')
     $diagnostic = & $dotnet build SnesGame.csproj --disable-build-servers --nologo

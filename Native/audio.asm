@@ -1,8 +1,14 @@
 ; The main CPU uploads audio through the SPC700 boot ROM using 8-bit APU port writes.
 install_audio_driver:
+ ldx #$0000
+ lda #audio_image_size
+audio_install_selected:
+ sta $0026
+ stx $0024
+audio_wait_ipl:
  lda $2140
  cmp #$bbaa
- bne install_audio_driver
+ bne audio_wait_ipl
  sep #$20
  stz $2142
  lda #$02
@@ -15,7 +21,6 @@ audio_wait_ready:
  cmp $2140
  bne audio_wait_ready
  rep #$20
- stz $0024
  ldx #$0000
 audio_upload_block:
  phx
@@ -42,7 +47,7 @@ audio_ack:
  cmp $2140
  bne audio_ack
  inx
- cpx #audio_image_size
+ cpx $0026
  beq audio_upload_done
  iny
  cpy #$1000

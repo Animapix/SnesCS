@@ -26,6 +26,12 @@ cmp x,$f4
 beq poll_loop
 ; Port 3 is normally zero (or the IPL start address high byte at boot).
 mov a,$f7
+if defined("scene_banks") && not(defined("group_mixer"))
+cmp a,#$e0
+bne regular_command
+jmp scene_receive
+regular_command:
+endif
 cmp a,#$80
 beq stage_note
 and a,#$f8
@@ -44,6 +50,9 @@ and a,#$c0
 cmp a,#$40
 beq play_stereo
 if defined("group_mixer")
+if defined("scene_banks")
+jmp mixer_command
+else
 mov a,$f7
 cmp a,#$20
 bne check_group
@@ -53,6 +62,7 @@ and a,#$fe
 cmp a,#$d0
 bne raw_register
 jmp mixer_group
+endif
 raw_register:
 endif
 mov $f2,$f5
@@ -157,6 +167,24 @@ if defined("group_mixer")
 assert pc() <= $0300
 org $000500
 base $0700
+if defined("scene_banks")
+mixer_command:
+mov a,$f7
+cmp a,#$e0
+bne mixer_check_pan
+jmp scene_receive
+mixer_check_pan:
+cmp a,#$20
+beq mixer_pan_jump
+and a,#$fe
+cmp a,#$d0
+beq mixer_group_jump
+jmp raw_register
+mixer_pan_jump:
+jmp mixer_pan
+mixer_group_jump:
+jmp mixer_group
+endif
 mixer_init:
 mov $09,#$80
 mov $0a,#$80
@@ -295,4 +323,53 @@ cmp x,$0c
 bne mixer_loop
 mixer_done:
 jmp ack
+endif
+if defined("scene_banks")
+if not(defined("group_mixer"))
+assert pc() <= $0300
+org $000500
+base $0700
+endif
+; Three data ports and one handshake per packet. Y never wraps inside a
+; packet: advance the base every 252 bytes, preserving arbitrary destinations.
+scene_receive:
+mov $10,$f5
+mov $11,$f6
+mov y,#0
+mov $f7,#0
+mov x,$f4
+mov $f4,x
+scene_wait:
+cmp x,$f4
+beq scene_wait
+mov x,$f4
+mov a,x
+bmi scene_end
+mov a,$f5
+mov ($10)+y,a
+inc y
+mov a,$f6
+mov ($10)+y,a
+inc y
+mov a,$f7
+mov ($10)+y,a
+mov $f4,x
+inc y
+cmp y,#252
+bne scene_wait
+mov a,$10
+clrc
+adc a,#252
+mov $10,a
+bcc scene_next_page
+inc $11
+scene_next_page:
+mov y,#0
+bra scene_wait
+scene_end:
+cmp a,#$82
+beq scene_restart
+jmp ack
+scene_restart:
+jmp $0200
 endif
