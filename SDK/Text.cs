@@ -15,6 +15,56 @@ public static class Text
         return code < 32 ? 31 : code - 32;
     }
 
+    /// <summary>Prepares a page of row-major font tile indices in caller-owned RAM, padding with spaces.</summary>
+    /// <param name="glyphs">Reusable buffer with at least width times height bytes.</param>
+    /// <param name="width">Window width in cells, from 1 to 32.</param>
+    /// <param name="height">Window height in cells, from 1 to 32.</param>
+    /// <param name="text">Message in the project font repertoire.</param>
+    /// <param name="offset">Zero or the offset returned for the preceding page.</param>
+    /// <returns>The next display offset, zero at the end, or -1 for invalid arguments.</returns>
+    public static int LayoutPage(byte[] glyphs, int width, int height, string text, int offset = 0)
+    {
+        if (width < 1 || width > 32 || height < 1 || height > 32 || glyphs.Length < width * height) return -1;
+        int descriptor = GetDescriptor(text);
+        if (offset < 0 || offset > Graphics.ReadInt32(descriptor + 16)) return -1;
+        int start = DisplayAddress(descriptor);
+        int source = start + offset;
+        int cursor = 0;
+        for (int row = 0; row < height; row++)
+        {
+            int count = LineLength(source, width);
+            for (int col = 0; col < width; col++)
+                glyphs[cursor++] = (byte)(col < count ? Bus.Read8(source + col) - 32 : 0);
+            source = NextLine(source + count);
+        }
+        return Bus.Read8(source) == 0 ? 0 : source - start;
+    }
+
+    internal static int LineLength(int source, int width)
+    {
+        int count = 0;
+        int lastSpace = -1;
+        int c = Bus.Read8(source);
+        while (count < width && c >= 32)
+        {
+            if (c == 32) lastSpace = count;
+            count++;
+            c = Bus.Read8(source + count);
+        }
+        if (count == width && c > 32 && lastSpace > 0) count = lastSpace;
+        return count;
+    }
+
+    internal static int NextLine(int end)
+    {
+        int source = end;
+        while (Bus.Read8(source) == 32) source++;
+        int c = Bus.Read8(source);
+        if (c == 13 && Bus.Read8(source + 1) == 10) source++;
+        if (c != 0 && c < 32) source++;
+        return source;
+    }
+
     internal static string FromDescriptor(int address) => throw new System.PlatformNotSupportedException();
     internal static int GetDescriptor(string text) => throw new System.PlatformNotSupportedException();
     /// <summary>Writes ASCII text to a 32 by 32 tilemap starting at the given column and row (0 to 31). The VRAM base address is in words. Text stops at the right edge. Font tile 0 must represent a space.</summary>

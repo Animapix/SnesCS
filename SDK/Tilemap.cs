@@ -339,6 +339,18 @@ public sealed class Tilemap
         Text.WriteTiles(textMap + (column >> 5) * 1024, column & 31, row, text, FontOffset, cellPixels == 16 ? 32 : 0);
     }
 
+    /// <summary>Writes one font tile during VBlank or forced blank.</summary>
+    /// <param name="column">World column in 8-pixel characters.</param>
+    /// <param name="row">Character row from 0 to 31.</param>
+    /// <param name="glyph">Zero-based index in the loaded font (0 to 95).</param>
+    public void WriteGlyph(int column, int row, int glyph)
+    {
+        if (!fontLoaded || column < 0 || column >= pages * 32 || row < 0 || row >= 32 ||
+            glyph < 0 || glyph >= 96) return;
+        int address = textMap + (column >> 5) * 1024 + row * 32 + (column & 31);
+        WriteMapEntry(address, glyph + FontOffset + (cellPixels == 16 ? 0x2000 : 0));
+    }
+
     /// <summary>Replaces a rectangular text field during forced blank. Wraps at spaces, honors LF or CRLF and pads unused cells with spaces. An empty string clears the window.</summary>
     /// <param name="column">World column in 8-pixel characters.</param>
     /// <param name="row">First character row on the page.</param>
@@ -370,16 +382,7 @@ public sealed class Tilemap
         int attributes = cellPixels == 16 ? 32 : 0;
         for (int line = 0; line < height; line++)
         {
-            int count = 0;
-            int lastSpace = -1;
-            int c = Bus.Read8(source);
-            while (count < width && c >= 32)
-            {
-                if (c == 32) lastSpace = count;
-                count++;
-                c = Bus.Read8(source + count);
-            }
-            if (count == width && c > 32 && lastSpace > 0) count = lastSpace;
+            int count = Text.LineLength(source, width);
             Address(address);
             for (int i = 0; i < width; i++)
             {
@@ -388,11 +391,7 @@ public sealed class Tilemap
                 Bus.Write8(Registers.VMDATAL, glyph);
                 Bus.Write8(Registers.VMDATAH, attributes);
             }
-            source += count;
-            while (Bus.Read8(source) == 32) source++;
-            c = Bus.Read8(source);
-            if (c == 13 && Bus.Read8(source + 1) == 10) source++;
-            if (c != 0 && c < 32) source++;
+            source = Text.NextLine(source + count);
             address += 32;
         }
         return Bus.Read8(source) == 0 ? 0 : source - start;

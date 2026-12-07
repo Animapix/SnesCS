@@ -1,0 +1,88 @@
+using SuperNes;
+
+static class Game
+{
+    const int Width = 20, Height = 3, Left = 6, Top = 10;
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        var map = new Tilemap(8);
+        if (!map.Load("french-font.png", 1) || !map.LoadFont("french-font.png")) return;
+        Ppu.SetMainScreenLayers(Layer.BG1);
+        map.WriteText(3, 16, "A : lire / avancer");
+        map.WriteText(3, 18, "Select : fr / en");
+        map.WriteText(3, 20, "Haut / bas : vitesse");
+
+        var catalog = new MessageCatalog("Dialogues/story.messages.json", "fr");
+        var pad = new Controller();
+        var glyphs = new byte[Width * Height];
+        bool english = false, found = false;
+        int offset = 0, delay = 3;
+        string message = "";
+        while (true)
+        {
+            if (offset == 0) message = catalog.Get(found ? "FoundKey" : "DoorLocked");
+            int next = Text.LayoutPage(glyphs, Width, Height, message, offset);
+            if (next < 0) return;
+            Video.ForceBlank();
+            map.WriteText(Left, 8, english ? "EN" : "FR");
+            map.WriteWindow(Left, Top, Width, Height, "");
+            SnesConsole.WaitForFrame();
+            Video.SetBrightness(15);
+            Bus.Write8(0x7f0000, 4);
+
+            int cursor = 0, wait = 0;
+            int lineStart = 0, row = Top;
+            while (true)
+            {
+                SnesConsole.WaitForFrame();
+                pad.Read();
+                if (pad.IsButtonPressed(Button.Select))
+                {
+                    english = !english;
+                    catalog.SetLanguage(english ? "en" : "fr");
+                    offset = 0;
+                    break;
+                }
+                if (pad.IsButtonPressed(Button.Up) && delay > 1) delay--;
+                if (pad.IsButtonPressed(Button.Down) && delay < 8) delay++;
+                // Spaces already appear on the cleared page.
+                while (cursor < glyphs.Length && glyphs[cursor] == 0) cursor++;
+                if (pad.IsButtonPressed(Button.A))
+                {
+                    if (cursor == glyphs.Length)
+                    {
+                        offset = next;
+                        if (next == 0) found = !found;
+                        break;
+                    }
+                    Video.ForceBlank();
+                    map.WriteWindowPage(Left, Top, Width, Height, message, offset);
+                    SnesConsole.WaitForFrame();
+                    Video.SetBrightness(15);
+                    cursor = glyphs.Length;
+                    Bus.Write8(0x7f0000, 5);
+                }
+                else if (cursor < glyphs.Length)
+                {
+                    if (wait > 0) wait--;
+                    else
+                    {
+                        while (cursor >= lineStart + Width)
+                        {
+                            lineStart += Width;
+                            row++;
+                        }
+                        Bus.Write8(0x7f0000, 1);
+                        Bus.Write8(0x7f0000, 2);
+                        map.WriteGlyph(Left + cursor - lineStart, row, glyphs[cursor]);
+                        Bus.Write8(0x7f0000, 3);
+                        cursor++;
+                        wait = delay - 1;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -314,6 +314,14 @@ Le compilateur prépare les traductions avec le répertoire de la police du proj
 
 Dans le test PAL Standard sous Mesen (deux langues, deux identifiants), la récupération d’un message prend de 0,174 à 0,208 ms, coût des marqueurs soustrait et affichage exclu. Cette mesure porte sur ce petit catalogue. Le nombre de comparaisons augmente logarithmiquement avec le nombre d’identifiants. Le passage à la page suivante réutilise la chaîne déjà obtenue.
 
+#### Apparition progressive
+
+`Text.LayoutPage(glyphs, width, height, text, offset)` prépare une page dans un tableau de `byte` réutilisable, à raison d’un identifiant de glyphe par case, ligne par ligne. Les dimensions vont de 1 à 32. Les règles de retour à la ligne et la valeur de retour sont celles de `WriteWindowPage`. Un tampon trop petit ou des paramètres invalides donnent `-1` avant toute écriture. La préparation se fait une fois par page. Une fenêtre de 20 × 3 cases utilise 60 octets de données dans le tampon. Conserver la position de départ de la page pour pouvoir la révéler entièrement, puis utiliser la position renvoyée pour avancer.
+
+`map.WriteGlyph(column, row, glyph)` écrit une case avec la police chargée, pendant le VBlank ou le blanking forcé. Le glyphe va de 0 à 95. Une position ou un indice invalide est ignoré. Une fenêtre préalablement effacée permet de sauter les espaces. Le jeu choisit la cadence en images et peut révéler immédiatement la page complète avec `WriteWindowPage` en utilisant sa position de départ.
+
+Dans le test PAL Standard de 20 × 3 cases, Mesen mesure environ 0,158 ms pour lire un indice dans le tampon, calculer la colonne et écrire le glyphe. Cette mesure exclut la préparation de page, la lecture de la manette et la gestion du délai.
+
 ### Affichage numérique
 
 - `Tilemap.WriteNumber(int column, int row, int value, int width, bool zeroPad = false)` écrit un entier signé dans un champ fixe avec la police chargée par `LoadFont`. Pour cet affichage, la police doit contenir l’espace, les chiffres de 0 à 9, le signe moins et le caractère # à leurs positions ASCII. Le champ doit tenir sur une seule page de 32 colonnes. Appelle la méthode pendant le blanking forcé ou le VBlank. En PAL Standard sur Mesen, l’écriture mesurée de `99` dans un champ de quatre caractères a pris environ 0,37 ms avec l’écriture native, contre 1,03 ms avec sa première version. Vérifie le budget VBlank si plusieurs champs changent sur la même image.

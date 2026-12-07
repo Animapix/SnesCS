@@ -91,6 +91,10 @@ try {
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/MessageCatalog.cs.txt"))
     Build-Rom
     Test-Rom 'message-catalog.lua'
+    Copy-Item "$PSScriptRoot/Graphics/progressive-text.lua" .
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/ProgressiveText.cs.txt"))
+    Build-Rom
+    Test-Rom 'progressive-text.lua'
     Remove-Item -LiteralPath "$project/font.charset"
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/ScreenFade.cs.txt"))
     Copy-Item "$PSScriptRoot/Graphics/screen-fade.lua" .

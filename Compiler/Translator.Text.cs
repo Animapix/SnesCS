@@ -3,6 +3,29 @@ using System.Reflection;
 
 sealed partial class Translator
 {
+    bool EmitFontGlyph(MethodBase method, Frame frame)
+    {
+        if (method.IsStatic || method is not MethodInfo info || info.ReturnType != typeof(void) ||
+            !method.GetParameters().Select(p => p.ParameterType).SequenceEqual(new[] { typeof(int), typeof(int), typeof(int) }))
+            return false;
+        var fields = Fields(method.DeclaringType!);
+        int Offset(string name, Type t) => 4 * Array.FindIndex(fields, field => field.Name == name && field.FieldType == t);
+        int loaded = Offset("fontLoaded", typeof(bool)), pages = Offset("pages", typeof(int));
+        int map = Offset("textMap", typeof(int)), size = Offset("cellPixels", typeof(int));
+        if (loaded < 0 || pages < 0 || map < 0 || size < 0) return false;
+        string Field(int n) => $"${0x7e0000+n:x6},x";
+        string Arg(int i) => Hex(frame.Base + i * 4);
+        string done = Fresh(), store = Fresh();
+        Code($"lda {Hex(frame.Base+6)}|ora {Hex(frame.Base+10)}|ora {Hex(frame.Base+14)}|bne {done}");
+        Code($"ldx {Arg(0)}|lda.l {Field(loaded)}|beq {done}|lda {Arg(3)}|cmp #$0060|bcs {done}");
+        Code($"lda {Arg(2)}|cmp #$0020|bcs {done}|asl|asl|asl|asl|asl|sta $08");
+        Code($"lda {Arg(1)}|lsr|lsr|lsr|lsr|lsr|cmp.l {Field(pages)}|bcs {done}");
+        Code($"lda {Arg(1)}|and #$ffe0|asl|asl|asl|asl|asl|clc|adc.l {Field(map)}|adc $08|sta $08");
+        Code($"lda {Arg(1)}|and #$001f|ora $08|tay|sep #$20|lda #$80|sta $2115|rep #$20|sty $2116");
+        Code($"lda.l {Field(size)}|cmp #$0010|lda {Arg(3)}|bcc {store}|clc|adc #$2020|{store}:|sta $2118|{done}:|rts");
+        return true;
+    }
+
     // Search [low, high). Every table fits one resource bank; its entries may
     // reference strings in any bank, so compare both halves of each pointer.
     void EmitCatalogLookup(Frame frame)
