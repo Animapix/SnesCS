@@ -39,6 +39,7 @@ try {
     foreach ($name in 'SNES_BASH','PVSNESLIB_HOME','MSYSTEM','MESEN_EXE') {
         [Environment]::SetEnvironmentVariable($name, $null, 'Process')
     }
+    & "$PSScriptRoot/Compiler/ResourceSize.ps1" SnesGame.csproj
     $source = [IO.File]::ReadAllText("$project\Player.cs")
     $pattern = 'const int Speed\s*=\s*\d+\s*;'
     if ($source -notmatch $pattern) { throw 'Constante Speed introuvable dans Player.cs' }

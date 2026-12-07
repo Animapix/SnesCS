@@ -138,8 +138,14 @@ sealed partial class Resources
     }
     int Add(string name,byte[] data)
     {
-        if(data.Length is 0 or >32768) throw new InvalidDataException($"{name} : une ressource doit occuper 1 à 32768 octets.");
-        if(used+data.Length>32768) { Banks.Add(new byte[32768]); used=0; }
+        const int bankSize = 32768;
+        if (data.Length == 0) throw new InvalidDataException($"{name}: empty ROM resource; at least 1 byte is required.");
+        if (data.Length > bankSize)
+        {
+            int excess = data.Length - bankSize;
+            throw new InvalidDataException($"{name}: {data.Length} bytes; maximum {bankSize} bytes per ROM resource (over by {excess} {(excess == 1 ? "byte" : "bytes")}).");
+        }
+        if (used + data.Length > bankSize) { Banks.Add(new byte[bankSize]); used = 0; }
         addresses.Add(name,cart.AdresseRessource(Banks.Count,used));
         data.CopyTo(Banks[^1],used); used+=data.Length;
         return addresses[name];
