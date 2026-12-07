@@ -135,6 +135,20 @@ Une base de `-1` demande un placement automatique. Le SDK cherche la première p
 2. Terminer les chargements, choisir le mode et les couches, puis préparer les sprites. Appeler `SnesConsole.WaitForFrame()` pour transférer l’OAM avant de rendre l’image visible avec `Video.SetBrightness`. Pendant le jeu, utiliser uniquement les références correspondant aux ressources résidentes de la scène active.
 3. `Release()` libère la scène active sous écran noir et conserve son plan. Sur une scène inactive, cet appel est sans effet. `Clear()` libère aussi la scène si nécessaire et efface ses déclarations pour réutiliser sa capacité. Ces opérations libèrent la propriété des plages vidéo. Les objets C# gardent leur mémoire sur le tas du SDK.
 
+### Moniteur de charge des sprites
+
+Dans Mesen 2, ouvrir la ROM puis charger [SpriteLoad.lua](../Tools/Mesen/SpriteLoad.lua) dans la fenêtre de scripts du débogueur. Le moniteur fonctionne sur une ROM déjà compilée. Toute la mesure se déroule dans l’émulateur. Le SDK ne réserve ni temps CPU ni WRAM sur la console pour ce diagnostic.
+
+| Indicateur | Lecture |
+| --- | --- |
+| `OAM` | Nombre estimé de slots préparés parmi 128, déduit de l’OAM matérielle affichée. Les positions de rangement du SDK sont exclues si elles restent hors champ. `in range` compte les slots qui participent à au moins une ligne. |
+| `OBJ …/32 @Y` | Nombre maximal d’objets candidats sur une ligne et première ordonnée où ce maximum est atteint. Un objet transparent compte aussi. |
+| `8px …/34 @Y` | Demande maximale en tranches de huit pixels, avant la sélection des 32 objets. Un sprite de 32 pixels de large entièrement dans le champ demande quatre tranches par ligne couverte. |
+| `Range` et `Time` | Indicateurs de dépassement observés dans la PPU émulée. Une valeur de 1 signale respectivement un dépassement du nombre d’objets ou du nombre de tranches. Si la PPU écarte déjà des objets, la demande théorique peut dépasser 34 alors que `Time` reste à 0. |
+| `No SDK update` | Nombre cumulé d’images affichées sans le transfert OAM habituel de `WaitForFrame`, après le premier transfert observé. Une image immobile rafraîchie normalement compte comme une mise à jour. Un dépassement de budget CPU et une pause volontaire peuvent tous deux produire une image sans transfert. |
+
+Les estimations utilisent les coordonnées OAM, les tailles réellement configurées et la hauteur d’affichage de 224 ou 239 lignes. Elles tiennent compte du rebouclage vertical, des bords horizontaux et du cas matériel de X = −256. L’analyse suppose une OAM et une taille stables pendant la partie visible de l’image. Elle est suspendue en entrelacement OBJ. Le compteur de cadence suit spécifiquement le transfert SDK de 544 octets sur le canal DMA 0 et suspend le suivi pendant les écrans de chargement en noir forcé. Relancer le script remet le compteur à zéro.
+
 ### Plage de sprites OAM
 
 `new AnimationClip(firstFrame, frameCount, unitsPerFrame)` définit une boucle sur des poses consécutives d’une planche. Chaque instance conserve sa propre progression. Créer le clip au chargement et utiliser sa propriété `Frame` comme indice de pose pour le dessin.

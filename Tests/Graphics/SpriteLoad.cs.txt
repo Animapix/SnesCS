@@ -1,0 +1,46 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Ppu.SetSpriteSizes(SpriteSizePair.Size8x8And16x16);
+        // Opaque color 1 across all tiles, including the second row of a large OBJ.
+        for (int i = 0; i < 576; i++) Bus.Write8(0x7f1000+i, (i & 17) == 0 ? 255 : 0);
+        Video.LoadVram(0x7f1000, 0, 576);
+        Palette.SetColor(0, 0, 0, 0);
+        Palette.SetColor(129, 31, 31, 31);
+        Ppu.SetMainScreenLayers(Layer.Sprites);
+        for (int phase = 1; phase <= 6; phase++)
+        {
+            Video.ForceBlank();
+            for (int slot = 0; slot < 128; slot++) Graphics.HideSprite(slot);
+            int count = phase < 3 ? 36 : phase == 3 ? 17 : phase == 4 ? 18 : 1;
+            for (int slot = 0; slot < count; slot++)
+            {
+                bool large = phase >= 3;
+                int x = slot == 32 || (large && slot == 0) ? 200 : (slot % 12)*8;
+                int y = phase == 1 ? 40 + (slot/12)*24 : 40;
+                if (phase == 5) { x = -256; y = 252; }
+                Ppu.SetSprite(slot, x, y, 0, 0, 3, false, false, large);
+            }
+            if (phase == 5) Ppu.SetSprite(1, -64, 40, 0, 0, 3, false, false, true);
+            if (phase == 6)
+            {
+                Ppu.SetSprite(1, -15, 40, 0, 0, 3, false, false, true);
+                Ppu.SetSprite(2, 255, 40, 0, 0, 3, false, false, true);
+            }
+            SnesConsole.WaitForFrame();
+            Video.SetBrightness(15);
+            Bus.Write8(0x7f0001, 0);
+            Bus.Write8(0x7f0000, phase);
+            while (Bus.Read8(0x7f0001) == 0) SnesConsole.WaitForFrame();
+        }
+        // Keep presenting the last OAM while the main loop deliberately stalls.
+        Bus.Write8(0x7f0001, 0);
+        Bus.Write8(0x7f0000, 7);
+        while (Bus.Read8(0x7f0001) == 0) { }
+        Bus.Write8(0x7f0000, 8);
+    }
+}

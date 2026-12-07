@@ -61,6 +61,12 @@ Si le lanceur ne trouve pas Mesen, indique le chemin complet de `Mesen.exe` dans
 - Préparer les fichiers du jeu et jouer des sons. [Formats des ressources](SDK.md#ressources) · [Bruitages](SDK.md#audio) · [Musique](SDK.md#music)
 - Accéder aux registres, appeler une routine assembleur ou gérer la RAM. [Registres](SDK.md#registers) · [Attributs](SDK.md#attributs) · [Mémoire](SDK.md#mémoire)
 
+## Diagnostiquer les sprites dans Mesen
+
+1. Ouvrir la ROM dans Mesen 2.
+2. Dans la fenêtre de scripts du débogueur, ouvrir et exécuter `Tools/Mesen/SpriteLoad.lua` depuis le dépôt. Dans un paquet construit avec V5, le fichier se trouve sous `tools/Mesen/SpriteLoad.lua`.
+3. Rejouer le passage concerné. Surveiller `Range` et `Time` pour les limites de la PPU, et l’évolution de `No SDK update` pour la cadence des transferts de sprites. [Lecture des indicateurs](SDK.md#moniteur-de-charge-des-sprites)
+
 ## Reproduire les tests
 
 Sous Windows, avec Mesen 2 installé, lance ces commandes depuis la racine du dépôt.

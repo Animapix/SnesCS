@@ -21,6 +21,7 @@
     <None Include="../SDK/CompileRom.targets" Pack="true" PackagePath="tools/" />
     <None Include="../SDK/*.cs" Pack="true" PackagePath="tools/api/" />
     <None Include="../Native/*" Pack="true" PackagePath="tools/Native/" />
+    <None Include="../Tools/Mesen/SpriteLoad.lua" Pack="true" PackagePath="tools/Mesen/" />
     <None Include="../Tools/Asar/linux-x64/asar" Pack="true" PackagePath="tools/Tools/Asar/linux-x64/" />
     <None Include="../Tools/Asar/linux-arm64/asar" Pack="true" PackagePath="tools/Tools/Asar/linux-arm64/" />
     <None Include="../Tools/Asar/osx-universal/asar" Pack="true" PackagePath="tools/Tools/Asar/osx-universal/" />

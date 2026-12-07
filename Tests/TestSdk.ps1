@@ -82,6 +82,12 @@ try {
     [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Gameplay\CollisionGroup.cs.txt"))
     Build-Rom
     Test-Rom 'success-marker.lua'
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/SpriteLoad.cs.txt"))
+    $monitor = [IO.File]::ReadAllText("$root/Tools/Mesen/SpriteLoad.lua")
+    $checks = [IO.File]::ReadAllText("$PSScriptRoot/Graphics/sprite-load.lua")
+    [IO.File]::WriteAllText("$project/sprite-load.lua", $monitor + [Environment]::NewLine + $checks)
+    Build-Rom
+    Test-Rom 'sprite-load.lua'
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/VideoScene.cs.txt"))
     Copy-Item "$PSScriptRoot/Graphics/video-scene.lua" .
     Build-Rom
