@@ -346,6 +346,24 @@ Sur la première page française complète de la même fenêtre (20 × 3), la pr
 
 Le champ est aligné à droite. Par défaut, les espaces remplacent les caractères inutilisés. Avec `zeroPad`, les zéros suivent le signe éventuel. Si le nombre dépasse la largeur, le champ est rempli de `#` et la méthode renvoie `false`. Une destination hors limites renvoie `false` sans modifier le champ. Les deux méthodes couvrent `int.MinValue` et `int.MaxValue` et ne réservent aucune mémoire sur le tas.
 
+## Sauvegarde en SRAM
+
+Les profils `LoROM-SRAM` et `HiROM-SRAM` exposent 8 192 octets. Choisir le profil avec `<SnesCartridge>LoROM-SRAM</SnesCartridge>` dans le projet ou `dotnet build -p:SnesCartridge=HiROM-SRAM`. `Sram.Capacity` indique la capacité du profil compilé. Sur les autres profils, la capacité vaut zéro et les opérations renvoient `false`. Sur console physique, la cartouche doit fournir la SRAM et assurer sa conservation hors tension.
+
+| Appel | Contrat |
+|---|---|
+| `Sram.Read(offset, data)` / `Sram.Write(offset, data)` | Copie exactement la longueur du tableau à partir de l’offset en octets. Vérifie la plage entière avant la copie. |
+| `Sram.Save(offset, version, data)` | Écrit un enregistrement comprenant huit octets d’en-tête et le contenu du tableau. La version est un entier de 0 à 65 535 choisi par le jeu. |
+| `Sram.Load(offset, version, data)` | Vérifie la signature, la version exacte, la longueur attendue et le CRC avant de remplir le tableau. En cas d’échec, le tableau conserve sa valeur précédente. |
+
+L’en-tête contient les octets `53 56` en hexadécimal, suivis de trois entiers de 16 bits en little-endian : version, longueur et CRC-16/CCITT-FALSE du contenu (polynôme `0x1021`, initialisation `0xFFFF`). Le jeu choisit l’organisation de ses données et les offsets de ses emplacements. La première écriture invalide la signature ; la dernière la rétablit. Une interruption peut rendre l’unique copie inutilisable. Pour conserver la génération précédente, utiliser les méthodes à deux copies ci-dessous. En émulation, conserver le fichier de batterie associé à la ROM entre les lancements.
+
+### Sauvegarde à deux copies
+
+`Sram.SaveWithBackup(offset, version, data)` écrit dans la copie inactive et valide son marqueur en dernier. `Sram.LoadWithBackup(offset, version, data)` charge la génération valide la plus récente pour cette version et cette longueur. Si les deux copies échouent aux contrôles, il renvoie `false` et préserve le tableau. La première sauvegarde complète établit le point de récupération. Une perte de toute la SRAM affecte les deux copies.
+
+Réserver par emplacement **2 × (8 + longueur du tableau)** octets contigus. La longueur maximale à l’offset zéro est 4 088 octets. Conserver une longueur et une version fixes pour chaque emplacement. Pour migrer un format, lire l’ancien puis enregistrer le nouveau dans une zone distincte. Les formats simple et double utilisent des marqueurs différents. Le CRC couvre la génération, la version, la longueur et le contenu.
+
 ## Collision
 
 - `bool RectanglesOverlap(int ax, int ay, int widthA, int heightA, int bx, int by, int widthB, int heightB)` — Renvoie true si les deux rectangles alignés sur les axes se recouvrent. Donne le coin supérieur gauche et les dimensions de chaque rectangle dans la même unité. Deux bords qui se touchent ou une dimension nulle ou négative donnent false.

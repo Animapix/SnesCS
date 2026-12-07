@@ -1,0 +1,61 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        var data = new byte[2];
+        var copy = new byte[2];
+        var small = new byte[1];
+        if (Sram.Capacity == 0)
+        {
+            if (Sram.SaveWithBackup(0, 1, data) || Sram.LoadWithBackup(0, 1, data) || Sram.Save(0, 1, data) || Sram.Load(0, 1, data) ||
+                Sram.Read(0, data) || Sram.Write(0, data)) return;
+            Bus.Write8(0x7f0000, 9);
+            return;
+        }
+        if (Sram.Capacity != 8192) return;
+        // Last two bytes are legal. Crossing either boundary must not alias SRAM.
+        data[0] = 37;
+        data[1] = 81;
+        if (!Sram.Write(8190, data) || Sram.Write(8191, data) || Sram.Write(-1, data) ||
+            Sram.Read(2147483647, copy) || !Sram.Read(8190, copy) ||
+            copy[0] != 37 || copy[1] != 81) return;
+        int offset = 8182;
+        if (!Sram.Save(offset, 42, data) || Sram.Save(offset + 1, 42, data) ||
+            Sram.Save(offset, 65536, data) || Sram.Save(offset, -1, data)) return;
+        copy[0] = 0;
+        copy[1] = 0;
+        if (Sram.Load(offset, 41, copy) || Sram.Load(offset, 42, small) ||
+            copy[0] != 0 || !Sram.Load(offset, 42, copy) || copy[0] != 37 || copy[1] != 81) return;
+        data[0] = 38;
+        if (!Sram.Write(8190, data) || Sram.Load(offset, 42, copy) || copy[0] != 37) return;
+        // An erased signature must be rejected even if the remaining header looks valid.
+        small[0] = 0;
+        if (!Sram.Write(offset, small) || Sram.Load(offset, 42, copy)) return;
+        // A 2-byte payload occupies two 10-byte copies, right up to the SRAM boundary.
+        int slot = 8172;
+        data[0] = 3;
+        if (Sram.SaveWithBackup(slot + 1, 1, data) || !Sram.SaveWithBackup(slot, 1, data)) return;
+        data[0] = 4;
+        if (!Sram.SaveWithBackup(slot, 1, data) || !Sram.LoadWithBackup(slot, 1, copy) || copy[0] != 4) return;
+        if (Sram.LoadWithBackup(slot, 2, copy) || Sram.LoadWithBackup(slot, 1, small)) return;
+        data[0] = 5;
+        if (!Sram.SaveWithBackup(slot, 1, data) || !Sram.LoadWithBackup(slot, 1, copy) || copy[0] != 5) return;
+        // Damage the newest generation, then the remaining copy. Failed loads preserve the buffer.
+        small[0] = 17;
+        if (!Sram.Write(slot + 8, small) || !Sram.LoadWithBackup(slot, 1, copy) || copy[0] != 4) return;
+        if (!Sram.Write(slot + 18, small) || Sram.LoadWithBackup(slot, 1, copy) || copy[0] != 4) return;
+        // Check both sides of the generation rollover with distinguishable payloads.
+        for (int i = 0; i <= 257; i++)
+        {
+            data[0] = (byte)i;
+            data[1] = (byte)(i >> 8);
+            if (!Sram.SaveWithBackup(128, 1, data)) return;
+            if (i >= 255 && (!Sram.LoadWithBackup(128, 1, copy) ||
+                copy[0] != data[0] || copy[1] != data[1])) return;
+        }
+        Bus.Write8(0x7f0000, 8);
+    }
+}
