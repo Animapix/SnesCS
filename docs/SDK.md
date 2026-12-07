@@ -546,6 +546,20 @@ Une cadence répartit du travail sur plusieurs mises à jour du jeu. Elle démar
 - `bool Play(int voice, string fileName, int pitch, int volume)` — Joue le WAV désigné par son chemin relatif au projet. Les paramètres de lecture sont identiques à ceux de la surcharge numérique. Renvoie `false` pour un descripteur d’un autre type.
 - `void StopVoices(int voiceMask)` — Envoie un arrêt aux voix indiquées par le masque. Le bit n sélectionne la voix n.
 
+### Arbitrage des bruitages
+
+Après `Audio.Initialize()`, appeler `SoundEffects.Request(path, priority = 0, protectFrames = 0, pitch = 4096, volume = 80)` pour chaque bruitage demandé, puis `SoundEffects.Update()` une fois en fin de logique de jeu, y compris les images sans demande. La voix 7 joue au plus une attaque par appel à Update. La plus haute priorité gagne, la première demande départage les égalités. Les demandes écartées sont abandonnées.
+
+`protectFrames` réserve la voix pendant ce nombre d’appels suivants à Update. Seule une priorité strictement supérieure peut interrompre cette protection. Zéro autorise un nouveau son dès la prochaine image. La protection mesure une durée choisie par le jeu, indépendamment de la durée du WAV. À son expiration, le son continue jusqu’à sa fin ou son remplacement. `SoundEffects.Stop()` coupe la voix 7 et annule la demande en attente et la protection. `Music.Stop()` libère les voix musicales. Les appels directs à `Audio.Play` et `Audio.StopVoices` gardent le contrôle matériel immédiat et contournent cet arbitrage.
+
+Mesures de référence dans Mesen sur la ROM de test PAL avec le pilote audio standard. Les durées incluent les appels à `Request`, l’appel à `Update` et, lorsqu’un son est retenu, son déclenchement sur le DSP.
+
+| Travail effectué dans une image | Temps mesuré |
+|---|---:|
+| Un appel à `Update` au repos | 0,014 ms |
+| Une demande et un déclenchement | 0,40 ms |
+| Trois demandes de priorités 1, 3 et 2, un déclenchement | 0,60 ms |
+
 ## Music
 
 - `bool Play(string fileName, bool loop)` — Sélectionne le MIDI par son chemin relatif au projet, arrête la séquence précédente et prépare la lecture. repeter active la boucle. Renvoie true pour une séquence reconnue et false si le descripteur est d’un autre type.

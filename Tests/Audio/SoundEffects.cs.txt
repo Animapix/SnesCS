@@ -1,0 +1,47 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Audio.Initialize();
+        if (!Music.Play("Sounds/Chord.mid", true)) return;
+        Music.Update();
+        SoundEffects.Request("Sounds/jump.wav", 1, 0, 2048);
+        SoundEffects.Request("Sounds/impact.wav", 3, 2, 4096);
+        SoundEffects.Request("Sounds/shot.wav", 2, 0, 3072);
+        SoundEffects.Update();
+        SnesConsole.WaitForFrame();
+        Music.Stop();
+        SoundEffects.Request("Sounds/shot.wav", 3, 0, 3072);
+        SoundEffects.Update();
+        SnesConsole.WaitForFrame();
+        SoundEffects.Request("Sounds/jump.wav", 4, 1, 2048);
+        SoundEffects.Update();
+        SnesConsole.WaitForFrame();
+        SoundEffects.Request("Sounds/impact.wav", 1);
+        SoundEffects.Update();
+        SnesConsole.WaitForFrame();
+        SoundEffects.Request("Sounds/shot.wav", 1, 0, 3072);
+        SoundEffects.Request("Sounds/jump.wav", 1, 0, 2048);
+        SoundEffects.Update();
+        SnesConsole.WaitForFrame();
+        SoundEffects.Request("Sounds/jump.wav", 10);
+        SoundEffects.Stop();
+        SoundEffects.Update();
+        // Priorities are signed Int32 values, including across a word boundary.
+        SoundEffects.Request("Sounds/jump.wav", -2147483648, 0, 2048);
+        SoundEffects.Request("Sounds/shot.wav", 65535, 0, 3072);
+        SoundEffects.Request("Sounds/impact.wav", 65536, 65536, 4096);
+        SoundEffects.Request("Sounds/Chord.mid", 2147483647);
+        SoundEffects.Update();
+        SoundEffects.Request("Sounds/shot.wav", 65535, 0, 3072);
+        SoundEffects.Update();
+        SoundEffects.Request("Sounds/jump.wav", 2147483647, -1, 2048);
+        SoundEffects.Update();
+        SoundEffects.Request("Sounds/shot.wav", -2147483648, 0, 3072);
+        SoundEffects.Update();
+        Bus.Write8(0x7f0000, 1);
+    }
+}
