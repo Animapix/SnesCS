@@ -10,6 +10,7 @@ public sealed class Tilemap
     internal static int BackdropLayers;
     internal static void ResetLayout()
     {
+        EditableTilemap.Active = null;
         ActiveMapEnd = 0;
         FontLayers = 0;
         BackdropLayers = 0;
@@ -67,7 +68,8 @@ public sealed class Tilemap
         if ((width & mask) != 0 || (height & mask) != 0) return false;
         int characters = Graphics.ReadInt32(descriptor + 4) >> 5;
         if ((characters == 0 && kind != 8) || characters > 512 - FirstGraphic) return false;
-        originalIds = kind == 8 ? Graphics.ReadInt32(descriptor + 68) : 0;
+        EditableTilemap.Active = null;
+        ReadAtlasIds(descriptor);
         int source = Graphics.ReadInt32(descriptor);
         if (cellPixels == 16)
             LoadLargeTiles(source, width, height);
@@ -81,7 +83,6 @@ public sealed class Tilemap
         pages = screenCount;
         maxCamera = (pages - 1) * 256;
         columns = pages * cellsPerPage;
-        tileCount = cellPixels == 16 ? characters >> 2 : characters;
         mapBlocks = cellPixels == 16 ? (pages + 1) >> 1 : pages;
         textMap = cellPixels == 16 ? MapBase + mapBlocks * 1024 : MapBase;
         ActiveMapEnd = MapBase + mapBlocks * 1024;
@@ -95,6 +96,13 @@ public sealed class Tilemap
         Clear(MapBase, mapBlocks * 2048);
         SetCamera(0);
         return true;
+    }
+
+    internal void ReadAtlasIds(int descriptor)
+    {
+        int characters = Graphics.ReadInt32(descriptor + 4) >> 5;
+        tileCount = cellPixels == 16 ? characters >> 2 : characters;
+        originalIds = Bus.Read8(descriptor + 24) == 8 ? Graphics.ReadInt32(descriptor + 68) : 0;
     }
 
     internal bool LoadColumns(int atlas, TilemapStream source, int worldColumns)
@@ -183,6 +191,26 @@ public sealed class Tilemap
         if (id == 0 || slot != 0) WriteTile(col, row, slot);
     }
 
+    internal TilemapStream? Stream => stream;
+
+    internal int DisplayEntry(int id, bool streamed)
+    {
+        if (id == 0) return streamed ? 0 : 0x0400;
+        int slot = PackedId(id);
+        return slot == 0 ? -1 : TileEntry(slot);
+    }
+
+    internal void DrawDisplayEntry(int col, int row, int entry)
+    {
+        int physical = col;
+        if (stream != null)
+        {
+            if (!stream.Contains(col, row)) return;
+            physical = col & (2 * cellsPerPage - 1);
+        }
+        WriteMapEntry(CellAddress(physical, row & 31), entry);
+    }
+
     // Imported layers retain their public atlas IDs. Only explicitly edited cells need this lookup.
     int PackedId(int id)
     {
@@ -230,6 +258,14 @@ public sealed class Tilemap
         mapRows = rows;
         maxCameraY = rows * cellPixels - 224;
         if (maxCameraY < 0) maxCameraY = 0;
+    }
+
+    internal void SetDimensions(int width, int height)
+    {
+        columns = width;
+        maxCamera = width * cellPixels - 256;
+        if (maxCamera < 0) maxCamera = 0;
+        SetLayerRows(height);
     }
 
     /// <summary>Scrolls BG1 to a world position, clamped to the map and the 256 by 224 viewport.</summary>

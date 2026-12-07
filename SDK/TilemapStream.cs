@@ -8,7 +8,10 @@ internal sealed class TilemapStream
     readonly int romDirectory, romRowDirectory, columns, secondBlockBit, mapBase;
     int directory, rowDirectory;
     internal readonly int Rows;
-    int first, end, top, bottom;
+    internal int first, end, top, bottom;
+
+    internal bool Contains(int col, int row) =>
+        col >= first && col < end && (Rows <= 32 || (row >= top && row < bottom));
 
     internal TilemapStream(int directory, int rowsDirectory, int columns, int rows, int tileSize, int mapBase = 0x4000)
     {

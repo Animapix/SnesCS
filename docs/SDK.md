@@ -7,7 +7,7 @@ Les types publics appartiennent à l’espace de noms `SuperNes`. Les coordonné
 | Domaine | Types et rubriques |
 |---|---|
 | Initialisation et entrées | [SnesConsole](#snesconsole), [Controller](#controller), [Button](#button), [Input](#input) |
-| Vidéo | [Graphics](#graphics), [Video](#video), [Palette](#palette), [Ppu](#ppu), [Text](#text), [Tilemap](#tilemap) |
+| Vidéo | [Graphics](#graphics), [Video](#video), [Palette](#palette), [Ppu](#ppu), [Text](#text), [Tilemap](#tilemap), [EditableTilemap](#editabletilemap) |
 | Import LDtk | [Format](#import-ldtk), [LdtkBackground](#ldtkbackground), [LdtkIntGrid](#ldtkintgrid), [LdtkLayer](#ldtklayer), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
 | Géométrie et sélection spatiale | [Camera2D](#camera2d), [Subpixel](#subpixel), [Collision](#collision), [CollisionGrid](#collisiongrid), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
 | Tirages pseudo-aléatoires | [GameRandom](#gamerandom) |
@@ -434,6 +434,27 @@ Carte de BG1 en mode 1. Les instances partagent BG1 et la même zone de VRAM. Le
 | `void ShowPage(int page)` | Sélectionne un écran de 256 pixels de large, numéroté à partir de zéro. |
 | `bool LoadFont(string png)` | Charge pendant le blanking une police de 96 caractères ASCII de 8 × 8 pixels commençant par un espace transparent. Renvoie `false` si la configuration est incompatible. En mode 16 × 16, la police utilise BG2 et limite la carte à dix écrans. |
 | `void WriteText(int column, int row, string text)` | Écrit sur une grille de caractères de 8 pixels jusqu’au bord droit de la page. En mode 16 × 16, BG2 suit le défilement de BG1. |
+
+## EditableTilemap
+
+Une carte modifiable conserve ses tuiles en RAM ou associe une table de modifications à un calque en ROM. On peut la lire et la modifier avant son premier affichage, pendant son affichage ou pendant qu’une autre carte occupe BG1.
+
+Les appels utilisent des coordonnées en tuiles dans l’ordre `(colonne, ligne)`. La première tuile de l’atlas porte l’identifiant 1. Avec un tableau `byte[,]`, les identifiants sont limités à 255. Avec LDtk, les remplacements peuvent utiliser les identifiants de l’atlas que l’importateur a conservés pour le calque.
+
+| Membre | Fonction |
+|---|---|
+| `new EditableTilemap(png, tileSize, cells)` | Utilise directement le tableau C# `byte[ligne, colonne]` fourni. Les cases mesurent 8 ou 16 pixels de côté. La carte résidente accepte 1 à 32 lignes et jusqu’à 4096 pixels de large. |
+| `new EditableTilemap(layer, capacity)` | Utilise un `LdtkLayer` comme source et réserve `capacity` entrées en RAM (entier positif ou nul). Chaque entrée représente une case distincte. |
+| `bool SetTile(col, row, id)` | Enregistre l’identifiant de tuile, ou zéro pour effacer. Si la carte est affichée, met aussi à jour la case résidente en VRAM. Dans ce cas, appeler pendant le retour vertical ou le blanking forcé. Renvoie `false` pour une case ou un identifiant invalide, ou si une nouvelle case dépasse la capacité. |
+| `int GetTile(col, row)` | Lit l’identifiant courant, modifications incluses. Renvoie zéro pour une case vide ou hors limites. |
+| `bool Draw()` | Pendant le blanking forcé, charge la carte sur BG1 à l’origine et affiche son état courant. Renvoie `false` si le chargement échoue. |
+| `SetCamera(x, y = 0)` | Fait défiler la carte affichée et restaure les modifications des bandes entrantes. Appeler au début du retour vertical ou pendant le blanking forcé. |
+
+Pour une carte C#, chaque modification écrit dans le tableau fourni. Pour LDtk, chaque entrée réservée utilise 16 octets hors en-tête. Modifier à nouveau une case réutilise son entrée. La recherche parcourt les entrées utilisées. Le défilement les parcourt quand la fenêtre de tuiles change et réécrit celles des bandes nouvellement affichées. Les modifications restent disponibles pendant la durée de vie de la carte en RAM.
+
+Pour une collision dépendant d’une case modifiable, lire `GetTile(col, row)` ou mettre à jour la grille de collision après une écriture réussie. Les tags de `LdtkLayer.HasTag` décrivent le calque d’origine.
+
+Redessiner la même instance avec `Draw()` conserve ses modifications. Au redémarrage de la ROM, le jeu retrouve ses données initiales. Une conservation entre deux parties nécessite une sauvegarde gérée par le jeu.
 
 ## ActiveArea
 

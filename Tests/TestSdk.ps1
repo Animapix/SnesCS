@@ -143,6 +143,11 @@ try {
     Copy-Item "$PSScriptRoot\LDtk\Stream.ldtk","$PSScriptRoot\LDtk\stream.lua" .
     Build-Rom
     Test-Rom 'stream.lua'
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/EditableTilemap.cs.txt"))
+    Copy-Item "$PSScriptRoot/Gameplay/editable-tilemap.lua" .
+    Build-Rom
+    Test-Rom 'editable-tilemap.lua'
+    Write-Host 'EditableTilemap: scroll, redraw and independent edits verified in VRAM.'
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/LDtk/Map2D.cs.txt"))
     foreach ($cellSize in 8,16) {
         & "$PSScriptRoot/LDtk/Map2D.ps1" -Path "$project/Map2D.ldtk" -Size $cellSize

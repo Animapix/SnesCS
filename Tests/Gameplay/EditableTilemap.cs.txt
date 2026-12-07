@@ -1,0 +1,55 @@
+using SuperNes;
+
+static class Game
+{
+    static void Checkpoint(int stage)
+    {
+        SnesConsole.WaitForFrame();
+        Video.SetBrightness(15);
+        Bus.Write8(0x7f0000, stage);
+    }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        var a = new EditableTilemap(new LdtkLayer("Stream.ldtk#Wide/Ground"), 1);
+        var cells = new byte[8, 8];
+        cells[0, 0] = 1;
+        var b = new EditableTilemap("mushroom.png", 8, cells);
+        if (!b.SetTile(0, 0, 4) || b.GetTile(0, 0) != 4 ||
+            !a.SetTile(0, 0, 1) || a.GetTile(0, 0) != 1) return;
+        if (!a.Draw() || a.GetTile(0, 0) != 1) return;
+        Ppu.SetMainScreenLayers(Layer.BG1);
+        Checkpoint(1);
+        // Break the visible block. Replacing the same cell uses the same slot.
+        SnesConsole.WaitForFrame();
+        if (!a.SetTile(0, 0, 0) || a.SetTile(0, 0, 999) ||
+            a.SetTile(32, 1, 0) || a.GetTile(32, 1) != 2 || a.GetTile(0, 0) != 0) return;
+        Checkpoint(2);
+        SnesConsole.WaitForFrame();
+        if (!a.SetTile(0, 0, 0)) return;
+        for (int x = 8; x <= 512; x += 8)
+        {
+            SnesConsole.WaitForFrame();
+            a.SetCamera(x);
+        }
+        Checkpoint(3);
+        for (int x = 504; x >= 0; x -= 8)
+        {
+            SnesConsole.WaitForFrame();
+            a.SetCamera(x);
+        }
+        Checkpoint(4);
+        Video.ForceBlank();
+        if (!b.Draw() || !a.SetTile(0, 0, 0) || b.GetTile(0, 0) != 4) return;
+        Checkpoint(5);
+        SnesConsole.WaitForFrame();
+        if (!b.SetTile(0, 0, 3) || cells[0, 0] != 3 || a.GetTile(0, 0) != 0) return;
+        Video.ForceBlank();
+        if (!a.Draw() || a.GetTile(0, 0) != 0) return;
+        Checkpoint(6);
+        Video.ForceBlank();
+        if (!b.Draw()) return;
+        Checkpoint(7);
+    }
+}

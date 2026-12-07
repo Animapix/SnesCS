@@ -84,17 +84,22 @@ public sealed class LdtkLayer
     }
 
     /// <summary>Loads the atlas and initializes BG1 during forced blank. Layers over 32 rows stream on both axes. Shorter layers wider than 4096 pixels stream columns. Returns true on success.</summary>
-    public bool Draw()
+    public bool Draw() => DrawTo(Map);
+
+    internal int Atlas => atlas;
+    internal bool Streamed => displayColumns != 0;
+
+    internal bool DrawTo(Tilemap destination)
     {
         if (VideoScene.BlocksSdkBackgrounds || atlas == 0) return false;
         if (displayColumns != 0)
         {
             if (stream == null) stream = new TilemapStream(displayColumns, displayRows, Columns, Rows, TileSize);
             else stream.Reset();
-            return Map.LoadColumns(atlas, stream, Columns);
+            return destination.LoadColumns(atlas, stream, Columns);
         }
-        if (!Map.LoadAtlas(atlas, (Columns * TileSize + 255) / 256)) return false;
-        Map.SetLayerRows(Rows);
+        if (!destination.LoadAtlas(atlas, (Columns * TileSize + 255) / 256)) return false;
+        destination.SetLayerRows(Rows);
         int cell = 0;
         for (int row = 0; row < Rows; row++)
         {
@@ -105,7 +110,7 @@ public sealed class LdtkLayer
                 if (wideCells != 0) id |= Bus.Read8(address++) << 8;
                 if (id == 0) continue;
                 int flip = flips == 0 ? 0 : (Bus.Read8(flips + (cell >> 2)) >> ((cell & 3) * 2)) & 3;
-                Map.DrawLayerTile(col, row, id, flip);
+                destination.DrawLayerTile(col, row, id, flip);
             }
         }
         return true;
