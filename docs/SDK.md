@@ -106,6 +106,10 @@ Pour régler la parallaxe, conserver la référence renvoyée par `LoadBackdrop`
 - `Advance(units)` consomme plusieurs unités et renvoie la pose atteinte. Pour une animation liée au mouvement, fournir la distance réellement parcourue en pixels. Une valeur nulle ou négative conserve la pose et la progression.
 - `Reset()` revient à la première pose avec sa durée complète. Après la dernière pose, la lecture reprend à la première.
 
+`AnimationClip.Once(firstFrame, frameCount, unitsPerFrame)` crée une lecture unique. La dernière pose reste affichée pendant sa durée complète avant que `IsFinished` passe à `true`. Les appels suivants conservent la dernière pose. `Reset()` réarme la lecture. Un clip en boucle garde toujours `IsFinished` à `false`.
+
+Le dernier paramètre facultatif de `Once` accepte une instance d’une classe dérivée de `AnimationFinishedHandler`. Sa méthode `OnFinished()` est appelée une fois par lecture, de façon synchrone dans `Advance`, après la mise à jour de `IsFinished`. Créer le récepteur au chargement et garder son traitement court. Un seul récepteur est associé au clip. Le profil de compilation SNES utilise ici un appel virtuel et ne prend pas en charge les délégués C#.
+
 Le clip ne charge aucune image et ne réserve aucun emplacement OAM. Les indices choisis doivent correspondre à des poses présentes dans la planche.
 
 `new SpriteRange(first, capacity)` alloue un objet au chargement. Les emplacements vont de `first` à `first + capacity - 1` inclus, dans les 128 entrées OAM. Une capacité nulle, négative ou hors limites donne une plage vide. Le jeu choisit des plages disjointes et les conserve entre les parties. La réservation est une convention entre les auteurs des dessins.
