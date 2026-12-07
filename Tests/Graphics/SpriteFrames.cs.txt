@@ -5,6 +5,18 @@ static class Game
     static void Main()
     {
         SnesConsole.InitializeBlank();
+        var walk = new AnimationClip(2, 8, 9);
+        var other = new AnimationClip(2, 8, 9);
+        if (walk.Frame != 2 || walk.Advance(8) != 2 || walk.Advance() != 3 ||
+            walk.Advance(63) != 2 || other.Frame != 2) return;
+        if (walk.Advance(76) != 2 || walk.Advance(5) != 3) return;
+        walk.Reset();
+        if (walk.Advance(-1) != 2 || walk.Advance(0) != 2 || walk.Advance(8) != 2) return;
+        var single = new AnimationClip(-1, 0, 0);
+        if (single.Advance(int.MaxValue) != 0) return;
+        var tick = new AnimationClip(2, 2, 2);
+        if (tick.Advance() != 2 || tick.Advance() != 3 ||
+            tick.Advance(1) != 3 || tick.Advance() != 2) return;
         var sheet = new SpriteImage(new int[] { 0x112, 5 }, 3, true, 32);
         sheet.Draw(127, -3, 9, 1, true, true);
         sheet.Draw(127, 2, 3, -1);

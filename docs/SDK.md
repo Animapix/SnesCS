@@ -100,6 +100,14 @@ Pour régler la parallaxe, conserver la référence renvoyée par `LoadBackdrop`
 
 ### Plage de sprites OAM
 
+`new AnimationClip(firstFrame, frameCount, unitsPerFrame)` définit une boucle sur des poses consécutives d’une planche. Chaque instance conserve sa propre progression. Créer le clip au chargement et utiliser sa propriété `Frame` comme indice de pose pour le dessin.
+
+- `Advance()` consomme une unité. Un appel par image donne une durée en images par pose.
+- `Advance(units)` consomme plusieurs unités et renvoie la pose atteinte. Pour une animation liée au mouvement, fournir la distance réellement parcourue en pixels. Une valeur nulle ou négative conserve la pose et la progression.
+- `Reset()` revient à la première pose avec sa durée complète. Après la dernière pose, la lecture reprend à la première.
+
+Le clip ne charge aucune image et ne réserve aucun emplacement OAM. Les indices choisis doivent correspondre à des poses présentes dans la planche.
+
 `new SpriteRange(first, capacity)` alloue un objet au chargement. Les emplacements vont de `first` à `first + capacity - 1` inclus, dans les 128 entrées OAM. Une capacité nulle, négative ou hors limites donne une plage vide. Le jeu choisit des plages disjointes et les conserve entre les parties. La réservation est une convention entre les auteurs des dessins.
 
 À chaque image, appeler `BeginFrame()`, puis `TryDraw(image, x, y, frame, flipX, flipY)` dans l’ordre de priorité voulu, puis `EndFrame()`. Les trois derniers paramètres sont facultatifs. Les coordonnées sont en pixels écran pour une vue de 256 × 224. Conserver la paire de tailles OBJ utilisée au chargement. Un dessin accepté occupe un emplacement et renvoie `true`. Un sprite entièrement hors champ, une pose invalide ou une plage pleine renvoie `false` et laisse le prochain emplacement disponible. Un sprite partiellement visible utilise le comportement matériel de `SpriteImage.Draw`.
