@@ -34,6 +34,14 @@ sealed partial class Translator
         m.DeclaringType!.FullName == "SuperNes.ActiveArea" && m.IsPrivate &&
         (m.IsStatic ? m.Name == "MoveEdge" : m.Name is "Prune" or "Scroll" or "DropAll");
 
+    // The complete tile reader uses direct-page scratch and frame arguments only.
+    static bool UsesNativeTileLookup(MethodBase m)
+    {
+        if (m.DeclaringType!.FullName != "SuperNes.LdtkLayer" || m.Name is not ("GetPackedTile" or "HasTag")) return false;
+        var fields = Fields(m.DeclaringType!).Select(field => field.Name);
+        return new[] { "Columns", "Rows", "rowTable", "wideCells" }.All(fields.Contains);
+    }
+
     // Use the ordinary IL body when no specialized implementation applies.
     bool EmitSdkBody(MethodBase m, Frame f)
     {
@@ -89,14 +97,13 @@ sealed partial class Translator
                 Code($"lda #$0001|sta $00|stz $02|rts|{miss}:|stz $00|stz $02|rts|{slow}:");
             }
         }
-        if (type == "SuperNes.LdtkLayer" && m.Name is "GetPackedTile" or "HasTag")
+        if (UsesNativeTileLookup(m))
         {
             var fields = Fields(m.DeclaringType!);
             int columns = Array.FindIndex(fields, field => field.Name == "Columns");
             int rows = Array.FindIndex(fields, field => field.Name == "Rows");
             int table = Array.FindIndex(fields, field => field.Name == "rowTable");
             int wide = Array.FindIndex(fields, field => field.Name == "wideCells");
-            if (columns < 0 || rows < 0 || table < 0 || wide < 0) return false;
             int FieldAddress(int index) => 0x7e0000 + 4 * index;
             string empty = Fresh(), readByte = Fresh(), done = Fresh();
             Code($"ldx {Hex(f.Base)}"); Require("bne");

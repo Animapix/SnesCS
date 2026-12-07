@@ -8,6 +8,13 @@ public sealed class Tilemap
     internal static int ActiveMapEnd;
     internal static int FontLayers;
     internal static int BackdropLayers;
+    internal static void ResetLayout()
+    {
+        ActiveMapEnd = 0;
+        FontLayers = 0;
+        BackdropLayers = 0;
+    }
+
     const int TilesBase = 0x2000;
     const int MapBase = 0x4000;
     const int FirstTile = 96; // Reserve the first 96 characters for an optional ASCII font.
@@ -49,7 +56,7 @@ public sealed class Tilemap
 
     internal bool LoadAtlas(int descriptor, int screenCount)
     {
-        if (cellPixels != 8 && cellPixels != 16) return false;
+        if (VideoScene.BlocksSdkBackgrounds || (cellPixels != 8 && cellPixels != 16)) return false;
         if (screenCount < 1 || screenCount > 16) return false;
 
         int kind = Bus.Read8(descriptor + 24);

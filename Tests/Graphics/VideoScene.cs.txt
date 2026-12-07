@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: MPL-2.0
+using SuperNes;
+
+static class Game
+{
+    const int GameMap = 0x7f1000, MenuMap = 0x7f1800;
+    const int MenuTiles = 0x7f2000, MenuColors = 0x7f2020;
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        var game = new VideoScene(5);
+        var menu = new VideoScene(3);
+        for (int i = 0; i < 2048; i += 2)
+        {
+            Bus.Write8(GameMap + i, (i >> 1) & 15);
+            Bus.Write8(GameMap + i + 1, 0);
+            Bus.Write8(MenuMap + i, 0);
+            Bus.Write8(MenuMap + i + 1, 0);
+        }
+        for (int i = 0; i < 32; i++)
+        {
+            Bus.Write8(MenuTiles + i, i < 16 && (i & 1) == 0 ? 255 : 0);
+            Bus.Write8(MenuColors + i, i == 2 ? 31 : 0);
+        }
+        int tiles = game.ReserveTiles(256);
+        int map = game.ReserveMap(1);
+        int colors = game.ReservePalette(16, 16);
+        int sprite = game.ReserveSpriteTiles(64, 64);
+        int palette = game.ReserveSpritePalette();
+        if (tiles != 0x2000 || map != 0x2400 || colors != 0 || sprite != 0 || palette != 0 ||
+            game.ReservePalette(1) != -1 || !game.SetBackground(0, tiles, map) ||
+            !game.SetImage("Resources/mushroom.png", tiles, colors) ||
+            !game.SetSpriteImage("Resources/mushroom.png", sprite, palette) ||
+            !game.SetVramData(map, GameMap, 2048)) return;
+
+        if (menu.ReserveTiles(16, 1) != -1 || menu.ReservePalette(8, 3) != -1 ||
+            menu.ReserveMap(33) != -1 || menu.ReserveTiles(16, tiles) != tiles ||
+            menu.ReserveMap(1, tiles) != -1 || menu.ReserveMap(1, 0x2800) != 0x2800 ||
+            menu.ReservePalette(16, 16, 0) != 0 || !menu.SetBackground(0, tiles, 0x2800) ||
+            menu.SetBackground(0, tiles, 0x2800, 3) ||
+            !menu.SetVramData(tiles, MenuTiles, 32) || !menu.SetPaletteData(0, MenuColors, 32) ||
+            !menu.SetVramData(0x2800, MenuMap, 2048) || menu.SetVramData(tiles, MenuTiles, 34) ||
+            menu.SetVramData(tiles, 0x7ffff0, 32) || menu.SetPaletteData(0, MenuColors, 3) ||
+            menu.SetImage("Resources/mushroom.png", tiles, 0)) return;
+
+        Ppu.SetMode(1, 0);
+        Show(game, 1);
+        for (int round = 0; round < 20; round++)
+        {
+            Show(menu, 2);
+            Show(game, 1);
+        }
+        menu.Release(); // An inactive plan cannot release the active scene.
+        if (Graphics.ReserveSpriteTiles(1) != -1) return;
+        game.Release();
+        if (Graphics.ReserveSpriteTiles(1) != 0) return;
+        menu.Clear();
+        if (menu.ReserveSpriteTiles(512, 512) != 0 || menu.ReserveTiles(1, 0) != -1 ||
+            menu.ReservePalette(128, 16, 128) != 128 || menu.ReserveSpritePalette() != -1 ||
+            menu.ReserveMap(24) != 0x2000) return;
+        menu.Clear();
+        if (menu.ReservePalette(1, 1, 16) != 16 || menu.UseSdkBackgroundLayout() ||
+            menu.ReserveTiles(16, 0x2000) != 0x2000) return;
+        menu.Clear();
+        if (menu.ReservePalette(1, 1, 255) != 255 || menu.UseSdkSpriteLayout() ||
+            menu.ReserveSpriteTiles(512, 512) != 0) return;
+        Bus.Write8(0x7f0000, 3);
+    }
+
+    static void Show(VideoScene scene, int id)
+    {
+        scene.Load();
+        if (scene.SetPaletteData(0, MenuColors, 32) || Graphics.LoadSprite("Resources/mushroom.png")) return;
+        if (id == 1) Ppu.SetSprite(0, 80, 72, 0, 0, 3, false, false, false);
+        SnesConsole.WaitForFrame();
+        Ppu.SetScreens(id == 1 ? Layer.BG1 | Layer.Sprites : Layer.BG1, 0);
+        Video.SetBrightness(15);
+        SnesConsole.WaitForFrame();
+        SnesConsole.WaitForFrame();
+        Bus.Write8(0x7f0001, 0);
+        Bus.Write8(0x7f0000, id);
+        while (Bus.Read8(0x7f0001) == 0) SnesConsole.WaitForFrame();
+    }
+}

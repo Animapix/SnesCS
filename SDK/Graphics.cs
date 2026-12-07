@@ -15,9 +15,11 @@ public static class Graphics
     public static bool LoadBackground(string fileName,int vramWordAddress,int colorIndex)
     {
         int p=GetDescriptor(fileName);
-        if(Bus.Read8(p+24)!=1) return false;
+        if(VideoScene.BlocksSdkBackgrounds || Bus.Read8(p+24)!=1) return false;
         int size=ReadInt32(p+4);
         if(size==0) return false;
+        if (VideoScene.Active != null && (vramWordAddress < 0x2000 || vramWordAddress > 0x8000 - (size >> 1) ||
+            colorIndex < 0 || colorIndex > 112)) return false;
         Video.LoadVram(ReadInt32(p),vramWordAddress,size);
         Video.LoadPalette(ReadInt32(p+8),colorIndex,32);
         return true;
@@ -28,7 +30,7 @@ public static class Graphics
     /// <param name="top">Vertical position of the strip in screen pixels, within the 256-pixel map.</param>
     public static BackgroundLayer? LoadBackdrop(string fileName, int layer, int top = 0)
     {
-        if (layer != Layer.BG2 && layer != Layer.BG3) return null;
+        if (VideoScene.BlocksSdkBackgrounds || (layer != Layer.BG2 && layer != Layer.BG3)) return null;
         int p = GetDescriptor(fileName);
         if (Bus.Read8(p + 24) != 1) return null;
         int width = ReadInt32(p + 60);
@@ -50,18 +52,18 @@ public static class Graphics
         Ppu.SetTilemap(index, map, 0);
         Ppu.SetScroll(index, 0, -top - 1);
         Tilemap.BackdropLayers |= layer;
-        return new BackgroundLayer(isBg2 ? Registers.BG2HOFS : Registers.BG3HOFS);
+        return isBg2 ? BackdropHandles.BG2 : BackdropHandles.BG3;
     }
 
     static int legacyTileCount;
     static int nextPalette;
 
-    /// <summary>Reserves contiguous OBJ tiles until the game restarts. Returns the first tile index or -1 on failure. Does not upload graphics.</summary>
+    /// <summary>Reserves contiguous OBJ tiles until a VideoScene takes ownership or the game restarts. Returns the first tile index or -1 on failure. Does not upload graphics.</summary>
     /// <param name="count">Number of consecutive 8 by 8 tiles, from 1 to 512.</param>
     /// <param name="alignment">Required starting tile alignment, a power of two from 1 to 512.</param>
     /// <param name="firstTile">Exact starting tile, or -1 to find the first aligned free range.</param>
     public static int ReserveSpriteTiles(int count, int alignment = 1, int firstTile = -1)
-        => SpriteTileMemory.Reserve(count, alignment, firstTile);
+        => VideoScene.BlocksSdkSprites ? -1 : SpriteTileMemory.Reserve(count, alignment, firstTile);
 
     /// <summary>Uploads one square PNG as a drawable OBJ image during forced blank. Returns null for incompatible assets or insufficient space.</summary>
     /// <param name="fileName">Project-relative PNG path.</param>
@@ -105,7 +107,10 @@ public static class Graphics
         if (firstTile < 0) return null;
         int firstRow = firstTile >> 4;
 
-        var tiles = new int[count];
+        SpriteImage? image = VideoScene.Active == null ? null : VideoScene.Active.spriteImages![nextPalette];
+        if (image != null && (image.Size != size || image.large != (size == big) ||
+            image.tiles.Length != count || image.tiles[0] != firstTile)) image = null;
+        var tiles = image == null ? new int[count] : image.tiles;
         int source = ReadInt32(descriptor);
         if (packed)
             Video.LoadVram(ReadInt32(layout), firstRow << 8, ReadInt32(layout + 4));
@@ -127,13 +132,26 @@ public static class Graphics
             }
         }
         Video.LoadPalette(ReadInt32(descriptor + 8), 128 + nextPalette * 16, 32);
-        var image = new SpriteImage(tiles, nextPalette, size == big, size);
+        if (image == null)
+        {
+            image = new SpriteImage(tiles, nextPalette, size == big, size);
+            if (VideoScene.Active != null) VideoScene.Active.spriteImages![nextPalette] = image;
+        }
         nextPalette++;
         return image;
     }
 
     static int loadedFrameCount;
     static int loadedFrameSize;
+
+    internal static void ResetSceneMemory()
+    {
+        SpriteTileMemory.Reset();
+        legacyTileCount = 0;
+        nextPalette = 0;
+        loadedFrameCount = 0;
+        loadedFrameSize = 0;
+    }
 
     /// <summary>Number of frames in the currently loaded sprite sheet, or zero for an ordinary sprite.</summary>
     public static int FrameCount => loadedFrameCount;

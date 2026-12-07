@@ -1,3 +1,4 @@
+#nullable enable
 using SuperNes;
 
 static class Game
@@ -11,6 +12,25 @@ static class Game
         var collision = new LdtkIntGrid("Composition.ldtk#Test/IntGrid:Ground");
         if (collision.GetValue(0, 0) != 300 || collision.GetValue(0, 40) != 0) return;
         if (!world.Draw() || !middle.Draw() || !far.Draw()) return;
+        var scene = new VideoScene(4);
+        var other = new VideoScene(2);
+        if (!scene.UseSdkBackgroundLayout() || !scene.UseSdkSpriteLayout() ||
+            scene.ReserveSpriteTiles(1) != -1 || scene.ReservePalette(1) != -1 ||
+            scene.SetVramData(0, 0x7f1000, 2)) return;
+        Ppu.SetSpriteSizes(SpriteSizePair.Size16x16And32x32);
+        SpriteImage? original = null;
+        for (int visit = 0; visit <= 20; visit++)
+        {
+            other.Load();
+            if (world.Draw() || Graphics.LoadSheet("Resources/mushroom.png", 32) != null) return;
+            scene.Load();
+            var sprite = Graphics.LoadSheet("Resources/mushroom.png", 32);
+            if (sprite == null || (visit > 0 && sprite != original)) return;
+            original = sprite;
+            if (!world.Draw() || !middle.Draw() || !far.Draw()) return;
+            sprite.Draw(3, 10, 10);
+            Bus.Write8(0x7f0001, visit + 1);
+        }
         world.SetCamera(64, 56);
         middle.SetCamera(8, 8);
         Bus.Write8(0x7f0000, 0xaa);

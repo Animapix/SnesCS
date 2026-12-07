@@ -108,7 +108,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         // Its managed locals and parameters never occupy a static WRAM frame.
         if (m != rangeDrawMethod)
         {
-            int locals = UsesNativeAreaTraversal(m) ? 0 : body.LocalVariables.Count;
+            int locals = UsesNativeAreaTraversal(m) || UsesNativeTileLookup(m) ? 0 : body.LocalVariables.Count;
             nextFrame += 4 * (args + locals);
         }
         if (nextFrame > 0x1000) throw new NotSupportedException("MÃ©moire des cadres de mÃ©thodes Ã©puisÃ©e.");

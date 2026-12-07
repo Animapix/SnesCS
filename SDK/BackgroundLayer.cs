@@ -15,3 +15,10 @@ public sealed class BackgroundLayer
         Bus.Write8(horizontalRegister, pixels >> 8);
     }
 }
+
+// An immutable handle identifies the scroll register, independent of the loaded strip.
+internal static class BackdropHandles
+{
+    internal static readonly BackgroundLayer BG2 = new BackgroundLayer(Registers.BG2HOFS);
+    internal static readonly BackgroundLayer BG3 = new BackgroundLayer(Registers.BG3HOFS);
+}

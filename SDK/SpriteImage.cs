@@ -4,10 +4,10 @@ namespace SuperNes;
 /// <summary>A resident square OBJ image or sheet. Share it across multiple sprite slots.</summary>
 public sealed class SpriteImage
 {
-    readonly int[] tiles;
+    internal readonly int[] tiles;
     readonly int firstTileAttributes;
     readonly int palette;
-    readonly bool large;
+    internal readonly bool large;
 
     internal readonly int Size;
 

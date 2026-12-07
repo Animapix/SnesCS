@@ -5,6 +5,11 @@ internal static class SpriteTileMemory
 {
     static readonly int[] rows = new int[32];
 
+    internal static void Reset()
+    {
+        for (int i = 0; i < rows.Length; i++) rows[i] = 0;
+    }
+
     internal static int Reserve(int count, int alignment, int firstTile)
     {
         if (count < 1 || count > 512 || alignment < 1 || alignment > 512 ||

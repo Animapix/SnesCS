@@ -86,7 +86,7 @@ public sealed class LdtkLayer
     /// <summary>Loads the atlas and initializes BG1 during forced blank. Layers over 32 rows stream on both axes. Shorter layers wider than 4096 pixels stream columns. Returns true on success.</summary>
     public bool Draw()
     {
-        if (atlas == 0) return false;
+        if (VideoScene.BlocksSdkBackgrounds || atlas == 0) return false;
         if (displayColumns != 0)
         {
             if (stream == null) stream = new TilemapStream(displayColumns, displayRows, Columns, Rows, TileSize);

@@ -82,6 +82,10 @@ try {
     [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Gameplay\CollisionGroup.cs.txt"))
     Build-Rom
     Test-Rom 'success-marker.lua'
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/VideoScene.cs.txt"))
+    Copy-Item "$PSScriptRoot/Graphics/video-scene.lua" .
+    Build-Rom
+    Test-Rom 'video-scene.lua'
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/SpriteTileMemory.cs.txt"))
     Build-Rom
     Test-Rom 'success-marker.lua'

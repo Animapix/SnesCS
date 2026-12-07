@@ -91,7 +91,7 @@ Pour régler la parallaxe, conserver la référence renvoyée par `LoadBackdrop`
 - Les deux méthodes cherchent des rangées libres parmi les 32 rangées de 16 tuiles OBJ. Chaque chargement réussi réserve aussi une palette OBJ parmi les huit disponibles. Elles renvoient `null` si la taille est incompatible ou si les ressources disponibles sont insuffisantes. Charger chaque image une fois, puis partager sa référence.
 - `int Graphics.ReserveSpriteTiles(int count, int alignment = 1, int firstTile = -1)` réserve une plage de tuiles OBJ de 8 × 8 pixels. La valeur de retour est le numéro de la première tuile, de 0 à 511. Avec la disposition VRAM du SDK, multiplier ce numéro par 16 pour obtenir l’adresse en mots à passer à `Video.LoadVram`.
 - `count` accepte 1 à 512 tuiles. `alignment` est une puissance de deux entre 1 et 512, en tuiles. Par défaut, le SDK choisit la première plage libre qui respecte cet alignement. Fournir `firstTile` pour imposer un emplacement. Un conflit, une valeur invalide ou un manque de place renvoie `-1` et conserve les réservations existantes.
-- Effectuer les réservations au chargement, puis réutiliser le numéro obtenu à chaque dessin. La réservation dure jusqu’au redémarrage de la ROM. Elle porte uniquement sur la mémoire des motifs OBJ. Le transfert des pixels, le choix de la palette et les emplacements OAM restent indépendants. Les écritures directes en VRAM utilisent les adresses fournies par le programme.
+- Effectuer les réservations au chargement, puis réutiliser le numéro obtenu à chaque dessin. La réservation reste valable jusqu’au prochain chargement de scène vidéo, à la libération de la scène active ou au redémarrage de la ROM. Elle porte uniquement sur la mémoire des motifs OBJ. Le transfert des pixels, le choix de la palette et les emplacements OAM restent indépendants. Les écritures directes en VRAM utilisent les adresses fournies par le programme.
 - `SpriteImage.FrameCount` donne le nombre de poses, dans l’ordre de lecture du PNG.
 - `image.Draw(slot, x, y)` place la première pose. `image.Draw(slot, x, y, frame, flipX, flipY)` sélectionne la pose et permet un retournement horizontal ou vertical. Les deux booléens sont facultatifs. Les coordonnées sont en pixels écran, la priorité OBJ vaut 3 et un index de pose hors limites est ignoré. Le dessin met à jour la table de sprites tamponnée sans retransférer le PNG.
 
@@ -100,6 +100,40 @@ Pour régler la parallaxe, conserver la référence renvoyée par `LoadBackdrop`
 - `int FrameCount` donne le nombre de poses de la dernière planche chargée avec succès, ou zéro pour un sprite ordinaire.
 - `void DrawSpriteFrame(int slot, int x, int y, int frame, bool flipX = false, bool flipY = false)` affiche une pose, numérotée de gauche à droite puis de haut en bas à partir de zéro. Un index hors plage est ignoré. Le SDK choisit la taille de sprite d’après la taille de pose.
 - `void DrawSprite(int slot, int x, int y, bool flipX = false, bool flipY = false)` — Place la tuile 0 de la planche dans l’emplacement numero (0 à 127), aux coordonnées x et y en pixels. Utilise la palette OBJ 0, la priorité 3, la petite taille configurée et les symétries demandées. Pour les deux méthodes, `flipX` inverse gauche et droite, et `flipY` inverse haut et bas.
+
+### Plan mémoire vidéo et chargements de scène
+
+Un `VideoScene` décrit les plages VRAM et CGRAM et les transferts à rejouer. Un seul plan occupe la mémoire vidéo à la fois. Deux plans peuvent donc réserver la même adresse. Construire et configurer les plans une fois, puis les conserver pour les prochains chargements.
+
+| Déclaration | Unité et valeur de retour |
+| --- | --- |
+| `new VideoScene(capacity = 16)` | Capacité de 1 à 256 plages. Chaque réservation occupe une entrée. Une capacité invalide crée un plan vide. |
+| `ReserveTiles(words, firstWord = -1)` | Nombre de mots VRAM de 16 bits. Renvoie une base de motifs BG alignée sur 4096 mots. |
+| `ReserveMap(pages, firstWord = -1)` | Nombre de pages de 32 × 32 entrées. Renvoie une base VRAM alignée sur 1024 mots. |
+| `ReserveSpriteTiles(count, alignment = 1, firstTile = -1)` | Nombre et alignement en tuiles OBJ de 8 × 8 pixels. Renvoie un index de 0 à 511. Multiplier par 16 pour obtenir une adresse en mots. |
+| `ReservePalette(count, alignment = 1, firstColor = -1)` | Nombre et alignement en couleurs. Renvoie un index CGRAM de 0 à 255. Choisir la zone et l’alignement adaptés au mode PPU. |
+| `ReserveSpritePalette(palette = -1)` | Une palette de 16 couleurs dans la moitié haute de CGRAM. Renvoie un numéro OBJ de 0 à 7, directement utilisable par `Ppu.SetSprite`. |
+
+Une base de `-1` demande un placement automatique. Le SDK cherche la première plage libre alignée et préfère les mots VRAM à partir de `$2000` pour les BG, afin de laisser disponibles les deux pages OBJ. Une base explicite doit respecter l’alignement. Les alignements configurables sont des puissances de deux. Une demande invalide, en conflit ou dépassant la capacité renvoie `-1` et conserve le plan existant.
+
+**Transferts et adressage PPU**
+
+- `SetImage(fileName, firstWord, firstColor)` associe les motifs BG 4 bpp du PNG et ses 16 couleurs à deux réservations. `SetSpriteImage(fileName, firstTile, palette)` associe les motifs au format OBJ préparé par le compilateur et la palette OBJ. Réserver assez de tuiles pour les rangées OBJ de 16 motifs, en tenant compte du remplissage. Choisir une base adaptée à la taille du sprite et à la disposition des motifs dans sa page.
+- `SetVramData(firstWord, source, byteCount)` et `SetPaletteData(firstColor, source, byteCount)` enregistrent un transfert DMA depuis une adresse bus de 24 bits. La destination doit être le début de la plage. La longueur en octets doit être positive, paire, tenir dans la réservation et dans une seule banque source. Un nouvel appel valide remplace le transfert précédent pour cette plage. Une plage sans transfert conserve son contenu physique.
+- `SetBackground(layer, tiles, map, size = 0)` enregistre les bases de motifs et de carte des BG en modes tuilés 0 à 6. `layer` va de 0 (BG1) à 3 (BG4). Les deux bases sont en mots. Le code de taille 0, 1, 2 ou 3 nécessite respectivement 1, 2, 2 ou 4 pages contiguës, comme pour `Ppu.SetTilemap`. Choisir le mode PPU et les couches visibles au chargement.
+- Ces méthodes renvoient `false` en cas d’erreur. Le plan actif est figé. Les écritures bas niveau avec `Video`, `Ppu` ou `Bus` restent sous le contrôle de l’appelant.
+
+**Chargeurs du SDK**
+
+- `UseSdkBackgroundLayout()` réserve les mots VRAM `$2000–$7FFF` et les couleurs 0 à 127 pour les chargeurs de terrain, LDtk, police et parallaxe. Après `Load()`, rappeler les opérations de chargement ou de dessin dans leur ordre habituel, BG1 en premier. Conserver les objets LDtk entre les passages.
+- `UseSdkSpriteLayout()` réserve les deux pages OBJ et les couleurs 128 à 255 pour `Graphics.LoadImage`, `LoadSheet`, `LoadSprite` et `Graphics.ReserveSpriteTiles`. Recharger les ressources dans le même ordre avec la même disposition à chaque visite. Le plan réutilise alors les objets `SpriteImage` et leurs tableaux de poses. Changer les dimensions ou le placement peut nécessiter un nouvel objet sur le tas WRAM.
+- Chaque option occupe deux entrées et renvoie `false` si l’une des deux zones est indisponible. On peut employer le placement du SDK pour les BG et des plages explicites pour les OBJ, ou inversement. Hors de toute scène, les chargeurs ordinaires utilisent la disposition historique.
+
+**Cycle de vie**
+
+1. `Load()` force le noir, masque les couches et les anciens sprites, libère les réservations actives précédentes et rejoue les transferts avec le canal DMA 1. Il programme les bases des BG déclarés et remet leur défilement à zéro. Un nouvel appel sur le même plan le recharge. Les plans déjà préparés restent disponibles en WRAM.
+2. Terminer les chargements, choisir le mode et les couches, puis préparer les sprites. Appeler `SnesConsole.WaitForFrame()` pour transférer l’OAM avant de rendre l’image visible avec `Video.SetBrightness`. Pendant le jeu, utiliser uniquement les références correspondant aux ressources résidentes de la scène active.
+3. `Release()` libère la scène active sous écran noir et conserve son plan. Sur une scène inactive, cet appel est sans effet. `Clear()` libère aussi la scène si nécessaire et efface ses déclarations pour réutiliser sa capacité. Ces opérations libèrent la propriété des plages vidéo. Les objets C# gardent leur mémoire sur le tas du SDK.
 
 ### Plage de sprites OAM
 

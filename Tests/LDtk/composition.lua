@@ -6,6 +6,14 @@ local function word(address)
     return byte(address * 2) + 256 * byte(address * 2 + 1)
 end
 
+local visits, heap = 0, nil
+emu.addMemoryCallback(function(_, v)
+    local w = emu.memType.snesWorkRam
+    local h = emu.read(4,w) + 256 * emu.read(5,w)
+    if not heap then heap = h end
+    visits = visits + 1
+    if h ~= heap or v ~= visits then emu.stop(3) end
+end, emu.callbackType.write, 0x7f0001, 0x7f0001)
 local frames = 0
 emu.addEventCallback(function()
     frames = frames + 1
@@ -18,8 +26,8 @@ emu.addEventCallback(function()
         ok = ok and word(0x4400 + 5) == 0x401
         ok = ok and word(0x6800) == 0x801 and byte(0xc000 + 32) == 0xf0
         ok = ok and word(0x7000) == 0x901 and byte(0xf000 + 16) == 0xf0
-        emu.stop(ok and 0 or 2)
-    elseif frames > 300 then
+        emu.stop(ok and visits == 21 and 0 or 2)
+    elseif frames > 1800 then
         emu.stop(1)
     end
 end, emu.eventType.endFrame)

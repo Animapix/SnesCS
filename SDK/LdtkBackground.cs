@@ -32,7 +32,7 @@ public sealed class LdtkBackground
     /// <summary>Uploads the group during forced blank. Initialize BG1 first, followed by any auxiliary backgrounds.</summary>
     public bool Draw()
     {
-        if (stream == null) return false;
+        if (VideoScene.BlocksSdkBackgrounds || stream == null) return false;
         int layer = 1 << index;
         int tileBase = index == 0 ? 0x2000 : index == 1 ? 0x6000 : 0x7800;
         if (index == 0)
