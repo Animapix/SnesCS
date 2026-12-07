@@ -15,26 +15,32 @@ static class Game
             map.WriteText(5, row, "#");
             map.WriteText(26, row, "#");
         }
-        bool showLong = true;
+        const string message = "LE CHAMPIGNON RAMASSE UNE PIECE.\r\nPORTAIL OUVERT\nBRAVO !";
+        var pad = new Controller();
+        if (map.WriteWindowPage(6, 10, 20, 3, message, -1) != -1 ||
+            map.WriteWindowPage(6, 10, 20, 3, message, 65536) != -1 ||
+            map.WriteWindowPage(6, 10, 20, 3, message, 100) != -1 ||
+            map.WriteWindowPage(31, 10, 20, 3, message) != -1) return;
+        // Keep the original clipped-window check alongside the paginated path.
+        if (!map.WriteWindow(6, 10, 20, 3, message)) return;
+        map.WriteText(5, 16, "A : PAGE SUIVANTE");
+        int offset = 0;
         while (true)
         {
             Video.ForceBlank();
-            if (showLong)
-            {
-                Bus.Write8(0x7f0000, 1);
-                map.WriteWindow(6, 10, 20, 3, "LE CHAMPIGNON RAMASSE UNE PIECE.\nPORTAIL OUVERT");
-                Bus.Write8(0x7f0000, 2);
-            }
-            else
-            {
-                Bus.Write8(0x7f0000, 3);
-                map.WriteWindow(6, 10, 20, 3, "BRAVO !");
-                Bus.Write8(0x7f0000, 4);
-            }
+            int phase = offset == 0 ? 1 : 3;
+            Bus.Write8(0x7f0000, phase);
+            offset = map.WriteWindowPage(6, 10, 20, 3, message, offset);
+            if (offset < 0) return;
+            Bus.Write8(0x7f0001, offset);
+            Bus.Write8(0x7f0000, phase + 1);
             SnesConsole.WaitForFrame();
             Video.SetBrightness(15);
-            for (int frame = 0; frame < 100; frame++) SnesConsole.WaitForFrame();
-            showLong = !showLong;
+            do
+            {
+                SnesConsole.WaitForFrame();
+                pad.Read();
+            } while (!pad.IsButtonPressed(Button.A));
         }
     }
 }

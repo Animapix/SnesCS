@@ -128,8 +128,10 @@ sealed partial class Resources
     int TextLiteral(string value)
     {
         if(textes.TryGetValue(value,out int descriptor)) return descriptor;
-        int address=Add("$texte/"+textes.Count,System.Text.Encoding.UTF8.GetBytes(value+"\0"));
+        byte[] bytes = System.Text.Encoding.UTF8.GetBytes(value+"\0");
+        int address=Add("$texte/"+textes.Count,bytes);
         byte[] data=new byte[28]; data[24]=3;
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(16), bytes.Length - 1);
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(20),address);
         // A text descriptor keeps its ASCII pointer at offset 20. Cache picker colors
         // in the first word pair so the console never has to parse hexadecimal text.

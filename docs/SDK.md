@@ -280,6 +280,18 @@ La méthode renvoie `true` après l’écriture, même si le texte a été tronq
 
 Appeler la méthode pendant le blanking forcé, au changement du message. Le texte reste affiché entre les appels. Sur une fenêtre de 20 × 3 caractères en PAL Standard, Mesen a mesuré **1,44 ms** pour écrire le message de test sur trois lignes et **0,70 ms** pour le remplacer par sept caractères, effacement compris.
 
+#### Pagination
+
+`Tilemap.WriteWindowPage(column, row, width, height, text, offset = 0)` affiche une page pendant le blanking forcé, avec les mêmes règles de dimensions, de retour à la ligne et d’effacement que `WriteWindow`. Omettre `offset` pour commencer au début du message. Le jeu choisit quand afficher la page suivante.
+
+| Valeur renvoyée | Signification |
+|---|---|
+| Positive | Position en octets du prochain caractère à afficher. Passer cette valeur et le même texte au prochain appel. |
+| `0` | La dernière page est affichée. Un nouvel appel avec zéro recommence le message. |
+| `-1` | Police absente, rectangle invalide ou position hors du texte. La VRAM reste intacte. |
+
+Les deux méthodes acceptent le texte ASCII imprimable et les sauts de ligne. Pour les caractères accentués ou absents de la police, le SDK ne fournit actuellement ni correspondance vers une tuile ni glyphe de remplacement.
+
 ### Affichage numérique
 
 - `Tilemap.WriteNumber(int column, int row, int value, int width, bool zeroPad = false)` écrit un entier signé dans un champ fixe avec la police chargée par `LoadFont`. Pour cet affichage, la police doit contenir l’espace, les chiffres de 0 à 9, le signe moins et le caractère # à leurs positions ASCII. Le champ doit tenir sur une seule page de 32 colonnes. Appelle la méthode pendant le blanking forcé ou le VBlank. En PAL Standard sur Mesen, l’écriture mesurée de `99` dans un champ de quatre caractères a pris environ 0,37 ms avec l’écriture native, contre 1,03 ms avec sa première version. Vérifie le budget VBlank si plusieurs champs changent sur la même image.

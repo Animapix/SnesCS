@@ -347,10 +347,24 @@ public sealed class Tilemap
     /// <param name="text">Printable ASCII message with optional line breaks. Long words split across rows.</param>
     /// <returns>False for invalid bounds or an unloaded font. Excess text is clipped in a valid window.</returns>
     public bool WriteWindow(int column, int row, int width, int height, string text)
+        => WriteWindowPage(column, row, width, height, text, 0) >= 0;
+
+    /// <summary>Writes one page of a wrapped ASCII message during forced blank.</summary>
+    /// <param name="column">World column in 8-pixel characters.</param>
+    /// <param name="row">First character row.</param>
+    /// <param name="width">Window width within one 32-column page.</param>
+    /// <param name="height">Number of rows within the 32-row page.</param>
+    /// <param name="text">The same printable ASCII message for each page.</param>
+    /// <param name="offset">Zero for the first page, then the positive offset returned for this message.</param>
+    /// <returns>The next byte offset, zero after the final page, or -1 for an invalid window or offset.</returns>
+    public int WriteWindowPage(int column, int row, int width, int height, string text, int offset = 0)
     {
         if (!fontLoaded || column < 0 || column >= pages * 32 || row < 0 || row >= 32 ||
-            width <= 0 || width > 32 - (column & 31) || height <= 0 || height > 32 - row) return false;
-        int source = Graphics.ReadInt32(Text.GetDescriptor(text) + 20);
+            width <= 0 || width > 32 - (column & 31) || height <= 0 || height > 32 - row) return -1;
+        int descriptor = Text.GetDescriptor(text);
+        if (offset < 0 || offset > Graphics.ReadInt32(descriptor + 16)) return -1;
+        int start = Graphics.ReadInt32(descriptor + 20);
+        int source = start + offset;
         int address = textMap + (column >> 5) * 1024 + row * 32 + (column & 31);
         int first = FontOffset;
         int attributes = cellPixels == 16 ? 32 : 0;
@@ -381,7 +395,7 @@ public sealed class Tilemap
             if (c != 0 && c < 32) source++;
             address += 32;
         }
-        return true;
+        return Bus.Read8(source) == 0 ? 0 : source - start;
     }
 
     /// <summary>Writes a fixed-width signed decimal field using the loaded font during forced blank or VBlank.</summary>

@@ -12,7 +12,9 @@ sealed partial class Translator
         string copy = Fresh(), pad = Fresh(), fill = Fresh(), spaces = Fresh(), control = Fresh();
         string advance = Fresh(), endLine = Fresh(), next = Fresh();
         Type[] parameters = [typeof(int), typeof(int), typeof(int), typeof(int), typeof(string)];
-        if (method.IsStatic || method is not MethodInfo info || info.ReturnType != typeof(bool) ||
+        bool paged = method.Name == "WriteWindowPage";
+        if (paged) parameters = [..parameters, typeof(int)];
+        if (method.IsStatic || method is not MethodInfo info || info.ReturnType != (paged ? typeof(int) : typeof(bool)) ||
             !method.GetParameters().Select(p => p.ParameterType).SequenceEqual(parameters)) return false;
         var fields = Fields(method.DeclaringType!);
         int Offset(string name, Type t) => 4 * Array.FindIndex(fields, field => field.Name == name && field.FieldType == t);
@@ -32,7 +34,16 @@ sealed partial class Translator
         Code($"asl|asl|asl|asl|asl|clc|adc $12|clc|adc $0c|sta $0c|lda #$0020|sec|sbc {Arg(2)}|cmp {Arg(4)}"); Require("bcs", invalid);
         Code($"lda {Arg(4)}"); Require("bne", invalid);
         Code($"lda.l {Field(size)}|cmp #$0010|bne {baseReady}|lda #$2020|bra {baseReady}_store|{baseReady}:|lda #$0000|{baseReady}_store:|sta $0e|sec|sbc #$0020|sta $10");
-        Code($"lda {Arg(5)}|sta $08|lda {Hex(frame.Base+22)}|sta $0a|ldy #$0014|lda [$08],y|tax|iny|iny|lda [$08],y|sta $0a|stx $08");
+        Code($"lda {Arg(5)}|sta $08|lda {Hex(frame.Base+22)}|sta $0a");
+        if (paged)
+        {
+            // ROM resources fit one bank. Compare the offset to the stored UTF-8 byte length.
+            Code($"lda {Hex(frame.Base+26)}"); Require("beq", invalid);
+            Code($"ldy #$0010|lda [$08],y|cmp {Arg(6)}"); Require("bcs", invalid);
+        }
+        Code("ldy #$0014|lda [$08],y|tax|iny|iny|lda [$08],y|sta $0a|stx $08");
+        if (paged)
+            Code($"stx $14|txa|clc|adc {Arg(6)}|sta $08|bcc {row}_start|inc $0a|{row}_start:");
         Code("sep #$20|lda #$80|sta $2115|rep #$20");
         Code($"{row}:|lda $0c|sta $2116|ldy #$0000|ldx #$0000|sep #$20");
         Code($"{scan}:|lda [$08],y|cmp #$20|bcc {emit}|cpy {Arg(3)}|beq {limit}|cmp #$20|bne {counted}|tyx");
@@ -45,8 +56,13 @@ sealed partial class Translator
         Code($"{control}:|cmp #$0d|bne {endLine}|iny|lda [$08],y|cmp #$0a|beq {advance}|bra {next}");
         Code($"{endLine}:|cmp #$00|beq {next}|cmp #$20|bcs {next}|{advance}:|iny");
         Code($"{next}:|rep #$20|tya|clc|adc $08|sta $08|bcc {next}_addr|inc $0a|{next}_addr:");
-        Code($"lda $0c|clc|adc #$0020|sta $0c|dec {Arg(4)}|beq {next}_done|jmp {row}|{next}_done:|lda #$0001|sta $00|stz $02|rts");
-        Code($"{invalid}:|stz $00|stz $02|rts");
+        Code($"lda $0c|clc|adc #$0020|sta $0c|dec {Arg(4)}|beq {next}_done|jmp {row}|{next}_done:");
+        if (paged)
+        {
+            Code($"ldy #$0000|sep #$20|lda [$08],y|rep #$20|and #$00ff|beq {next}_return|lda $08|sec|sbc $14|{next}_return:");
+            Code($"sta $00|stz $02|rts|{invalid}:|lda #$ffff|sta $00|sta $02|rts");
+        }
+        else Code($"lda #$0001|sta $00|stz $02|rts|{invalid}:|stz $00|stz $02|rts");
         return true;
     }
 
