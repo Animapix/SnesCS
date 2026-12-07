@@ -41,6 +41,9 @@ Chaque instance correspond à un port et mémorise deux lectures successives pou
 - `void Read()` prend un nouvel échantillon. Appelle cette méthode une fois par image, après `SnesConsole.WaitForFrame()`.
 - `bool IsButtonDown(int button)` vaut vrai tant que le bouton est enfoncé.
 - `bool IsButtonPressed(int button)` vaut vrai à la première lecture où le bouton est enfoncé après avoir été relâché. Les boutons commencent relâchés. Plusieurs appels entre deux lectures donnent le même résultat.
+- `bool IsButtonRepeated(int button, int delay = 15, int interval = 4)` vaut vrai au premier appui, puis après `delay` lectures supplémentaires, et ensuite toutes les `interval` lectures tant que le bouton reste enfoncé. Avec les valeurs par défaut, en comptant le premier appui comme image 0, les réponses positives arrivent aux images 0, 15, 19, 23… Relâcher puis appuyer déclenche immédiatement une nouvelle séquence.
+- Fournis une seule constante `Button` et deux durées strictement positives. Un masque vide, combiné ou invalide, ou une durée inférieure à 1, renvoie `false`. Chaque bouton et chaque manette ont leur propre date d’appui. Les consultations sont indépendantes et peuvent utiliser des délais différents. Une consultation omise ne décale pas la séquence.
+- `Read()` échantillonne le port une fois. Les trois méthodes de consultation utilisent cet échantillon. Si la ROM utilise la répétition, chaque manette réserve son tableau de suivi (56 octets) à son premier appui échantillonné et le réutilise ensuite. Chaque instance de `Controller` comporte un champ de référence supplémentaire de 4 octets. Dans une ROM qui utilise uniquement les lectures classiques, le compilateur conserve la routine d’échantillonnage seule.
 
 ## Button
 

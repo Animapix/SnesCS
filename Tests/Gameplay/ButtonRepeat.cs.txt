@@ -1,0 +1,39 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        if (!Graphics.LoadSprite("mushroom.png")) return;
+        Video.SetBrightness(15);
+        var player = new Controller();
+        var second = new Controller(1);
+        int row = 0;
+        while (true)
+        {
+            SnesConsole.WaitForFrame();
+            player.Read();
+            second.Read();
+            int flags = 0;
+            if (player.IsButtonDown(Button.Down)) flags |= 1;
+            if (player.IsButtonPressed(Button.Down)) flags |= 2;
+            if (player.IsButtonRepeated(Button.Down))
+            {
+                flags |= 4;
+                row++;
+            }
+            if (player.IsButtonRepeated(Button.Down, 15, 4)) flags |= 8;
+            if (player.IsButtonDown(Button.A)) flags |= 16;
+            if (player.IsButtonRepeated(Button.A, 2, 3)) flags |= 32;
+            if (second.IsButtonDown(Button.Down)) flags |= 64;
+            if (second.IsButtonRepeated(Button.Down, 1, 1)) flags |= 128;
+            if (player.IsButtonRepeated(Button.Down | Button.A) ||
+                player.IsButtonRepeated(Button.Down, 0, 4) ||
+                player.IsButtonRepeated(Button.Down, 15, 0)) row = 200;
+            Graphics.DrawSprite(0, 24, 16 + (row & 7) * 16);
+            Bus.Write8(0x7f0000, flags);
+            Bus.Write8(0x7f0001, row);
+        }
+    }
+}

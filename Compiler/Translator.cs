@@ -125,7 +125,28 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         Register(main);
         rom.Label("main");
         Code($"{(parent.MultiBanque?"jsl":"jsr")} {Name(main)}|jmp stop");
-        while (pending.TryDequeue(out var method)) { rom=parent.SectionMethode(); Emit(method); }
+        // Read only calls SDK sampling helpers. Emit it after discovering all game
+        // callers so ordinary controllers retain the original sampling-only code.
+        var controller = assembly.GetType("SuperNes.Controller");
+        var read = controller?.GetMethod("Read", Type.EmptyTypes);
+        bool readPending = false;
+        while (pending.Count != 0 || readPending)
+        {
+            if (pending.TryDequeue(out var method))
+            {
+                if (method == read) { readPending = true; continue; }
+                rom = parent.SectionMethode();
+                Emit(method);
+            }
+            else
+            {
+                readPending = false;
+                var sample = controller!.GetMethod("Sample", BindingFlags.NonPublic | BindingFlags.Instance);
+                bool repeats = frames.Keys.Any(m => m.DeclaringType == controller && m.Name == "IsButtonRepeated");
+                rom = parent.SectionMethode();
+                Emit(read!, repeats ? null : sample?.GetMethodBody());
+            }
+        }
         if (frames.Keys.Any(method => method.DeclaringType?.FullName == "SuperNes.Graphics" && method.Name == "LoadBackdrop"))
             assets.PrepareBackdrops();
         rom=parent;
@@ -478,9 +499,10 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         }
     }
 
-    void Emit(MethodBase m)
+    void Emit(MethodBase m, MethodBody alternateBody = null)
     {
         Frame f = frames[m];
+        if (alternateBody != null) f = f with { Body = alternateBody };
         rom.Label(Name(m));
         InitializeType(m.DeclaringType!,m);
         if (EmitSdkBody(m, f)) return;
