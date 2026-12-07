@@ -6,7 +6,7 @@ Les types publics appartiennent à l’espace de noms `SuperNes`. Les coordonné
 
 | Domaine | Types et rubriques |
 |---|---|
-| Initialisation et entrées | [SnesConsole](#snesconsole), [Controller](#controller), [Button](#button), [Input](#input) |
+| Initialisation et entrées | [SnesConsole](#snesconsole), [Controller](#controller), [InputActions](#inputactions), [Button](#button), [Input](#input) |
 | Vidéo | [Graphics](#graphics), [Video](#video), [Palette](#palette), [Ppu](#ppu), [Text](#text), [Tilemap](#tilemap), [EditableTilemap](#editabletilemap) |
 | Import LDtk | [Format](#import-ldtk), [LdtkBackground](#ldtkbackground), [LdtkIntGrid](#ldtkintgrid), [LdtkLayer](#ldtklayer), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
 | Géométrie et sélection spatiale | [Camera2D](#camera2d), [Subpixel](#subpixel), [Collision](#collision), [CollisionGrid](#collisiongrid), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
@@ -44,6 +44,26 @@ Chaque instance correspond à un port et mémorise deux lectures successives pou
 - `bool IsButtonRepeated(int button, int delay = 15, int interval = 4)` vaut vrai au premier appui, puis après `delay` lectures supplémentaires, et ensuite toutes les `interval` lectures tant que le bouton reste enfoncé. Avec les valeurs par défaut, en comptant le premier appui comme image 0, les réponses positives arrivent aux images 0, 15, 19, 23… Relâcher puis appuyer déclenche immédiatement une nouvelle séquence.
 - Fournis une seule constante `Button` et deux durées strictement positives. Un masque vide, combiné ou invalide, ou une durée inférieure à 1, renvoie `false`. Chaque bouton et chaque manette ont leur propre date d’appui. Les consultations sont indépendantes et peuvent utiliser des délais différents. Une consultation omise ne décale pas la séquence.
 - `Read()` échantillonne le port une fois. Les trois méthodes de consultation utilisent cet échantillon. Si la ROM utilise la répétition, chaque manette réserve son tableau de suivi (56 octets) à son premier appui échantillonné et le réutilise ensuite. Chaque instance de `Controller` comporte un champ de référence supplémentaire de 4 octets. Dans une ROM qui utilise uniquement les lectures classiques, le compilateur conserve la routine d’échantillonnage seule.
+
+## InputActions
+
+Une table associe les actions définies par le jeu à une instance de `Controller`. Donne à chaque action un identifiant entier entre 0 et `count - 1`. Une constante C# permet de nommer cet identifiant. Appelle `controller.Read()` une fois par image avant les consultations, même si plusieurs tables partagent la manette.
+
+| Méthode | Comportement |
+|---|---|
+| `InputActions(Controller controller, int count)` | Crée une table de taille fixe. Toutes les actions sont initialement libres. Une taille nulle ou négative crée une table vide. |
+| `bool Bind(int action, int button)` | Affecte un bouton à l’action. La valeur 0 supprime l’affectation. Renvoie `false` pour un identifiant hors limites ou un masque de bouton invalide et conserve alors l’affectation précédente. |
+| `bool IsDown(int action)` | Indique si le bouton associé est maintenu. |
+| `bool IsPressed(int action)` | Indique si le bouton associé vient d’être enfoncé. Plusieurs consultations donnent le même résultat jusqu’au prochain `Read()`. |
+| `bool IsRepeated(int action, int delay = 15, int interval = 4)` | Applique les délais de [Controller](#controller) au bouton associé. |
+
+Les trois consultations renvoient `false` pour une action libre ou hors limites. Une affectation prend effet immédiatement et utilise l’historique du bouton physique. Associer une action à un bouton déjà maintenu depuis plusieurs images donne donc `IsDown == true` et `IsPressed == false`. La répétition garde également la date de l’appui physique.
+
+Plusieurs actions peuvent partager le même bouton. Pour exiger deux boutons simultanément, consulte les deux actions avec `&&`. Deux manettes peuvent utiliser des affectations différentes.
+
+La table réserve **12 octets fixes et 2 octets par action** sur le tas WRAM à la construction, en plus de la manette. Les réaffectations et les consultations réutilisent cette mémoire. Chaque consultation accède directement à l’entrée de l’action et réutilise l’échantillon de la manette.
+
+En ROM PAL Standard, dans Mesen, un test conditionnel sur une action constante a coûté 272 cycles d’horloge maître de plus que le même test sur le bouton physique (environ 0,013 ms pour `IsPressed` et `IsDown`). Le compilateur lit l’affectation en WRAM à chaque appel, y compris si le code utilise une constante pour l’identifiant. Pour `IsRepeated`, le surcoût mesuré au premier appui est de 694 cycles (environ 0,033 ms). Ces mesures concernent une action liée, un bouton enfoncé et une branche prise dans le code C#.
 
 ## Button
 

@@ -1,0 +1,49 @@
+using SuperNes;
+
+static class Game
+{
+    const int Jump = 0, Confirm = 1;
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        var player = new Controller();
+        var second = new Controller(1);
+        var actions = new InputActions(player, 3);
+        var menu = new InputActions(player, 2);
+        var other = new InputActions(second, 1);
+        if (!actions.Bind(Jump, Button.A) || !actions.Bind(Confirm, Button.B) ||
+            !menu.Bind(Confirm, Button.A) || !other.Bind(Jump, Button.B)) return;
+        if (actions.Bind(Jump, Button.A | Button.B) || actions.Bind(3, Button.A) ||
+            actions.Bind(-1, Button.A) || actions.Bind(Jump, 1)) return;
+
+        int tick = 0;
+        while (true)
+        {
+            SnesConsole.WaitForFrame();
+            Bus.Write8(0x7f0000, tick);
+            player.Read();
+            second.Read();
+            if (tick == 6) actions.Bind(Jump, Button.B);
+            if (tick == 12) actions.Bind(Jump, 0);
+            int flags = 0;
+            if (actions.IsDown(Jump)) flags |= 1;
+            if (actions.IsPressed(Jump)) flags |= 2;
+            if (actions.IsRepeated(Jump, 2, 2)) flags |= 4;
+            if (actions.IsPressed(Confirm)) flags |= 8;
+            if (tick >= 4 && menu.IsPressed(Confirm)) flags |= 16;
+            if (other.IsPressed(Jump)) flags |= 32;
+            if (actions.IsPressed(Jump) && actions.IsPressed(Confirm)) flags |= 64;
+            if (player.IsButtonDown(Button.A)) flags |= 128;
+            // A nonzero high word must never alias the valid action in slot zero.
+            if (actions.IsDown(65536 + Jump) || actions.IsPressed(-65536) ||
+                actions.IsRepeated(65536 + Jump)) return;
+            // A runtime ID exercises the shared query routine as well as constant branches.
+            int id = tick & 1;
+            if (actions.IsPressed(id) != (id == Jump ? actions.IsPressed(Jump) : actions.IsPressed(Confirm))) return;
+            if (actions.IsDown(id) != (id == Jump ? actions.IsDown(Jump) : actions.IsDown(Confirm))) return;
+            if (actions.IsDown(-1) || actions.IsPressed(3) || actions.IsRepeated(2)) return;
+            Bus.Write8(0x7f0001, flags);
+            tick++;
+        }
+    }
+}

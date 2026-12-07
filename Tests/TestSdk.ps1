@@ -76,6 +76,10 @@ try {
     Copy-Item "$PSScriptRoot/Gameplay/button-repeat.lua" .
     Build-Rom
     Test-Rom 'button-repeat.lua'
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/InputActions.cs.txt"))
+    Copy-Item "$PSScriptRoot/Gameplay/input-actions.lua" .
+    Build-Rom
+    Test-Rom 'input-actions.lua'
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/Camera2D.cs.txt"))
     Copy-Item "$PSScriptRoot/Gameplay/camera2d.lua" .
     Build-Rom

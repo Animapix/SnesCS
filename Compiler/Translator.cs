@@ -243,6 +243,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         int pos = (int)r.BaseStream.Position;
         if (pos == il.Length || targets.Contains(pos)) return false;
         int next = il[pos];
+        if (literal && next == 0x6f && TryInputBranch(il, r, targets, method, value)) return true;
         if (literal && next == 0x28 &&
             TryCameraViewport(method.Module.ResolveMethod(BitConverter.ToInt32(il, pos + 1))!, value))
         {
@@ -984,6 +985,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             Code($"lda $00|sta.l ${0x7e0000 + offset:x6},x|lda $02|sta.l ${0x7e0002 + offset:x6},x");
             return;
         }
+        if (TryCallActionRepeat(caller, target, opcode)) return;
         Frame f = Register(target);
         calls[caller].Add(target);
         if (UsesNativeIndexPool(target)) { CallIndexPool(target); return; }
