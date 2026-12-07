@@ -309,6 +309,36 @@ y += grid.MoveY(x, y, width, height, dy);
 
 Une grille vide autorise le déplacement complet. Une dimension de hitbox nulle ou négative renvoie zéro. Une taille de case absente ou non positive, ou une étendue de grille en pixels supérieure à `int.MaxValue`, renvoie également zéro. Les requêtes réutilisent la grille et ne font aucune allocation.
 
+### Plateformes et projectiles
+
+Ces requêtes facultatives fonctionnent avec une grille C# ou une IntGrid LDtk. Chaque requête interprète les valeurs de sa propre grille. Pour combiner des murs pleins avec des plateformes à sens unique, utiliser une grille par comportement. Appliquer le mouvement horizontal sur la grille solide puis limiter la descente avec les deux grilles.
+
+| Appel | Convention |
+|---|---|
+| `MoveYOneWay(x, y, width, height, dy, ignoreTop = -1)` | Renvoie un déplacement vertical signé. Seule la face supérieure des cases non vides arrête une descente qui la franchit. Une montée traverse ces surfaces librement. Pour descendre volontairement, passer dans `ignoreTop` la coordonnée Y de la surface en pixels dans le monde. La valeur par défaut (−1) teste toutes les surfaces. Une éventuelle plateforme plus basse reste active dans le même déplacement. |
+| `HitsAlongPath(x0, y0, x1, y1)` | CCD d’un point contre une grille fixe de cases pleines. Renvoie `true` dès que le segment rectiligne entre l’ancienne et la nouvelle position rencontre une case occupée. Les deux positions sont incluses. Un point immobile teste sa propre case. |
+
+Pour les déplacements courts sur une grille de 8 ou 16 pixels, le compilateur peut tester directement la seule rangée que les pieds peuvent atteindre. Si cette rangée correspond à `ignoreTop`, aucune lecture de case n’est nécessaire. Les déplacements plus longs conservent le balayage complet pour détecter les plateformes suivantes.
+
+Au passage exact par un coin intérieur du trajet, le segment entre directement dans la case diagonale. Les deux cases latérales seulement effleurées sont ignorées. Sur une frontière verticale ou horizontale, le point appartient respectivement à la colonne de droite ou à la ligne du dessous. La CCD décrit un projectile ponctuel. Un projectile avec un rayon ou une hitbox étendue demanderait un balayage de sa forme.
+
+Le compilateur génère un parcours 65816 pour les tirs entre cellules. Dans une même banque, la routine avance directement dans les données de collision. Si une IntGrid LDtk traverse plusieurs banques, la routine retrouve la rangée dans le répertoire ROM à chaque changement de ligne. Aucune copie de la carte en RAM n’est nécessaire. La recherche s’arrête à la première case occupée.
+
+Mesures par appel dans Mesen, en ROM standard PAL, sur une grille de 34 × 34 cellules de 8 pixels. Chaque valeur est la médiane de huit appels instrumentés depuis le point (1, 4).
+
+| Déplacement (X, Y) | Grille C# en RAM | IntGrid LDtk en ROM |
+|---|---:|---:|
+| (4, 0), même cellule | 0,25 ms | 0,26 ms |
+| (16, 0), sans impact | 0,27 ms | 0,28 ms |
+| (16, 16), sans impact | 0,45 ms | 0,47 ms |
+| (64, 64), sans impact | 0,58 ms | 0,60 ms |
+| (256, 256), sans impact | 1,12 ms | 1,14 ms |
+| (256, 256), impact dans la cellule (1, 1) | 0,43 ms | 0,45 ms |
+
+La durée dépend aussi de l’angle, de la taille des cellules et de la position des extrémités. Sur la même grille LDtk, un tir de (256, 137) sans obstacle prend 1,72 ms. Il prend 3,43 ms en partant un pixel à gauche de la carte. Pour les coordonnées extrêmes, le compilateur conserve les calculs sur toute la largeur d’un entier.
+
+Sur cette grille LDtk, une boucle de douze tirs horizontaux de 16 pixels sans impact a pris 5,61 ms, soit 28 % du budget de 20 ms à 50 images par seconde. Cette mesure comprend le calcul des coordonnées et les requêtes de collision. Le rendu et l’audio sont exclus.
+
 ## GameRandom
 
 `new GameRandom(int seed = 1234)` crée un générateur indépendant avec huit octets d’état. Toutes les valeurs de graine de type `int` sont acceptées. Deux instances qui reçoivent la même graine puis les mêmes appels produisent la même suite. Pour varier les parties, le jeu peut fournir le nombre d’images écoulées avant le premier appui sur Start.

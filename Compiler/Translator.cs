@@ -963,6 +963,12 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         }
         Frame f = Register(target);
         calls[caller].Add(target);
+        if (UsesStackOneWay(target))
+        {
+            Code($"jsr {Name(target)}|tsc|clc|adc #$001c|tcs");
+            Load(0);
+            return;
+        }
         bool create = opcode == "newobj";
         for (int i = f.Args-1; i >= (create ? 1 : 0); i--) Store(f.Base + 4*i);
         if (create)

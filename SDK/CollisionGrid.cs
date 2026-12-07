@@ -2,8 +2,8 @@
 #nullable enable
 namespace SuperNes;
 
-/// <summary>Limits axis-aligned hitbox movement against nonzero cells. Coordinates are relative to the grid origin.</summary>
-public sealed class CollisionGrid
+/// <summary>Limits hitbox movement and tests point paths against nonzero grid cells. Coordinates are relative to the grid origin.</summary>
+public sealed partial class CollisionGrid
 {
     readonly byte[,]? cells;
     readonly LdtkIntGrid? imported;

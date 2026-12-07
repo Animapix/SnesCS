@@ -48,7 +48,19 @@ sealed partial class Translator
         string type = m.DeclaringType!.FullName!;
         // Emit a complete fast path; other layouts fall through to the managed body.
         if (type == "SuperNes.Metasprite" && m.Name == "TryDraw") EmitMetaspriteFastPath(m, f);
-        if (type == "SuperNes.CollisionGrid" && m.Name is "MoveX" or "MoveY") EmitShortGridMove(m, f);
+        if (type == "SuperNes.CollisionGrid" && m.Name is "MoveX" or "MoveY" or "MoveYOneWay") EmitShortGridMove(m, f);
+        if (type == "SuperNes.CollisionGrid" && m.Name == "CellValue" && m.IsPrivate)
+        {
+            EmitPathCellValue(m, f);
+            return true;
+        }
+        if (type == "SuperNes.CollisionGrid" && m.Name == "HitsAlongPath") EmitShortPath(m, f);
+        if (type == "SuperNes.CollisionGrid" && m.Name == "SegmentCell" && m.IsPrivate) EmitSegmentCell(m, f);
+        if (type == "SuperNes.CollisionGrid" && m.Name == "WalkCells" && m.IsPrivate)
+        {
+            EmitPathTraversal(m, f);
+            return true;
+        }
         if (m == rangeDrawMethod) { EmitSpriteRangeDraw(m); return true; }
         if (type == "SuperNes.SpriteRange" && m.Name == "EndFrame") return EmitSpriteRangeEnd(m, f);
         if (type == "SuperNes.GameRandom") return EmitGameRandom(m, f);

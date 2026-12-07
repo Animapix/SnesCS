@@ -90,6 +90,19 @@ try {
     Copy-Item "$PSScriptRoot/Gameplay/CollisionGrid.ldtk" .
     Build-Rom
     Test-Rom 'success-marker.lua'
+    # 128 columns put row 256 (bytes) or row 128 (words) in the next LoROM bank.
+    $pathLayers = foreach ($value in 1, 256) {
+        $pathCells = [int[]]::new(128 * 258)
+        $boundaryRow = if ($value -eq 1) { 256 } else { 128 }
+        $pathCells[$boundaryRow * 128 + 1] = $value
+        @{ __identifier = "Cells$value"; __type = 'IntGrid'; __gridSize = 8
+           __cWid = 128; __cHei = 258; intGridCsv = $pathCells }
+    }
+    $pathMap = @{ levels = @(@{ identifier = 'Room'; layerInstances = $pathLayers }) }
+    [IO.File]::WriteAllText("$project/BankedPath.ldtk", ($pathMap | ConvertTo-Json -Depth 7 -Compress))
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/SpecializedCollisions.cs.txt"))
+    Build-Rom
+    Test-Rom 'success-marker.lua'
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/Subpixel.cs.txt"))
     Build-Rom
     Test-Rom 'success-marker.lua'
