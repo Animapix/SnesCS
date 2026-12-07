@@ -68,6 +68,11 @@ sealed partial class Translator
     {
         string type = m.DeclaringType!.FullName!;
         // Emit a complete fast path; other layouts fall through to the managed body.
+        if (type == "SuperNes.Ppu" && m.Name == "BuildMode7Perspective")
+        {
+            Code($"ldx #{Hex(f.Base)}|jsr mode7_perspective|rts");
+            return true;
+        }
         if (type == "SuperNes.Ppu" && m.Name == "SetMode7Camera")
         {
             Code($"ldx #{Hex(f.Base)}|jsr mode7_camera|rts");

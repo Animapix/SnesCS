@@ -64,6 +64,13 @@ try {
         if ($LASTEXITCODE) { throw "Mode 7 camera build failed ($region)" }
         Test-Rom 'mode7-camera.lua'
     }
+    Copy-Item "$PSScriptRoot/Graphics/mode7-perspective.lua" .
+    Copy-Item "$PSScriptRoot/Graphics/Mode7Perspective.cs.txt" "$project/Game.cs" -Force
+    foreach ($region in 'PAL','NTSC') {
+        & $dotnet build SnesGame.csproj -p:SnesRegion=$region --disable-build-servers --nologo
+        if ($LASTEXITCODE) { throw "Mode 7 perspective build failed ($region)" }
+        Test-Rom 'mode7-perspective.lua'
+    }
     Remove-Item -LiteralPath Resources/mode7-board.bin
     [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Compiler\Integers.cs.txt"))
     Copy-Item "$PSScriptRoot\Compiler\integers.lua" integers.lua

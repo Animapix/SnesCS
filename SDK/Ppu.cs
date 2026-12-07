@@ -113,6 +113,43 @@ public static class Ppu
         SetMode7Matrix(a, b, -b, a, centerX, centerY);
     }
 
+    /// <summary>Builds a direct mode-2 HDMA table for Mode 7 A and D in a 224-line viewport. Configure two channels with the same table and zero B and C. Build before enabling HDMA.</summary>
+    /// <param name="address">Writable SNES bus address with 454 contiguous bytes in one bank.</param>
+    /// <param name="horizon">Number of flat rows above the floor, clamped to 1 through 127.</param>
+    /// <param name="depth">Projection scale, clamped to 1 through 127. Larger values show more map at the same distance.</param>
+    public static void BuildMode7Perspective(int address, int horizon, int depth)
+    {
+        int rows = horizon, distance = depth, cursor = address;
+        if (rows < 1) rows = 1;
+        if (rows > 127) rows = 127;
+        if (distance < 1) distance = 1;
+        if (distance > 127) distance = 127;
+        Bus.Write8(cursor, rows);
+        Bus.Write8(cursor + 1, 0);
+        Bus.Write8(cursor + 2, 0);
+        cursor += 3;
+        Bus.Write8(Registers.WRDIVL, 0);
+        Bus.Write8(Registers.WRDIVH, distance);
+        int row = rows;
+        while (row < 224)
+        {
+            int count = 224 - row;
+            if (count > 127) count = 127;
+            Bus.Write8(cursor, 128 + count);
+            cursor++;
+            int end = row + count;
+            while (row < end)
+            {
+                Bus.Write8(Registers.WRDIVB, 16 + row - rows);
+                // Advance both counters while the hardware divider computes the quotient.
+                row++;
+                cursor += 2;
+                Bus.Write8(cursor - 2, Bus.Read8(Registers.RDDIVL));
+                Bus.Write8(cursor - 1, Bus.Read8(Registers.RDDIVH));
+            }
+        }
+        Bus.Write8(cursor, 0);
+    }
     /// <summary>Applies a mosaic effect to the selected backgrounds. Bit 0 selects BG1. The block size ranges from 1 to 16 pixels.</summary>
     /// <param name="size">Width and height of each mosaic block in pixels, from 1 to 16.</param>
     /// <param name="layerMask">Backgrounds to apply the effect to. Bits 0 to 3 select BG1 to BG4.</param>

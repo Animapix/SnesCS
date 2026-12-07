@@ -35,6 +35,8 @@ try
         int effectVoices = (int?)assembly.GetType("SuperNes.SoundEffects")?.GetField("VoiceCount")?.GetRawConstantValue() ?? 1;
         var assets = new Resources(args[2],cart,settings[1]=="PAL", args.Length > 4 ? args[4] : null, 8 - effectVoices);
         new Translator(assembly, rom, assets).Generate();
+        if (rom.References("mode7_perspective"))
+            rom.Emit(File.ReadAllText(Path.Combine(native, "mode7-perspective.asm")));
         if (rom.References("mode7_camera"))
         {
             rom.Emit(File.ReadAllText(Path.Combine(native, "mode7-camera.asm")));
