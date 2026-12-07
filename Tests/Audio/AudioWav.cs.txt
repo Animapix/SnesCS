@@ -9,6 +9,12 @@ static class Game
         if (Audio.Play(6, "mushroom.png", 4096, 80)) return;
         if (!Audio.Play("Sounds/impact.wav")) return;
         if (!Audio.Play(6, "Sounds/impact.wav", 3072, 60)) return;
+        if (Audio.PlayWithEnvelope("mushroom.png", 6, 12) ||
+            Audio.PlayWithEnvelope("Sounds/impact.wav", 6, 65536) ||
+            Audio.PlayWithEnvelope("Sounds/impact.wav", 6, 5, decay: -1) ||
+            Audio.PlayWithEnvelope("Sounds/impact.wav", 6, 5, sustainLevel: 8) ||
+            Audio.PlayWithEnvelope("Sounds/impact.wav", 6, 5, sustainRate: 32)) return;
+        if (!Audio.PlayWithEnvelope("Sounds/impact.wav", 6, 12, 3, 5, 17, 3072, 60)) return;
         Bus.Write8(0x7f0000, 1);
     }
 }

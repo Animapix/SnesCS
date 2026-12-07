@@ -12,9 +12,10 @@ emu.addMemoryCallback(function(_, value)
     -- The built-in instrument occupies slot 0; the sole WAV occupies slot 1.
     if registers[base+4] ~= 1 or registers[base] ~= volume or registers[base+1] ~= volume
         or registers[base+2]+256*registers[base+3] ~= pitch then emu.stop(2); return end
-    played[voice] = true
+    played[voice] = (played[voice] or 0) + 1
+    if voice == 6 and played[6] == 2 and (registers[0x65] ~= 0xbc or registers[0x66] ~= 0xb1) then emu.stop(4) end
 end, emu.callbackType.write, 0xf3, 0xf3, emu.cpuType.spc, emu.memType.spcMemory)
 
 emu.addMemoryCallback(function(_, value)
-    if value == 1 then emu.stop(played[7] and played[6] and 0 or 3) end
+    if value == 1 then emu.stop(played[7] == 1 and played[6] == 2 and 0 or 3) end
 end, emu.callbackType.write, 0x7f0000, 0x7f0000)

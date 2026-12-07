@@ -58,6 +58,37 @@ public static class Audio
     public static bool Play(string path, int voice = 7, int pitch = 4096, int volume = 80) =>
         Play(voice, path, pitch, volume);
 
+    /// <summary>Starts a WAV with a hardware envelope. Returns false for an invalid envelope or a non-WAV resource.</summary>
+    /// <param name="path">Project-relative WAV path.</param>
+    /// <param name="voice">DSP voice from 0 to 7.</param>
+    /// <param name="attack">Attack rate, 0 (slowest) to 15 (fastest).</param>
+    /// <param name="decay">Decay rate, 0 (slowest) to 7 (fastest).</param>
+    /// <param name="sustainLevel">Sustain threshold, 0 to 7. The default 7 sustains near the peak.</param>
+    /// <param name="sustainRate">Sustain fade rate, 0 to 31. Zero holds the level.</param>
+    /// <param name="pitch">DSP pitch, 0 to 16383. 4096 plays at the original rate.</param>
+    /// <param name="volume">Stereo volume from 0 to 127.</param>
+    public static bool PlayWithEnvelope(string path, int voice, int attack, int decay = 0,
+        int sustainLevel = 7, int sustainRate = 0, int pitch = 4096, int volume = 80)
+    {
+        if (attack < 0 || attack > 15 || decay < 0 || decay > 7 ||
+            sustainLevel < 0 || sustainLevel > 7 || sustainRate < 0 || sustainRate > 31) return false;
+        int descriptor = Graphics.GetDescriptor(path);
+        if (Bus.Read8(descriptor + 24) != 6) return false;
+        PlayEnvelopeNote(voice, Bus.Read8(descriptor), pitch, volume,
+            128 | (decay << 4) | attack, (sustainLevel << 5) | sustainRate);
+        return true;
+    }
+
+    static void PlayEnvelopeNote(int voice, int instrument, int pitch, int volume, int adsr1, int adsr2)
+    {
+        int v = (voice & 7) << 4;
+        WriteRegister(v, volume); WriteRegister(v + 1, volume);
+        WriteRegister(v + 2, pitch); WriteRegister(v + 3, pitch >> 8);
+        WriteRegister(v + 4, instrument);
+        WriteRegister(v + 6, adsr2); WriteRegister(v + 5, adsr1);
+        WriteRegister(0x5c, 0); WriteRegister(0x4c, 1 << (voice & 7));
+    }
+
     // Linear balance: keep the louder side at full level. Endpoints avoid multiplication.
     static int ChannelVolume(int volume, int attenuation)
     {

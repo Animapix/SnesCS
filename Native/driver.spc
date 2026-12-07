@@ -30,6 +30,13 @@ cmp a,#$90
 beq play_note
 cmp a,#$a0
 beq stage_stereo
+cmp a,#$98
+beq play_note
+cmp a,#$b0
+beq stage_envelope
+and a,#$f0
+cmp a,#$c0
+beq stage_attack
 and a,#$c0
 cmp a,#$40
 beq play_stereo
@@ -39,6 +46,19 @@ ack:
 mov x,$f4
 mov $f4,x
 bra poll_loop
+
+stage_envelope:
+mov $07,$f5
+mov $08,$f6
+bra ack
+
+stage_attack:
+mov a,$f7
+and a,#$0f
+or a,#$80
+mov $07,a
+mov $08,#$e0
+bra stage_note
 
 stage_stereo:
 mov a,$f7
@@ -85,17 +105,29 @@ inc x
 mov $f2,x
 mov $f3,$01
 inc x
+mov a,$f7
+and a,#$f8
+cmp a,#$98
+bne direct_gain
+mov $f2,x
+mov $f3,$07
+inc x
+mov $f2,x
+mov $f3,$08
+bra key_on
+direct_gain:
 mov $f2,x
 mov $f3,#0
 inc x
 inc x
 mov $f2,x
 mov $f3,#$7f
+key_on:
 mov $f2,#$5c
 mov $f3,#0
 mov $f2,#$4c
 mov $f3,$03
-bra ack
+jmp ack
 
 voice_masks:
 db $01,$02,$04,$08,$10,$20,$40,$80

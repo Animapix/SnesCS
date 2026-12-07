@@ -422,6 +422,60 @@ audio_play_note:
  rep #$20
  rts
 
+; A8 = WAV index. X16 = validated PlayWithEnvelope argument frame.
+; The default sustain/decay lets the stage-note command carry the attack nibble.
+audio_start_wav_envelope:
+ sta $10
+ lda $0010,x
+ cmp #$07
+ bne audio_stage_full_envelope
+ lda $000c,x
+ ora $0014,x
+ bne audio_stage_full_envelope
+ lda $0008,x
+ ora #$c0
+ bra audio_stage_wav
+audio_stage_full_envelope:
+ lda #$b0
+ sta $2143
+ lda $000c,x
+ asl
+ asl
+ asl
+ asl
+ ora $0008,x
+ ora #$80
+ sta $2141
+ lda $0010,x
+ asl
+ asl
+ asl
+ asl
+ asl
+ ora $0014,x
+ sta $2142
+ jsr audio_commit_register
+ lda #$80
+audio_stage_wav:
+ sta $2143
+ lda $10
+ sta $2141
+ lda $0018,x
+ sta $2142
+ jsr audio_commit_register
+ lda $0004,x
+ and #$07
+ ora #$98
+ sta $2143
+ lda $0019,x
+ sta $2141
+ lda $001c,x
+ sta $2142
+ jsr audio_commit_register
+ stz $2143
+ rep #$20
+ rts
+
 ; A = WAV number, X = private PlayPanned argument frame (path,voice,pan,pitch,volume).
 ; Reuse the consumed arguments as the driver's (voice,sample,pitch,left,right) frame.
 audio_play_panned:

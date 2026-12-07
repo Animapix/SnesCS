@@ -546,6 +546,21 @@ Une cadence répartit du travail sur plusieurs mises à jour du jeu. Elle démar
 - `bool Play(int voice, string fileName, int pitch, int volume)` — Joue le WAV désigné par son chemin relatif au projet. Les paramètres de lecture sont identiques à ceux de la surcharge numérique. Renvoie `false` pour un descripteur d’un autre type.
 - `void StopVoices(int voiceMask)` — Envoie un arrêt aux voix indiquées par le masque. Le bit n sélectionne la voix n.
 
+### Enveloppe matérielle par note
+
+`Audio.PlayWithEnvelope(path, voice, attack, decay = 0, sustainLevel = 7, sustainRate = 0, pitch = 4096, volume = 80)` lance un WAV. Le DSP applique l’enveloppe dès le début de la note. Les valeurs sont des indices matériels. Une valeur d’enveloppe hors plage ou une ressource reconnue d’un autre type fait renvoyer `false` avant tout déclenchement.
+
+| Paramètre | Plage | Effet |
+|---|---:|---|
+| `attack` | 0–15 | Vitesse de montée. 15 donne l’attaque la plus rapide. |
+| `decay` | 0–7 | Vitesse de décroissance après le pic, jusqu’au seuil de maintien. |
+| `sustainLevel` | 0–7 | Seuil de maintien, du plus bas au plus haut. |
+| `sustainRate` | 0–31 | À zéro, le niveau se maintient. Au-dessus de zéro il décroît, plus vite pour les grands indices. |
+
+`Audio.StopVoice(voice)` déclenche le relâchement matériel à vitesse fixe. La durée audible dépend aussi de la longueur et de la boucle du WAV. Le DSP fait évoluer le volume de manière autonome. Le jeu peut régler une attaque à chaque déclenchement sans appeler de méthode de mise à jour par image.
+
+Mesure Mesen PAL avec le pilote standard, même voix, même WAV bouclé, même hauteur et même volume : 0,48 ms au déclenchement pour chacune des deux attaques (`attack = 15` : 10 198 cycles maîtres, `attack = 4` : 10 250), contre 0,53 ms avec `Audio.Play` en gain fixe (11 370 cycles). Avec les valeurs par défaut de décroissance et de maintien, le pilote standard transmet l’attaque et l’échantillon dans la même commande. Le déclenchement nécessite deux échanges avec le SPC700. Les autres réglages ADSR utilisent un troisième échange.
+
 ### Panoramique par voix
 
 `Audio.PlayPanned(path, voice, pan, pitch = 4096, volume = 80)` déclenche le WAV sur une voix explicite (0 à 7). Les deux volumes sont appliqués avant le démarrage du son. `pan` va de −128 (gauche) à +128 (droite). Au centre (0), chaque canal reçoit le volume demandé. Entre le centre et un bord, le canal opposé est atténué linéairement, avec arrondi à l’entier le plus proche. Les valeurs au-delà des bords sont saturées. La méthode renvoie `false` pour une ressource reconnue d’un autre type.

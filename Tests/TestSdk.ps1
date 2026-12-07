@@ -250,6 +250,12 @@ try {
     & $dotnet build SnesGame.csproj -p:SnesSoundEffectVoices=2 --disable-build-servers --nologo
     if ($LASTEXITCODE) { throw 'Stereo panning ROM build failed' }
     Test-Rom 'panning.lua'
+    Copy-Item "$PSScriptRoot/Audio/envelope-tone.wav" Sounds
+    Copy-Item "$PSScriptRoot/Audio/envelope.lua" .
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/Envelope.cs.txt"))
+    & $dotnet build SnesGame.csproj -p:SnesRegion=PAL --disable-build-servers --nologo
+    if ($LASTEXITCODE) { throw 'Envelope ROM build failed' }
+    Test-Rom 'envelope.lua'
     Write-Host 'Entiers 32 bits, division, tableaux, champs statiques, appels virtuels et allocations valides.'
     [IO.File]::WriteAllText("$project\Game.cs", 'class Game { static void Main() => System.Console.WriteLine("PC"); }')
     $diagnostic = & $dotnet build SnesGame.csproj --disable-build-servers --nologo

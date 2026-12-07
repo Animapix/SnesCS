@@ -179,6 +179,19 @@ sealed partial class Translator
         }
 
         if (type == "SuperNes.SoundEffects" && m.Name is "Request" or "Update") return EmitSoundEffects(m, f) || EmitDualEffects(m, f);
+        if (type == "SuperNes.Audio" && m.Name == "PlayWithEnvelope" && assets.UsesStandardAudioDriver)
+        {
+            // Validate all four Int32 arguments before dereferencing the resource.
+            string invalid = Fresh(), wave = Fresh(), valid = Fresh();
+            Code($"lda {Hex(f.Base+10)}|ora {Hex(f.Base+14)}|ora {Hex(f.Base+18)}|ora {Hex(f.Base+22)}|bne {invalid}");
+            Code($"lda {Hex(f.Base+8)}|cmp #$0010|bcs {invalid}|lda {Hex(f.Base+12)}|cmp #$0008|bcs {invalid}");
+            Code($"lda {Hex(f.Base+16)}|cmp #$0008|bcs {invalid}|lda {Hex(f.Base+20)}|cmp #$0020|bcc {valid}");
+            Code($"{invalid}:|stz $00|stz $02|rts|{valid}:|lda {Hex(f.Base)}|ora {Hex(f.Base+2)}");
+            Require("bne");
+            Code($"lda {Hex(f.Base)}|sta $08|lda {Hex(f.Base+2)}|sta $0a|ldy #$0018|sep #$20|lda [$08],y|cmp #$06|beq {wave}|rep #$20|bra {invalid}");
+            Code($"{wave}:|lda [$08]|ldx #{Hex(f.Base)}|jsr audio_start_wav_envelope|lda #$0001|sta $00|stz $02|rts");
+            return true;
+        }
         if (type == "SuperNes.Audio" && m.Name == "PlayPanned" && assets.UsesStandardAudioDriver)
         {
             string wave = Fresh();

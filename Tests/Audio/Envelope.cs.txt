@@ -1,0 +1,43 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Audio.Initialize();
+        var map = new Tilemap(8);
+        if (!map.Load("window-font.png", 1) || !map.LoadFont("window-font.png")) return;
+        Ppu.SetMainScreenLayers(Layer.BG1);
+        map.WriteText(2, 4, "A2 - ENVELOPPES");
+        map.WriteText(2, 8, "A     ATTAQUE IMMEDIATE");
+        map.WriteText(2,10, "Y     ATTAQUE PROGRESSIVE");
+        map.WriteText(2,12, "X     SANS ENVELOPPE");
+        map.WriteText(2,14, "B     COUPER LE SON");
+        Video.SetBrightness(15);
+        var pad = new Controller();
+        while (true)
+        {
+            SnesConsole.WaitForFrame();
+            pad.Read();
+            bool quick = pad.IsButtonPressed(Button.A);
+            bool slow = pad.IsButtonPressed(Button.Y);
+            if (quick || slow)
+            {
+                int attack = quick ? 15 : 4;
+                Bus.Write8(0x7f0000, 1);
+                Bus.Write8(0x7f0000, 2);
+                Audio.PlayWithEnvelope("Sounds/envelope-tone.wav", 7, attack);
+                Bus.Write8(0x7f0000, 3);
+            }
+            if (pad.IsButtonPressed(Button.X))
+            {
+                Bus.Write8(0x7f0000, 1);
+                Bus.Write8(0x7f0000, 2);
+                Audio.Play("Sounds/envelope-tone.wav");
+                Bus.Write8(0x7f0000, 3);
+            }
+            if (pad.IsButtonPressed(Button.B)) Audio.StopVoice(7);
+        }
+    }
+}
