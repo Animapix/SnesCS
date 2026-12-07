@@ -39,11 +39,22 @@ sealed partial class Translator
     }
 
     bool TryScalarTail(byte[] il, BinaryReader reader, HashSet<int> targets, MethodBase method,
-        int pos, string low, string high)
+        int pos, string low, string high, string middle)
     {
         if (pos >= il.Length || targets.Contains(pos)) return false;
         var f = frames[method];
         int branch = il[pos];
+        bool IsSubpixelCall(int offset, string name) =>
+            il[offset] == 0x28 && method.Module.ResolveMethod(BitConverter.ToInt32(il, offset + 1)) is MethodInfo target &&
+            target.Module.Assembly == assembly && target.DeclaringType?.FullName == "SuperNes.Subpixel" && target.Name == name;
+        if (IsSubpixelCall(pos, "ToPixels"))
+        {
+            // Read bytes 1..2 in one load and sign-extend byte 3 for the high word.
+            string ready = Fresh();
+            Code($"lda {high}|xba|and #$00ff|bit #$0080|beq {ready}|ora #$ff00|{ready}:|pha|lda {middle}|pha");
+            reader.BaseStream.Position = pos + 5;
+            return true;
+        }
         if (branch is 0x2c or 0x2d or 0x39 or 0x3a)
         {
             reader.BaseStream.Position = pos + 1;
@@ -60,6 +71,15 @@ sealed partial class Translator
         }
         int p = pos;
         if (!SimpleSource(il, ref p, f, out var rhs, out var upper) || p >= il.Length || targets.Contains(p)) return false;
+        if (IsSubpixelCall(p, "Add"))
+        {
+            // X may still index the source array. Keep the low sum in Y until overflow is known.
+            string maximum = Fresh(), done = Fresh();
+            Code($"clc|lda {low}|adc {rhs}|tay|lda {high}|adc {upper}|bvc {done}|bmi {maximum}");
+            Code($"ldy #$0000|lda #$8000|bra {done}|{maximum}:|ldy #$ffff|lda #$7fff|{done}:|pha|phy");
+            reader.BaseStream.Position = p + 5;
+            return true;
+        }
         int op = il[p++];
         if (op == 0xfe && p < il.Length && il[p] == 0x04 && rhs == "#$0000" && upper == "#$0000")
         {

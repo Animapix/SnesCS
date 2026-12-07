@@ -9,7 +9,7 @@ Les types publics appartiennent à l’espace de noms `SuperNes`. Les coordonné
 | Initialisation et entrées | [SnesConsole](#snesconsole), [Controller](#controller), [Button](#button), [Input](#input) |
 | Vidéo | [Graphics](#graphics), [Video](#video), [Palette](#palette), [Ppu](#ppu), [Text](#text), [Tilemap](#tilemap) |
 | Import LDtk | [Format](#import-ldtk), [LdtkBackground](#ldtkbackground), [LdtkIntGrid](#ldtkintgrid), [LdtkLayer](#ldtklayer), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
-| Géométrie et sélection spatiale | [Collision](#collision), [CollisionGrid](#collisiongrid), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
+| Géométrie et sélection spatiale | [Subpixel](#subpixel), [Collision](#collision), [CollisionGrid](#collisiongrid), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
 | Tirages pseudo-aléatoires | [GameRandom](#gamerandom) |
 | Cadence | [FrameCadence](#framecadence) |
 | Audio | [Audio](#audio), [Music](#music) |
@@ -231,6 +231,34 @@ Le clip ne charge aucune image et ne réserve aucun emplacement OAM. Les indices
 ## Collision
 
 - `bool RectanglesOverlap(int ax, int ay, int widthA, int heightA, int bx, int by, int widthB, int heightB)` — Renvoie true si les deux rectangles alignés sur les axes se recouvrent. Donne le coin supérieur gauche et les dimensions de chaque rectangle dans la même unité. Deux bords qui se touchent ou une dimension nulle ou négative donnent false.
+
+## Subpixel
+
+Une position ou une vitesse sous-pixel tient dans un `int` signé de 4 octets. `Subpixel.One` vaut 256 unités par pixel. La précision est de 1/256 de pixel, pour des positions allant de −8 388 608 à 8 388 607 + 255/256 pixels. Les opérations sur les coordonnées ne nécessitent aucune allocation.
+
+| Appel | Résultat |
+| --- | --- |
+| `FromPixels(pixels)` | Convertit un nombre entier de pixels en unités sous-pixel. Une entrée hors plage donne la borne représentable la plus proche. |
+| `Add(position, delta)` | Additionne deux valeurs en unités sous-pixel. Un dépassement donne `int.MinValue` ou `int.MaxValue`. |
+| `ToPixels(position)` | Renvoie la coordonnée entière arrondie vers le bas. Ainsi −½ pixel appartient au pixel −1. |
+| `Cos(angle)`, `Sin(angle)` | Composantes X et Y d’une direction unitaire, dans la plage −256 à 256. Un tour compte 256 pas dans le sens horaire. L’angle 0 pointe à droite et 64 vers le bas. Les valeurs utilisent une table précalculée de 65 mots, chargée une fois au premier usage des angles. |
+
+Conserver la position sous-pixel entre les images. Pour la faire avancer d’un demi-pixel, écrire `x = Subpixel.Add(x, Subpixel.One / 2)`. Convertir avec `Subpixel.ToPixels(x)` au moment de dessiner. Pour interroger `CollisionGrid`, demander le déplacement entre les pixels de départ et d’arrivée. Si un mur raccourcit le déplacement, recaler la position sous-pixel sur le pixel de contact avec `FromPixels`. Les coordonnées entières habituelles restent utilisables directement pour le dessin et les collisions.
+
+### Coût du déplacement sous-pixel
+
+Utiliser le sous-pixel lorsqu’une vitesse ou une accélération demande une fraction de pixel. Pour des pas toujours entiers, les coordonnées en pixels suffisent. Le coût dépend des opérations exécutées et de la façon dont les positions sont stockées.
+
+Temps moyen par image mesuré dans Mesen 2.2.1, en PAL, sur 60 images par scénario avec une ROM Standard compilée en Release. La boucle met à jour deux tableaux de coordonnées `int[]` (X et Y) et appelle `SpriteImage.Draw` une fois par projectile. La mesure commence après l’attente du rafraîchissement et couvre le déplacement et le dessin. Les collisions, le son et les calculs d’angle sont hors mesure.
+
+| Calcul par axe à chaque image | 1 projectile | 12 projectiles |
+|---|---:|---:|
+| Pixels entiers, pas de 1 pixel | 0,42 ms | 4,18 ms |
+| Sous-pixel manuel, ajout de 128 unités et conversion par `>> 8` | 0,46 ms | 4,61 ms |
+| `Subpixel.Add` et `ToPixels`, même demi-pixel, avant optimisation | 0,45 ms | 4,44 ms |
+| `Subpixel.Add` et `ToPixels`, même demi-pixel, compilateur optimisé | **0,39 ms** | **3,79 ms** |
+
+Avec 12 projectiles, cette boucle utilise environ **19 % du budget de 20 ms** d’une image à 50 i/s. L’optimisation économise **0,65 ms par image** sur la même trajectoire en évitant des passages par la pile du processeur. L’écart mesuré avec les pixels entiers est propre à cette boucle.
 
 ## CollisionGrid
 

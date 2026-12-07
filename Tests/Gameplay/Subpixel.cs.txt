@@ -1,0 +1,42 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        // Signed byte extraction and saturated addition with a live array index.
+        int[] positions = { int.MinValue, -257, 0x12345678, int.MaxValue };
+        int[] pixels = { -8388608, -2, 0x123456, 8388607 };
+        for (int i = 0; i < positions.Length; i++)
+            if (Subpixel.ToPixels(positions[i]) != pixels[i]) return;
+        positions[0] = Subpixel.Add(positions[0], -2);
+        positions[3] = Subpixel.Add(positions[3], 128);
+        if (positions[0] != int.MinValue || positions[3] != int.MaxValue) return;
+        int x = 0, y = Subpixel.FromPixels(8192);
+        for (int i = 0; i < 100; i++)
+        {
+            x = Subpixel.Add(x, Subpixel.One / 2);
+            y = Subpixel.Add(y, -Subpixel.One / 2);
+            if (Subpixel.ToPixels(x) != (i + 1) / 2 ||
+                Subpixel.ToPixels(y) != 8192 - (i + 2) / 2) return;
+        }
+        if (Subpixel.ToPixels(x) != 50 || Subpixel.ToPixels(y) != 8142) return;
+        for (int i = 0; i < 100; i++) x = Subpixel.Add(x, -128);
+        if (x != 0 || Subpixel.ToPixels(Subpixel.Add(x, -1)) != -1 ||
+            Subpixel.Add(-1, 2) != 1 || Subpixel.ToPixels(-257) != -2) return;
+        if (Subpixel.FromPixels(8388608) != int.MaxValue ||
+            Subpixel.FromPixels(-8388609) != int.MinValue ||
+            Subpixel.FromPixels(8388607) != int.MaxValue - 255 ||
+            Subpixel.ToPixels(int.MinValue) != -8388608 ||
+            Subpixel.ToPixels(int.MaxValue) != 8388607) return;
+        if (Subpixel.Add(int.MaxValue - 1, 2) != int.MaxValue ||
+            Subpixel.Add(int.MinValue, -1) != int.MinValue ||
+            Subpixel.Add(int.MaxValue, int.MinValue) != -1) return;
+        if (Subpixel.Sin(0) != 0 || Subpixel.Cos(0) != 256 ||
+            Subpixel.Sin(64) != 256 || Subpixel.Cos(128) != -256 ||
+            Subpixel.Sin(-64) != -256 || Subpixel.Cos(int.MaxValue) != Subpixel.Cos(-1)) return;
+        int dx = Subpixel.Cos(32), dy = Subpixel.Sin(32);
+        if (dx != 181 || dy != dx || Subpixel.Sin(32 + 256) != dy) return;
+        Bus.Write8(0x7f0000, 0xaa);
+    }
+}

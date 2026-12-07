@@ -86,6 +86,9 @@ try {
     Copy-Item "$PSScriptRoot/Gameplay/CollisionGrid.ldtk" .
     Build-Rom
     Test-Rom 'success-marker.lua'
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/Subpixel.cs.txt"))
+    Build-Rom
+    Test-Rom 'success-marker.lua'
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/SpriteLoad.cs.txt"))
     $monitor = [IO.File]::ReadAllText("$root/Tools/Mesen/SpriteLoad.lua")
     $checks = [IO.File]::ReadAllText("$PSScriptRoot/Graphics/sprite-load.lua")

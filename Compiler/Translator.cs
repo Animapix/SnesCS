@@ -231,7 +231,10 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             int token = BitConverter.ToInt32(il, pos + 1);
             var field = next == 0x7b ? method.Module.ResolveField(token) :
                 AccessorField(method.Module.ResolveMethod(token)!, false);
-            if (field == null) return false;
+            // A plain call such as ToPixels(local) can consume the scalar below.
+            if (field == null)
+                return next == 0x28 && TryScalarTail(il, r, targets, method, pos,
+                    Hex(value), Hex(value + 2), Hex(value + 1));
             TypeCheck(field.FieldType);
             TypeCheck(field.DeclaringType!);
             int offset = 4 * Array.IndexOf(Fields(field.DeclaringType!), field);
@@ -240,7 +243,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                 return true;
             Code($"ldx {Hex(value)}"); Require("bne");
             string fieldLow = $"${0x7e0000 + offset:x6},x", fieldHigh = $"${0x7e0002 + offset:x6},x";
-            if (TryScalarTail(il, r, targets, method, pos + 5, fieldLow, fieldHigh)) return true;
+            if (TryScalarTail(il, r, targets, method, pos + 5, fieldLow, fieldHigh, $"${0x7e0001 + offset:x6},x")) return true;
             Code($"lda.l {fieldHigh}|pha|lda.l {fieldLow}|pha");
             r.BaseStream.Position += 5;
             return true;
@@ -255,7 +258,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
 
         string low = literal ? "#" + Hex(value & 65535) : Hex(value);
         string high = literal ? "#" + Hex((int)((uint)value >> 16)) : Hex(value + 2);
-        if (TryScalarTail(il, r, targets, method, pos, low, high)) return true;
+        if (TryScalarTail(il, r, targets, method, pos, low, high, literal ? "#" + Hex((value >> 8) & 65535) : Hex(value + 1))) return true;
         // Only relational branches: br/leave and single-operand truth tests
         // don't consume a pair. Short and long encodings have parallel opcodes.
         if (next is >= 0x2e and <= 0x37 or >= 0x3b and <= 0x44)
@@ -337,7 +340,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (bytes >= 2) Code("asl");
         if (bytes == 4) Code("asl");
         Code($"clc|adc {array}|tax");
-        if (bytes == 4 && TryScalarTail(il, r, targets, method, end, "$7e0004,x", "$7e0006,x"))
+        if (bytes == 4 && TryScalarTail(il, r, targets, method, end, "$7e0004,x", "$7e0006,x", "$7e0005,x"))
             return true;
         Code(bytes == 4 ? "lda.l $7e0006,x|pha" : "pea $0000");
         Code("lda.l $7e0004,x");
@@ -802,6 +805,25 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             return;
         }
         if(target.Module.Assembly!=assembly) throw new NotSupportedException($"Bibliothèque hors profil : {target.DeclaringType}.{target.Name}");
+        if (target.DeclaringType!.FullName == "SuperNes.Subpixel")
+        {
+            if (target.Name == "ToPixels")
+            {
+                // Bytes 1 and 2 form the low result word; sign-extend byte 3.
+                string done = Fresh();
+                Code($"lda $02,s|tax|pla|pla|xba|and #$00ff|bit #$0080|beq {done}|ora #$ff00|{done}:|pha|phx");
+                return;
+            }
+            if (target.Name == "Add")
+            {
+                // Carry links the two words. Overflow on the high word selects saturation.
+                string maximum = Fresh(), done = Fresh();
+                Store(0);
+                Code($"pla|clc|adc $00|tax|pla|adc $02|bvc {done}|bmi {maximum}|ldx #$0000|lda #$8000|bra {done}");
+                Code($"{maximum}:|ldx #$ffff|lda #$7fff|{done}:|pha|phx");
+                return;
+            }
+        }
         if (target.DeclaringType!.FullName == "SuperNes.SpriteRange" && target.Name == "TryDraw" && UseRangeDrawStack(target))
         {
             Register(target);
