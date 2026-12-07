@@ -338,4 +338,18 @@ public sealed class Tilemap
         if (!fontLoaded || column < 0 || column >= pages * 32) return;
         Text.WriteTiles(textMap + (column >> 5) * 1024, column & 31, row, text, FontOffset, cellPixels == 16 ? 32 : 0);
     }
+
+    /// <summary>Writes a fixed-width signed decimal field using the loaded font during forced blank or VBlank.</summary>
+    /// <param name="column">World column in 8-pixel characters.</param>
+    /// <param name="row">Character row from 0 to 31.</param>
+    /// <param name="value">Signed 32-bit value to display.</param>
+    /// <param name="width">Width in characters. The field must fit on one page.</param>
+    /// <param name="zeroPad">Place zeros after the sign instead of spaces before it.</param>
+    /// <returns>False for an invalid field or if the value overflows the width. Overflow fills the field with '#'.</returns>
+    public bool WriteNumber(int column, int row, int value, int width, bool zeroPad = false)
+    {
+        if (!fontLoaded || column < 0 || column >= pages * 32) return false;
+        return Text.WriteNumberTiles(textMap + (column >> 5) * 1024, column & 31, row,
+            value, width, zeroPad, FontOffset, cellPixels == 16 ? 32 : 0);
+    }
 }

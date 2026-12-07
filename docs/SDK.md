@@ -270,6 +270,13 @@ Chaque instance utilise 8 octets sur le tas WRAM. Le compilateur émet une écri
 
 - `void Write(int tilemap, int column, int row, string text)` — Écrit un texte ASCII imprimable dans une carte vidéo de 32 × 32 tuiles. carte est son adresse VRAM en mots. colonne et ligne vont de 0 à 31. La tuile 0 de la police doit représenter l’espace. L’écriture s’arrête au bord droit. Une position hors carte est ignorée. Charge la police et effectue l’écriture pendant le blanking.
 
+### Affichage numérique
+
+- `Tilemap.WriteNumber(int column, int row, int value, int width, bool zeroPad = false)` écrit un entier signé dans un champ fixe avec la police chargée par `LoadFont`. Pour cet affichage, la police doit contenir l’espace, les chiffres de 0 à 9, le signe moins et le caractère # à leurs positions ASCII. Le champ doit tenir sur une seule page de 32 colonnes. Appelle la méthode pendant le blanking forcé ou le VBlank. En PAL Standard sur Mesen, l’écriture mesurée de `99` dans un champ de quatre caractères a pris environ 1,03 ms, contre 3,16 ms avant l’écriture native. Vérifie le budget VBlank si plusieurs champs changent sur la même image.
+- `Text.FormatNumber(byte[] destination, int offset, int value, int width, bool zeroPad = false)` écrit le même champ en ASCII dans un tampon fourni par le jeu, sans terminateur. Cette méthode permet de choisir le support d’affichage.
+
+Le champ est aligné à droite. Par défaut, les espaces remplacent les caractères inutilisés. Avec `zeroPad`, les zéros suivent le signe éventuel. Si le nombre dépasse la largeur, le champ est rempli de `#` et la méthode renvoie `false`. Une destination hors limites renvoie `false` sans modifier le champ. Les deux méthodes couvrent `int.MinValue` et `int.MaxValue` et ne réservent aucune mémoire sur le tas.
+
 ## Collision
 
 - `bool RectanglesOverlap(int ax, int ay, int widthA, int heightA, int bx, int by, int widthB, int heightB)` — Renvoie true si les deux rectangles alignés sur les axes se recouvrent. Donne le coin supérieur gauche et les dimensions de chaque rectangle dans la même unité. Deux bords qui se touchent ou une dimension nulle ou négative donnent false.
