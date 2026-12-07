@@ -6,14 +6,23 @@ $ochre = ($layers | Where-Object __identifier -eq Ochre).gridTiles[0]
 $blue = ($layers | Where-Object __identifier -eq Blue).gridTiles[0]
 $ochre.px = @(40,24)
 $blue.f = 1
+# Direct PNG import reports the original asset, source pixel and 8x8 tile.
+Copy-Item "$PSScriptRoot/../Graphics/PaletteOverflow.png" .
+[IO.File]::WriteAllText((Join-Path $PWD 'Game.cs'), 'using SuperNes; static class Game { static void Main() { Graphics.LoadImage("PaletteOverflow.png"); } }')
+$output = & dotnet build $ProjectFile --nologo
+if ($LASTEXITCODE -eq 0 -or !(($output -join "`n").Contains('PaletteOverflow.png: Pixel (15,0), 8x8 tile (1,0): this pixel introduces the 16th opaque SNES color; maximum 15 across the image.'))) {
+    throw "Expected a PNG palette diagnostic at source pixel (15,0).`n$output"
+}
+
 foreach ($case in @(
-    @{ Bg = 1; X = 40; Error = '16 visible opaque colors after composition; maximum 15 per 8x8 cell.' },
+    @{ Bg = 1; X = 40; Error = '16 visible opaque colors after composition; maximum 15 per 8x8 cell. Visible layers: Blue (Resources/PaletteBlue.png), Ochre (Resources/PaletteOchre.png).' },
     @{ Bg = 2; X = 48; Error = 'this cell brings the group to 30 opaque colors; maximum 15 across this BG2 group.' },
     @{ Bg = 3; X = 40; Error = '16 visible opaque colors after composition; maximum 3 per 8x8 cell.' }
 )) {
     $blue.px = @($case.X,24)
     $bg = "BG$($case.Bg)"
-    $key = "PaletteCheck.ldtk#Test/${bg}:Ochre,Blue"
+    $selection = if ($case.Bg -eq 1) { "Ochre,Blue,Plants" } else { "Ochre,Blue" }
+    $key = "PaletteCheck.ldtk#Test/${bg}:$selection"
     [IO.File]::WriteAllText((Join-Path $PWD 'PaletteCheck.ldtk'), ($fixture | ConvertTo-Json -Depth 40 -Compress))
     [IO.File]::WriteAllText((Join-Path $PWD 'Game.cs'), "using SuperNes; static class Game { static void Main() { new LdtkBackground(`"$key`").Draw(); } }")
     $output = & dotnet build $ProjectFile --nologo
@@ -22,3 +31,11 @@ foreach ($case in @(
         throw "Expected diagnostic: $expected`n$output"
     }
 }
+
+# Keep the same tiles, cell and BG. Removing the flip leaves exactly 15 visible colors.
+$blue.f = 0
+$blue.px = @(40,24)
+[IO.File]::WriteAllText((Join-Path $PWD 'PaletteCheck.ldtk'), ($fixture | ConvertTo-Json -Depth 40 -Compress))
+[IO.File]::WriteAllText((Join-Path $PWD 'Game.cs'), 'using SuperNes; static class Game { static void Main() { new LdtkBackground("PaletteCheck.ldtk#Test/BG1:Ochre,Blue,Plants").Draw(); } }')
+& dotnet build $ProjectFile --nologo
+if ($LASTEXITCODE) { throw 'Corrected 15-color BG1 cell failed to compile.' }

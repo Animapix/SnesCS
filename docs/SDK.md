@@ -120,6 +120,8 @@ Pour rÃ©gler la parallaxe, conserver la rÃ©fÃ©rence renvoyÃ©e par `LoadBackdrop`
 
 ### Chargement et dessin des sprites
 
+Pour un PNG 4 bpp chargé directement, le diagnostic de palette indique le fichier, le pixel source et la tuile 8 × 8 qui introduit la seizième couleur opaque après conversion en couleurs SNES. La limite de 15 couleurs opaques porte sur l’image entière. Pour une composition LDtk sur BG1, le contrôle porte sur les pixels visibles de chaque case 8 × 8 après superposition. Le diagnostic indique le niveau, la case, sa position en pixels et les calques visibles dans cette case avec leur tileset. Les coordonnées commencent à zéro.
+
 - `SpriteImage? Graphics.LoadImage(string fileName)` charge un PNG carrÃ© pendant le blanking forcÃ©. Lâ€™image occupe un seul sprite matÃ©riel.
 - `SpriteImage? Graphics.LoadSheet(string fileName, int frameSize)` charge une planche de poses carrÃ©es de 8, 16, 32 ou 64 pixels. Les deux dimensions du PNG doivent Ãªtre multiples de la taille de pose. SÃ©lectionner la paire de tailles avec `Ppu.SetSpriteSizes` avant le chargement et la conserver pendant le dessin.
 - Les deux mÃ©thodes cherchent des rangÃ©es libres parmi les 32 rangÃ©es de 16 tuiles OBJ. Chaque chargement rÃ©ussi rÃ©serve aussi une palette OBJ parmi les huit disponibles. Elles renvoient `null` si la taille est incompatible ou si les ressources disponibles sont insuffisantes. Charger chaque image une fois, puis partager sa rÃ©fÃ©rence.

@@ -3,6 +3,8 @@ using System.Text.Json;
 
 sealed partial class Resources
 {
+    readonly record struct PaintedPixel(int Color, int Layer);
+
     int ImportLayerGroup(string file, JsonElement root, JsonElement level, JsonElement layers, string selection, string key)
     {
         string[] parts = selection.Split(':', 2);
@@ -33,7 +35,8 @@ sealed partial class Resources
         if (w < 1 || h < 1 || w > 8192 || h > 8192)
             throw new InvalidDataException("Expected level dimensions between 1 and 8192 pixels.");
         int cols8 = Math.Max(32, (w + 7) / 8), rows8 = Math.Max(28, (h + 7) / 8);
-        var cells = new int[cols8 * rows8][];
+        var cells = new PaintedPixel[cols8 * rows8][];
+        var sources = new List<string>();
         var images = new Dictionary<string, Images.Pixels>();
         // LDtk lists the front layer first; paint from the back toward the viewer.
         foreach (var layer in layers.EnumerateArray().Reverse())
@@ -50,6 +53,8 @@ sealed partial class Resources
             int uid = Number(layer, "__tilesetDefUid");
             var atlas = root.GetProperty("defs").GetProperty("tilesets").EnumerateArray().Single(t => Number(t,"uid") == uid);
             string path = ProjectFile(Path.GetDirectoryName(file)!, atlas.GetProperty("relPath").GetString()!);
+            int source = sources.Count;
+            sources.Add($"{name} ({atlas.GetProperty("relPath").GetString()})");
             if (!images.TryGetValue(path, out var image)) images[path] = image = Images.ReadPixels(path, 4096 * 4096);
             if (image.Width != Number(atlas,"pxWid") || image.Height != Number(atlas,"pxHei"))
                 throw new InvalidDataException($"{name}: refresh the tileset dimensions in LDtk.");
@@ -72,13 +77,13 @@ sealed partial class Resources
                     int color = image.Colors[(sy + ((flip & 2) == 0 ? j : size-1-j)) * image.Width + sx + ((flip & 1) == 0 ? i : size-1-i)];
                     if (color == -1) continue;
                     int index = (py >> 3) * cols8 + (px >> 3);
-                    var cell = cells[index] ??= new int[64];
-                    cell[(py & 7)*8 + (px & 7)] = color + 1;
+                    var cell = cells[index] ??= new PaintedPixel[64];
+                    cell[(py & 7)*8 + (px & 7)] = new PaintedPixel(color + 1, source);
                 }
             }
         }
         if (remaining.Count != 0) throw new InvalidDataException($"Unknown layer(s): {string.Join(", ", remaining)}.");
-        return PackComposition(key, bg, w, h, cols8, rows8, cells);
+        return PackComposition(key, bg, w, h, cols8, rows8, cells, sources);
     }
 
     // Merge tile tags during compilation so collision queries read a single ROM cell.
@@ -129,7 +134,7 @@ sealed partial class Resources
         return Add(key, PackInt32s([PackRows(key, cells!, rows, cols, false), cols, rows, 1, size, 0, 11]));
     }
 
-    int PackComposition(string key, int bg, int width, int height, int cols, int rows, int[][] cells)
+    int PackComposition(string key, int bg, int width, int height, int cols, int rows, PaintedPixel[][] cells, List<string> sources)
     {
         int capacity = bg == 1 ? 511 : 127;
         int first = bg == 3 ? 256 : 0;
@@ -139,22 +144,24 @@ sealed partial class Resources
         var groupColors = new HashSet<int>();
         for (int i = 0; i < cells.Length; i++)
         {
-            var cell = cells[i];
+            var cell = cells[i]?.Select(pixel => pixel.Color).ToArray();
             int slot = 0;
             if (cell != null && !patterns.TryGetValue(cell, out slot))
             {
                 int limit = bg == 3 ? 3 : 15;
                 var colors = cell.Where(v => v != 0).ToHashSet();
-                string location = CompositionLocation(bg, i, cols);
+                string Location() => CompositionLocation(bg, i, cols);
+                string Contributors() => string.Join(", ", cells[i].Where(p => p.Color != 0)
+                    .Select(p => p.Layer).Distinct().Order().Select(layer => sources[layer]));
                 if (colors.Any(v => v < 0))
-                    throw new InvalidDataException($"{location}: partial transparency; use binary PNG transparency.");
+                    throw new InvalidDataException($"{Location()}: partial transparency; use binary PNG transparency. Visible layers: {Contributors()}.");
                 if (colors.Count > limit)
-                    throw new InvalidDataException($"{location}: {colors.Count} visible opaque colors after composition; maximum {limit} per 8x8 cell.");
+                    throw new InvalidDataException($"{Location()}: {colors.Count} visible opaque colors after composition; maximum {limit} per 8x8 cell. Visible layers: {Contributors()}.");
                 if (bg != 1)
                 {
                     groupColors.UnionWith(colors);
                     if (groupColors.Count > limit)
-                        throw new InvalidDataException($"{location}: this cell brings the group to {groupColors.Count} opaque colors; maximum {limit} across this BG{bg} group.");
+                        throw new InvalidDataException($"{Location()}: this cell brings the group to {groupColors.Count} opaque colors; maximum {limit} across this BG{bg} group. Visible layers in this cell: {Contributors()}.");
                 }
                 slot = graphics.Count;
                 if (slot > capacity) throw new InvalidDataException($"BG{bg}: more than {capacity} distinct opaque or partially opaque 8x8 characters.");

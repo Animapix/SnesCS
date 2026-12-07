@@ -8,8 +8,11 @@ static class Images
     static int Int(byte[] b,int at) => BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(at));
     public sealed record Pixels(int Width, int Height, int[] Colors);
 
-    public static (byte[] Tiles,byte[] Palette,int Width,int Height) Convertir(string path) =>
-        Encode(ReadPixels(path, 65536));
+    public static (byte[] Tiles,byte[] Palette,int Width,int Height) Convertir(string path)
+    {
+        try { return Encode(ReadPixels(path, 65536)); }
+        catch (InvalidDataException e) { throw new InvalidDataException($"{path}: {e.Message}", e); }
+    }
 
     public static Pixels ReadPixels(string path, int maxPixels)
     {
@@ -97,11 +100,11 @@ static class Images
             {
                 int color=image.Colors[y*w+x];
                 if(color==-1) continue;
-                if(color==-2) throw new InvalidDataException($"Pixel ({x},{y}) semi-transparent. Utiliser une transparence binaire.");
+                if(color==-2) throw new InvalidDataException($"Pixel ({x},{y}), 8x8 tile ({x / 8},{y / 8}): partial transparency; use binary PNG transparency.");
                 int index=palette.IndexOf(color,1);
                 if(index<0)
                 {
-                    if(palette.Count==16) throw new InvalidDataException($"Pixel ({x},{y}) : réduire l'image à 15 couleurs opaques.");
+                    if(palette.Count==16) throw new InvalidDataException($"Pixel ({x},{y}), 8x8 tile ({x / 8},{y / 8}): this pixel introduces the 16th opaque SNES color; maximum 15 across the image.");
                     index=palette.Count;palette.Add(color);
                 }
                 int tile=((y/8)*(w/8)+x/8)*32 + y%8*2;
