@@ -256,6 +256,9 @@ try {
     & $dotnet build SnesGame.csproj -p:SnesRegion=PAL --disable-build-servers --nologo
     if ($LASTEXITCODE) { throw 'Envelope ROM build failed' }
     Test-Rom 'envelope.lua'
+    & "$PSScriptRoot/Audio/WavLoop.ps1" SnesGame.csproj
+    Copy-Item "$PSScriptRoot/Audio/wav-loop.lua" .
+    Test-Rom 'wav-loop.lua'
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/GroupVolume.cs.txt"))
     Copy-Item "$PSScriptRoot/Audio/group-volume.lua" .
     $audioBuild = & $dotnet build SnesGame.csproj -p:SnesRegion=PAL --disable-build-servers --nologo

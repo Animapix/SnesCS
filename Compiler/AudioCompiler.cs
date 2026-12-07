@@ -128,14 +128,20 @@ static class AudioCompiler
             r.BaseStream.Position=next;
         }
         if(!valid || data.Length<2 || data.Length%2!=0) throw new InvalidDataException("Exporter en PCM mono 16 bits à 22 050, 32 000 ou 44 100 Hz.");
-        if(loopStart>=0 && (loopStart>=loopEnd || loopEnd>data.Length/2)) throw new InvalidDataException("Bornes de boucle WAV invalides.");
+        if (loopStart >= 0 && (loopStart >= loopEnd || loopEnd > data.Length / 2))
+            throw new InvalidDataException($"WAV loop [{loopStart}, {loopEnd - 1}] (inclusive) is outside the valid ordered range 0..{data.Length / 2 - 1} at {rate} Hz.");
         if (rate != 32000) data = ResampleTo32000(data, rate);
         int end=data.Length, loopOffset=0;
         if(loopStart>=0)
         {
             long first=(loopStart*32000+8L*rate)/(16L*rate);
             long last=Math.Min((loopEnd*32000+8L*rate)/(16L*rate),data.Length/32);
-            if(first>=last) throw new InvalidDataException("Boucle trop courte pour un bloc BRR.");
+            if (first >= last)
+            {
+                double convertedLength = (loopEnd - loopStart) * 32000.0 / rate;
+                throw new InvalidDataException(FormattableString.Invariant(
+                    $"WAV loop [{loopStart}, {loopEnd - 1}] (inclusive) at {rate} Hz: {convertedLength:0.##} samples at 32000 Hz before BRR alignment; no complete loop block remains. Adjust the loop markers to span at least one 16-sample BRR block."));
+            }
             loopOffset=checked((int)first*9);
             end=checked((int)last*32);
         }

@@ -629,6 +629,8 @@ Avec la musique active, sur la séquence PAL « saut + pièce, puis impact », l
 
 Le compilateur accepte un point de boucle WAV au format RIFF `smpl` (une boucle avant, entière et infinie). Il adapte les bornes à la fréquence du DSP et aux blocs BRR de 16 échantillons. La fin de note MIDI libère la voix. Les paramètres de synthèse et de relâchement propres à un éditeur musical restent distincts des données PCM du WAV.
 
+Si la boucle ne conserve aucun bloc BRR complet après alignement, le diagnostic indique le fichier WAV, les deux indices source (fin incluse), la fréquence source et la longueur à 32 kHz avant alignement. Ajuster les bornes pour conserver au moins un bloc de 16 échantillons.
+
 ## Bus
 
 - `int Read8(int address)` — Lit un octet à l’adresse 24 bits indiquée sur le bus de la console. Renvoie un entier de 0 à 255. Une lecture de registre peut acquitter un événement ou faire avancer un périphérique.

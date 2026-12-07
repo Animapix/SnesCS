@@ -1,0 +1,17 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Audio.Initialize();
+        Audio.Play("Sounds/loop-check.wav");
+        for (int i = 0; i < 10; i++)
+        {
+            Audio.WriteRegister(0x7c, 0); // Clear the DSP end-of-sample flags.
+            SnesConsole.WaitForFrame();
+            Bus.Write8(0x7f0000, 1);
+        }
+    }
+}
