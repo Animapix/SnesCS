@@ -84,6 +84,10 @@ try {
     Copy-Item "$PSScriptRoot/Gameplay/input-actions.lua" .
     Build-Rom
     Test-Rom 'input-actions.lua'
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/SnesMouse.cs.txt"))
+    Copy-Item "$PSScriptRoot/Gameplay/snes-mouse.lua" .
+    Build-Rom
+    Test-Rom 'snes-mouse.lua'
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/Camera2D.cs.txt"))
     Copy-Item "$PSScriptRoot/Gameplay/camera2d.lua" .
     Build-Rom

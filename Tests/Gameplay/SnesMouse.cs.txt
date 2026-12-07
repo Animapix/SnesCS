@@ -1,0 +1,35 @@
+using SuperNes;
+
+static class Game
+{
+    static int Clamp(int value, int limit) => value < 0 ? 0 : value > limit ? limit : value;
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        if (!Graphics.LoadSprite("mushroom.png")) return;
+        var mouse = new SnesMouse();
+        int x = 112, y = 96;
+        Video.SetBrightness(15);
+        while (true)
+        {
+            SnesConsole.WaitForFrame();
+            mouse.Read();
+            x = Clamp(x + mouse.DeltaX, 224);
+            y = Clamp(y + mouse.DeltaY, 192);
+            Graphics.DrawSprite(0, x, y);
+            if (mouse.LeftDown) Graphics.DrawSprite(1, 16, 16);
+            else Graphics.HideSprite(1);
+            if (mouse.RightDown) Graphics.DrawSprite(2, 208, 16);
+            else Graphics.HideSprite(2);
+            Bus.Write8(0x7f0000, mouse.DeltaX);
+            Bus.Write8(0x7f0001, mouse.DeltaY);
+            int flags = mouse.IsConnected ? 1 : 0;
+            if (mouse.LeftDown) flags |= 2;
+            if (mouse.RightDown) flags |= 4;
+            if (mouse.LeftPressed) flags |= 8;
+            if (mouse.RightPressed) flags |= 16;
+            Bus.Write8(0x7f0002, flags);
+        }
+    }
+}

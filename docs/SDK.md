@@ -6,7 +6,7 @@ Les types publics appartiennent à l’espace de noms `SuperNes`. Les coordonné
 
 | Domaine | Types et rubriques |
 |---|---|
-| Initialisation et entrées | [SnesConsole](#snesconsole), [Controller](#controller), [InputActions](#inputactions), [Button](#button), [Input](#input) |
+| Initialisation et entrées | [SnesConsole](#snesconsole), [Controller](#controller), [InputActions](#inputactions), [Button](#button), [Input](#input), [SnesMouse](#snesmouse) |
 | Vidéo | [Graphics](#graphics), [Video](#video), [Palette](#palette), [Ppu](#ppu), [Text](#text), [Tilemap](#tilemap), [EditableTilemap](#editabletilemap) |
 | Import LDtk | [Format](#import-ldtk), [LdtkBackground](#ldtkbackground), [LdtkIntGrid](#ldtkintgrid), [LdtkLayer](#ldtklayer), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
 | Géométrie et sélection spatiale | [Camera2D](#camera2d), [Subpixel](#subpixel), [Collision](#collision), [CollisionGrid](#collisiongrid), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
@@ -64,6 +64,16 @@ Plusieurs actions peuvent partager le même bouton. Pour exiger deux boutons sim
 La table réserve **12 octets fixes et 2 octets par action** sur le tas WRAM à la construction, en plus de la manette. Les réaffectations et les consultations réutilisent cette mémoire. Chaque consultation accède directement à l’entrée de l’action et réutilise l’échantillon de la manette.
 
 En ROM PAL Standard, dans Mesen, un test conditionnel sur une action constante a coûté 272 cycles d’horloge maître de plus que le même test sur le bouton physique (environ 0,013 ms pour `IsPressed` et `IsDown`). Le compilateur lit l’affectation en WRAM à chaque appel, y compris si le code utilise une constante pour l’identifiant. Pour `IsRepeated`, le surcoût mesuré au premier appui est de 694 cycles (environ 0,033 ms). Ces mesures concernent une action liée, un bouton enfoncé et une branche prise dans le code C#.
+
+## SnesMouse
+
+`new SnesMouse(int port = 0)` sélectionne le port physique 0 ou 1. Appelle `Read()` une fois par image, juste après `SnesConsole.WaitForFrame()`, avant toute lecture série ou impulsion `Input.Latch()`. Le SDK utilise l’en-tête lu automatiquement et poursuit la lecture des 16 bits de déplacement sur le même port.
+
+- `IsConnected` indique si le dernier échantillon porte la signature de la souris. Un port invalide ou un échantillon sans signature donne des déplacements et des boutons à zéro.
+- `DeltaX` et `DeltaY` sont des déplacements relatifs de −127 à 127. Les valeurs positives vont vers la droite et le bas.
+- `LeftDown` et `RightDown` suivent les boutons maintenus. `LeftPressed` et `RightPressed` signalent un nouvel appui sur le dernier échantillon.
+
+Dans Mesen, sélectionne **SNES Mouse** sur le port 1 pour tester le port SDK 0, ou sur le port 2 pour tester le port SDK 1. La souris du PC fournit les déplacements et les clics. Les propriétés peuvent être consultées plusieurs fois entre deux appels à `Read()` et renvoient le même échantillon.
 
 ## Button
 
