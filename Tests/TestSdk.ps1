@@ -93,6 +93,15 @@ try {
     Test-Rom 'transfer-queue.lua'
     Remove-Item -LiteralPath transfer-queue.lua
     Write-Host 'Transfer queue: refusals, capacity, budget per frame, order, palette and PNG tiles verified, DMA within vertical blank.'
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/DynamicSprite.cs.txt"))
+    Copy-Item "$PSScriptRoot/Graphics/dynamic-sprite.lua","$PSScriptRoot/Graphics/dynamic-frames.png" .
+    Build-Rom
+    Test-Rom 'dynamic-sprite.lua'
+    & $dotnet build SnesGame.csproj -p:SnesCode=MultiBank --disable-build-servers --nologo
+    if ($LASTEXITCODE) { throw 'Multi-bank dynamic sprite build failed' }
+    Test-Rom 'dynamic-sprite.lua'
+    Remove-Item -LiteralPath dynamic-sprite.lua, dynamic-frames.png
+    Write-Host 'Dynamic sprites: frames, copies, mirrored drawing and full queue verified in VRAM and OAM, single and multi-bank.'
     [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Compiler\Integers.cs.txt"))
     Copy-Item "$PSScriptRoot\Compiler\integers.lua" integers.lua
     Build-Rom

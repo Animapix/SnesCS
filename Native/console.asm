@@ -121,6 +121,8 @@ draw_sheet_frame:
  ora $0c
  sta $08
  ; Read booleans from the original argument stack saved by the caller.
+ ; DynamicSprite.Draw enters here with $08, $0a and $0e set.
+sheet_flips:
  ldx $0e
  lda $0005,x
  beq sheet_vertical

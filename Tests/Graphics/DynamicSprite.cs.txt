@@ -1,0 +1,65 @@
+using SuperNes;
+
+static class Game
+{
+    static int checks;
+    static void Check(int bit, bool ok) { if (ok) checks |= 1 << bit; }
+    static int step;
+
+    // After each frame, the Lua script compares the block of slot 1 with the static frame
+    // of slot 0, and the block of slot 2 with the static frame of slot 3.
+    static void Show(SpriteImage sheet, DynamicSprite hero, DynamicSprite twin, int frame)
+    {
+        sheet.Draw(0, 16, 16, frame);
+        hero.Draw(1, 48, 16, frame);
+        sheet.Draw(3, 16, 48, (frame + 3) & 7);
+        twin.Draw(2, 48, 48, (frame + 3) & 7, true);
+        SnesConsole.WaitForFrame();
+        step++;
+        Bus.Write8(0x7f0001, step);
+    }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Ppu.SetSpriteSizes(SpriteSizePair.Size8x8And16x16);
+        var sheet = Graphics.LoadSheet("dynamic-frames.png", 16);
+        Check(0, Graphics.LoadDynamicSprite("dynamic-frames.png", 32) == null);
+        var hero = Graphics.LoadDynamicSprite("dynamic-frames.png", 16);
+        var twin = hero?.Copy();
+        Check(1, sheet != null && hero != null && twin != null);
+        Check(2, hero != null && hero.FrameCount == 8 && twin != null && twin.Tile != hero.Tile);
+        SnesConsole.WaitForFrame();
+        Video.SetBrightness(15);
+        Bus.Write8(0x7f0006, 1);
+        if (sheet == null || hero == null || twin == null) { Bus.Write8(0x7f0000, 1); return; }
+
+        // Frame 0 is in VRAM since the load: drawing it queues nothing.
+        hero.Draw(1, 48, 16, 0);
+        Check(3, Video.PendingTransfers() == 0);
+        Show(sheet, hero, twin, 0);
+        // A new frame takes one queue entry, the same frame again none.
+        hero.Draw(1, 48, 16, 6);
+        Check(4, Video.PendingTransfers() == 1);
+        hero.Draw(1, 48, 16, 6);
+        Check(5, Video.PendingTransfers() == 1);
+        Show(sheet, hero, twin, 6);
+        Show(sheet, hero, twin, 5);
+        Show(sheet, hero, twin, 2);
+        // Invalid frames are ignored.
+        hero.Draw(1, 48, 16, 8);
+        hero.Draw(1, 48, 16, -1);
+        Check(6, Video.PendingTransfers() == 0);
+        // With a full queue, the previous frame stays and the next Draw tries again.
+        for (int i = 0; i < 16; i++) Video.QueueVram(0x7f1000, 0x7000, 2);
+        hero.Draw(1, 48, 16, 7);
+        Check(7, Video.PendingTransfers() == 16);
+        SnesConsole.WaitForFrame();
+        Show(sheet, hero, twin, 7);
+        Show(sheet, hero, twin, 1);
+
+        Bus.Write8(0x7f0002, checks);
+        Bus.Write8(0x7f0000, 1);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

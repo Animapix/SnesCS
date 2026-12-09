@@ -234,6 +234,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             assets.PrepareBackdrops();
         rom=parent;
         foreach(string native in nativeCalls) Code($"bridge_{native}:|jsr {native}|rtl");
+        if (dynamicDraw != null) Code(dynamicDraw);
         if(staticFields.Count+initializers.Count+clearedStatics.Count>0)
         {
             rom.MoveEntry("main","main_after_init");
@@ -1054,6 +1055,8 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         }
         if (target.DeclaringType!.FullName == "SuperNes.SpriteImage" && target.Name == "Draw" &&
             EmitSpriteDraw(target, caller)) return;
+        if (target.DeclaringType!.FullName == "SuperNes.DynamicSprite" && target.Name == "Draw" &&
+            EmitDynamicDraw(target, caller)) return;
         if (target.DeclaringType!.FullName == "SuperNes.Graphics" && target.Name == "CullSprite")
         {
             // Pass the five stacked Int32s directly. Y holds the boolean result.

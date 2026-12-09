@@ -10,6 +10,28 @@ internal static class SpriteTileMemory
         for (int i = 0; i < rows.Length; i++) rows[i] = 0;
     }
 
+    // A square block of side × side tiles for one large sprite: side columns in side rows of
+    // 16 tiles, aligned on side columns and within one of the two OBJ pages of 256 tiles.
+    internal static int ReserveBlock(int side)
+    {
+        if (side < 1 || side > 8) return -1;
+        int mask = (1 << side) - 1;
+        for (int row = 0; row <= 32 - side; row++)
+        {
+            if ((row & 15) > 16 - side) continue;
+            for (int column = 0; column <= 16 - side; column += side)
+            {
+                int bits = mask << column;
+                int used = 0;
+                for (int r = row; r < row + side; r++) used |= rows[r] & bits;
+                if (used != 0) continue;
+                for (int r = row; r < row + side; r++) rows[r] |= bits;
+                return row * 16 + column;
+            }
+        }
+        return -1;
+    }
+
     internal static int Reserve(int count, int alignment, int firstTile)
     {
         if (count < 1 || count > 512 || alignment < 1 || alignment > 512 ||

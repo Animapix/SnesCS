@@ -112,5 +112,13 @@ public static class Video
         StoreTransferBudget(bytesPerFrame <= 0 ? 0 : bytesPerFrame > 16384 ? 16384 : bytesPerFrame);
 
     static bool Enqueue(int address, int destination, int byteCount, int kind) => throw new System.PlatformNotSupportedException();
+    // Immediate copy of a square OBJ block, during forced blank.
+    internal static void LoadVramBlock(int address, int vramWordAddress, int side, int strideTiles)
+    {
+        for (int row = 0; row < side; row++)
+            LoadVram(address + ((row * strideTiles) << 5), vramWordAddress + (row << 8), side << 5);
+    }
+    // Square OBJ block of side × side tiles, rows 256 VRAM words apart, source rows strideTiles tiles apart.
+    internal static bool EnqueueBlock(int address, int vramWordAddress, int side, int strideTiles) => throw new System.PlatformNotSupportedException();
     static void StoreTransferBudget(int bytesPerFrame) => throw new System.PlatformNotSupportedException();
 }

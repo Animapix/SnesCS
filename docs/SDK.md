@@ -219,6 +219,22 @@ Every frame, call `BeginFrame()`, then `TryDraw(image, x, y, frame, flipX, flipY
 
 `EndFrame()` hides the old slots that are no longer needed. An empty frame is enough to clear the range, including at a scene change. These operations work on the OAM copy in WRAM, with no allocation per frame and no implicit DMA. `SnesConsole.WaitForFrame()` publishes it through DMA channel 0. The game keeps `Ppu.SetSprite` and `SpriteImage.Draw` for the slots outside the range. The hardware limit of sprites per line still applies. The compiler specializes `TryDraw` for the 65816 and passes the arguments already on the stack to the sprite drawing routine.
 
+### Dynamic sprites
+
+`Graphics.LoadSheet` keeps every frame of a sheet in VRAM. A character with many poses fills the 512 OBJ tiles quickly. `Graphics.LoadDynamicSprite(fileName, frameSize)` keeps a single frame in VRAM: it reserves one square block of tiles, loads frame 0 and the palette, and returns a `DynamicSprite`, or `null` for incompatible dimensions, when the eight sprite palettes are used or when OBJ memory is full. Call it during forced blank. The frames follow the same rules as `LoadSheet`: square, 8, 16, 32 or 64 pixels to match the active sprite size pair, numbered left to right then top to bottom.
+
+`sprite.Draw(slot, x, y, frame, flipX, flipY)` draws like `SpriteImage.Draw`. When the frame differs from the one in the block, it queues the new frame through the [transfer queue](#transfer-queue), and the tiles change at the next `WaitForFrame()`, together with the sprite position. Drawing the same frame again queues nothing. If the queue is full, the previous frame stays on screen and the next call tries again. An invalid frame is ignored. `FrameCount` gives the number of frames and `Tile` the first OBJ tile of the block.
+
+`sprite.Copy()` creates a second character with the same sheet and palette and its own block, for example two enemies that do not play the same pose. Call it during forced blank. Each copy takes one queue entry per frame change.
+
+| Frame size | Tiles in VRAM | Bytes sent per frame change |
+|---|---:|---:|
+| 16 × 16 | 4 | 128 |
+| 32 × 32 | 16 | 512 |
+| 64 × 64 | 64 | 2,048 |
+
+In Mushroom Quest, the player loaded with `LoadDynamicSprite` instead of `LoadSheet` takes 16 OBJ tiles instead of 192: its twelve 32 × 32 poses no longer use 5,632 bytes of VRAM. Measured with `Bench\Bench.ps1` in Mesen PAL, the average time per frame goes from 4.82 to 4.85 ms and the worst frame from 8.72 to 8.28 ms. The code grows by 3.2 KB, mostly loading code, and low WRAM by the 136 bytes of the queue. The compiler specializes `Draw` at the call site: one native routine checks the frame, queues the block and writes the OAM entry. A frame change costs a 512-byte DMA in vertical blank for a 32 × 32 sprite, about 0.2 ms during which the CPU waits. [Test](../Tests/Graphics/DynamicSprite.cs.txt)
+
 ## Video
 
 - `void SetBrightness(int level)` — Turns the display on at the given level, from 0 (black) to 15 (maximum). Ends forced blanking.
@@ -230,7 +246,7 @@ Every frame, call `BeginFrame()`, then `TryDraw(image, x, y, frame, flipX, flipY
 
 ### Transfer queue
 
-VRAM and palette memory only accept writes while the picture is not drawn. `LoadVram` and `LoadPalette` copy at once, so they suit loads during forced blank. During play, the queue lets the game prepare copies at any point of its update; `SnesConsole.WaitForFrame()` sends them by DMA at the start of the next vertical blank, right after the sprite table. Use it for animated tiles (water, lava), a sprite frame streamed to reserved tiles, a HUD row prepared in WRAM or a palette change.
+VRAM and palette memory only accept writes while the picture is not drawn. `LoadVram` and `LoadPalette` copy at once, so they suit loads during forced blank. During play, the queue lets the game prepare copies at any point of its update; `SnesConsole.WaitForFrame()` sends them by DMA at the start of the next vertical blank, right after the sprite table. Use it for animated tiles (water, lava), a sprite frame streamed to reserved tiles (see [dynamic sprites](#dynamic-sprites)), a HUD row prepared in WRAM or a palette change.
 
 - `bool QueueVram(int address, int vramWordAddress, int byteCount)` queues a copy from a 24-bit bus address, in ROM or WRAM, to a VRAM word address from 0 to 0x7FFF.
 - `bool QueuePalette(int address, int index, int byteCount)` queues colors, two bytes each, from entry 0 to 255, without going past entry 255.

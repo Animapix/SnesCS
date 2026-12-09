@@ -65,6 +65,43 @@ public static class Graphics
     public static int ReserveSpriteTiles(int count, int alignment = 1, int firstTile = -1)
         => VideoScene.BlocksSdkSprites ? -1 : SpriteTileMemory.Reserve(count, alignment, firstTile);
 
+    /// <summary>Loads a sheet of square frames that keeps only the drawn frame in VRAM, during forced blank. Frames are numbered across each PNG row. Returns null for incompatible dimensions, when the eight sprite palettes are used or when OBJ memory is full.</summary>
+    /// <param name="fileName">Project-relative PNG path.</param>
+    /// <param name="frameSize">Square frame width in pixels (8, 16, 32 or 64), matching the current sprite size pair.</param>
+    public static DynamicSprite? LoadDynamicSprite(string fileName, int frameSize)
+    {
+        int descriptor = GetDescriptor(fileName);
+        if (Bus.Read8(descriptor + 24) != 1 || nextPalette >= 8) return null;
+        int width = ReadInt32(descriptor + 60);
+        int height = ReadInt32(descriptor + 64);
+        int kind = SpriteSizeKind(frameSize);
+        if (kind == 0 || (width & (frameSize - 1)) != 0 || (height & (frameSize - 1)) != 0 || width > 2040) return null;
+        int side = frameSize >> 3;
+        int tile = ReserveSpriteBlock(side);
+        if (tile < 0) return null;
+        int count = 0;
+        for (int top = 0; top < height; top += frameSize)
+            for (int left = 0; left < width; left += frameSize) count++;
+        var offsets = new int[count];
+        // Byte offset of the top-left tile of each frame in the PNG tiles, 32 bytes per tile.
+        count = 0;
+        for (int top = 0; top < height; top += frameSize)
+            for (int left = 0; left < width; left += frameSize) offsets[count++] = ((top * width) >> 1) + (left << 2);
+        Video.LoadPalette(ReadInt32(descriptor + 8), 128 + nextPalette * 16, 32);
+        return new DynamicSprite(offsets, ReadInt32(descriptor), width >> 3, side, tile, nextPalette++, kind == 2);
+    }
+
+    // 1 for the small size of the current pair, 2 for the large one, 0 for neither.
+    static int SpriteSizeKind(int size)
+    {
+        int pair = Ppu.CurrentSpriteSizes;
+        int small = pair < 0x60 ? 8 : pair < 0xA0 ? 16 : pair == 0xA0 ? 32 : 0;
+        int big = pair == 0 ? 16 : pair == 0x20 || pair == 0x60 || pair == 0xE0 ? 32 : pair == 0xC0 ? 0 : 64;
+        return size <= 0 ? 0 : size == big ? 2 : size == small ? 1 : 0;
+    }
+
+    internal static int ReserveSpriteBlock(int side) => VideoScene.BlocksSdkSprites ? -1 : SpriteTileMemory.ReserveBlock(side);
+
     /// <summary>Uploads one square PNG as a drawable OBJ image during forced blank. Returns null for incompatible assets or insufficient space.</summary>
     /// <param name="fileName">Project-relative PNG path.</param>
     public static SpriteImage? LoadImage(string fileName) => LoadAsset(GetDescriptor(fileName), 0);
@@ -89,10 +126,8 @@ public static class Graphics
             if (width != height) return null;
             size = width;
         }
-        int pair = Ppu.CurrentSpriteSizes;
-        int small = pair < 0x60 ? 8 : pair < 0xA0 ? 16 : pair == 0xA0 ? 32 : 0;
-        int big = pair == 0 ? 16 : pair == 0x20 || pair == 0x60 || pair == 0xE0 ? 32 : pair == 0xC0 ? 0 : 64;
-        if (size <= 0 || (size != small && size != big)) return null;
+        int kind = SpriteSizeKind(size);
+        if (kind == 0) return null;
         if (width % size != 0 || height % size != 0) return null;
 
         int side = size >> 3;
@@ -108,7 +143,7 @@ public static class Graphics
         int firstRow = firstTile >> 4;
 
         SpriteImage? image = VideoScene.Active == null ? null : VideoScene.Active.spriteImages![nextPalette];
-        if (image != null && (image.Size != size || image.large != (size == big) ||
+        if (image != null && (image.Size != size || image.large != (kind == 2) ||
             image.tiles.Length != count || image.tiles[0] != firstTile)) image = null;
         var tiles = image == null ? new int[count] : image.tiles;
         int source = ReadInt32(descriptor);
@@ -134,7 +169,7 @@ public static class Graphics
         Video.LoadPalette(ReadInt32(descriptor + 8), 128 + nextPalette * 16, 32);
         if (image == null)
         {
-            image = new SpriteImage(tiles, nextPalette, size == big, size);
+            image = new SpriteImage(tiles, nextPalette, kind == 2, size);
             if (VideoScene.Active != null) VideoScene.Active.spriteImages![nextPalette] = image;
         }
         nextPalette++;

@@ -29,6 +29,48 @@ sealed partial class Translator
         return true;
     }
 
+    string? dynamicDraw;
+
+    // DynamicSprite.Draw at the call site: one native routine checks the frame, queues the
+    // block of a new frame, then writes the OAM entry with the one-frame SpriteImage.
+    bool EmitDynamicDraw(MethodBase target, MethodBase caller)
+    {
+        var parameters = target.GetParameters().Select(p => p.ParameterType).ToArray();
+        if (!parameters.SequenceEqual(new[] { typeof(int), typeof(int), typeof(int), typeof(int), typeof(bool), typeof(bool) })) return false;
+        var fields = Fields(target.DeclaringType!);
+        int Field(string name) => Array.FindIndex(fields, field => field.Name == name);
+        var imageType = target.DeclaringType!.Assembly.GetType("SuperNes.SpriteImage");
+        if (imageType == null) return false;
+        var imageFields = Fields(imageType);
+        int packed = Array.FindIndex(imageFields, field => field.Name == "firstTileAttributes");
+        int large = Array.FindIndex(imageFields, field => field.Name == "large");
+        int[] at = [Field("offsets"), Field("source"), Field("stride"), Field("side"), Field("tile"), Field("image"), Field("shown")];
+        if (at.Any(index => index < 0) || packed < 0 || large < 0) return false;
+        static string F(int index, int extra = 0) => $"${0x7e0000 + 4 * index + extra:x6},x";
+        var (offsets, source, stride, side, tile, image, shown) = (at[0], at[1], at[2], at[3], at[4], at[5], at[6]);
+        ReserveTransferQueue();
+        InitializeType(target.DeclaringType!, caller);
+        // X = the object, Y = the caller's stack: flipY +1, flipX +5, frame +9.
+        dynamicDraw ??= string.Join("|",
+            "dynamic_draw:",
+            "lda $000b,y", "bne dynamic_done", "stx $0e",
+            $"lda.l {F(offsets)}", "tax", "lda $0009,y", "cmp.l $7e0000,x", "bcs dynamic_done",
+            "ldx $0e", $"cmp.l {F(shown)}", "beq dynamic_image",
+            "sta $16", "asl", "asl", "clc", $"adc.l {F(offsets)}", "tax", "lda.l $7e0004,x",
+            "ldx $0e", "clc", $"adc.l {F(source)}", "sta $18", $"lda.l {F(source, 2)}", "adc #$0000", "sta $1a",
+            $"lda.l {F(tile)}", "asl", "asl", "asl", "asl", "sta $1c",
+            $"lda.l {F(stride)}", "xba", $"ora.l {F(side)}", "sta $1e",
+            "phy", "jsr queue_block", "ply", "ldx $0e", "bcc dynamic_image",
+            "lda $16", $"sta.l {F(shown)}",
+            "dynamic_image:",
+            $"lda.l {F(image)}", "tax", $"lda.l {F(packed)}", "sta $08", $"lda.l {F(large)}", "sta $0a",
+            "sty $0e", "jmp sheet_flips",
+            "dynamic_done:", "rts");
+        Code("lda $19,s|tax"); Require("bne");
+        Code("tsc|tay|jsr dynamic_draw|tsc|clc|adc #$001c|tcs");
+        return true;
+    }
+
     // These complete native bodies only address arguments in the method frame.
     static bool UsesNativeAreaTraversal(MethodBase m) =>
         m.DeclaringType!.FullName == "SuperNes.ActiveArea" && m.IsPrivate &&
@@ -68,12 +110,13 @@ sealed partial class Translator
     {
         string type = m.DeclaringType!.FullName!;
         // Emit a complete fast path; other layouts fall through to the managed body.
-        if (type == "SuperNes.Video" && m.Name is "Enqueue" or "PendingTransfers" or "ClearTransfers" or "StoreTransferBudget")
+        if (type == "SuperNes.Video" && m.Name is "Enqueue" or "EnqueueBlock" or "PendingTransfers" or "ClearTransfers" or "StoreTransferBudget")
         {
             int q = ReserveTransferQueue();
             Code(m.Name switch
             {
                 "Enqueue" => $"ldx #{Hex(f.Base)}|jsr transfer_push|rts",
+                "EnqueueBlock" => $"ldx #{Hex(f.Base)}|jsr transfer_push_block|rts",
                 "PendingTransfers" => $"lda {Hex(q + 4)}|sta $00|stz $02|rts",
                 "ClearTransfers" => $"stz {Hex(q)}|stz {Hex(q + 2)}|stz {Hex(q + 4)}|rts",
                 _ => $"lda {Hex(f.Base)}|sta {Hex(q + 6)}|rts",
