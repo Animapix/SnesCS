@@ -37,11 +37,15 @@ static class Budget
         File.WriteAllText(file, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
     }
 
-    /// <summary>Writes the code and variable bytes of each method, largest code first.</summary>
-    public static void WriteMethods(string file, List<(string Method, int Code, int Variables)> sizes)
+    /// <summary>Writes the code bytes, variable bytes and CPU address of each method, largest code
+    /// first, and the addresses of the native routines, for Bench/Bench.ps1 -Profile.</summary>
+    public static void WriteMethods(string file, List<(string Method, string Label, int Code, int Variables)> sizes,
+        IReadOnlyDictionary<string, int> symbols)
     {
         var methods = sizes.OrderByDescending(s => s.Code).ThenBy(s => s.Method)
-            .Select(s => new { method = s.Method, code = s.Code, variables = s.Variables });
-        File.WriteAllText(file, JsonSerializer.Serialize(new { version = 1, methods }, new JsonSerializerOptions { WriteIndented = true }));
+            .Select(s => new { method = s.Method, code = s.Code, variables = s.Variables, address = symbols.GetValueOrDefault(s.Label, -1) });
+        var natives = symbols.Where(s => !s.Key.StartsWith("fn_") && !s.Key.StartsWith("internal_") && s.Value >= 0x8000)
+            .OrderBy(s => s.Value).Select(s => new { label = s.Key, address = s.Value });
+        File.WriteAllText(file, JsonSerializer.Serialize(new { version = 1, methods, natives }, new JsonSerializerOptions { WriteIndented = true }));
     }
 }

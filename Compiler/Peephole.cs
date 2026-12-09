@@ -30,7 +30,7 @@ static class Peephole
             for (int i = 0; i < lines.Count && !changed; i++)
             {
                 if (!modes[i].A || !modes[i].Index) continue;
-                changed = ForwardPush(lines, i) || PushConstant(lines, i) || StoreBack(lines, i) || DeadLoad(lines, i) || StoreZero(lines, i);
+                changed = ForwardPush(lines, i) || PushConstant(lines, i) || StoreBack(lines, i) || StoreWords(lines, i) || DeadLoad(lines, i) || StoreZero(lines, i);
             }
         }
         var final = Modes(lines, start);
@@ -131,6 +131,33 @@ static class Peephole
         if (!WritesMemory(line, -1)) return false;
         int target = Address(line.Arg);
         return line.Arg.Contains(',') || line.Arg.Contains('(') || line.Arg.Contains('[') || target < 0 || line.Arg.Length == 7 || target >= 0x2000;
+    }
+
+    // PHA / TYA / STA low / PLA / STA high  =>  STA high / TYA / STA low (/ LDA high):
+    // a 32-bit result whose words are in A and Y is stored without the stack.
+    static bool StoreWords(List<Line> lines, int i)
+    {
+        if (i + 4 >= lines.Count || lines[i].Op != "pha" || lines[i + 1].Op is not ("tya" or "txa")) return false;
+        var (low, pull, high) = (lines[i + 2], lines[i + 3], lines[i + 4]);
+        if (low.Op is not ("sta" or "sta.l") || pull.Op != "pla" || high.Op is not ("sta" or "sta.l")) return false;
+        if (!PlainRead(low.Arg) || !PlainRead(high.Arg)) return false;
+        if (!Separate(low.Arg, high.Arg)) return false;
+        var rewritten = new List<Line> { high, lines[i + 1], low };
+        if (!Overwritten(lines, i + 5, 'a')) rewritten.Add(new Line((high.Op == "sta" ? "lda " : "lda.l ") + high.Arg));
+        lines.RemoveRange(i, 5);
+        lines.InsertRange(i, rewritten);
+        return true;
+    }
+
+    // Whether two 16-bit stores with these operands write different bytes.
+    static bool Separate(string a, string b)
+    {
+        bool ax = a.EndsWith(",x"), bx = b.EndsWith(",x");
+        if (ax != bx) return false;
+        int first = Address(ax ? a[..^2] : a), second = Address(bx ? b[..^2] : b);
+        if (first < 0 || second < 0) return false;
+        if ((a.Length == 7 || a.Length == 9) != (b.Length == 7 || b.Length == 9)) { first &= 0xffff; second &= 0xffff; }
+        return first + 1 < second || second + 1 < first;
     }
 
     // LDA m / STA m  =>  LDA m: the store writes back the value just read.

@@ -42,7 +42,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     /// <summary>Deepest hardware stack use from Main, and its limit.</summary>
     public (int Used, int Limit) Stack { get; private set; }
     /// <summary>Code bytes and static frame bytes of each translated method, for snes-code.json.</summary>
-    public List<(string Method, int Code, int Variables)> MethodSizes { get; } = [];
+    public List<(string Method, string Label, int Code, int Variables)> MethodSizes { get; } = [];
     int StaticAddress(FieldInfo field)
     {
         if (!staticFields.TryGetValue(field, out int address))
@@ -530,7 +530,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
 
     void RecordSize(MethodBase m, int code)
     {
-        MethodSizes.Add(($"{m.DeclaringType?.FullName}.{m.Name}", code, frameBytes[m]));
+        MethodSizes.Add(($"{m.DeclaringType?.FullName}.{m.Name}", Name(m), code, frameBytes[m]));
     }
 
     void Emit(MethodBase m, MethodBody alternateBody = null)

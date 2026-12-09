@@ -38,6 +38,8 @@ sealed class LoRom(bool multiBank = false)
         labels[entry]=bytes.Count+0x8000;
     }
     public void Define(string name,int value) => labels.Add(name,value);
+    /// <summary>Labels and their CPU addresses. Complete after Finish.</summary>
+    public IReadOnlyDictionary<string,int> Symbols => labels;
     public void EnableFastLoRom()
     {
         // Reset has already initialized DBR and the direct page in bank zero.

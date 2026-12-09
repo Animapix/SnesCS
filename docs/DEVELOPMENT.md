@@ -100,6 +100,16 @@ Each line is compared with `Bench/baseline.json`. The measurements are determini
 
 A game that the bench does not cover (Mushroom Quest is outside this repository) keeps its last saved values. The frame measurement looks for the SDK wait routine in the first 32 KB of the ROM, so it works with LoROM games.
 
+### Find where a game spends its time
+
+The bench gives the total. To see which methods use it, profile a game folder:
+
+```powershell
+.\Bench\Profile.ps1 -Game "..\Mushroom Quest"
+```
+
+The game plays by itself as in the bench, for 120 frames after 120 frames of warm-up. Mesen counts the cycles of each instruction, then the script groups them by C# method or native routine, with the addresses that the compiler writes in `snes-code.json`. The table gives the milliseconds per frame and the share of the total. The SDK wait routine, `blank_wait`, is the time left until the next refresh. A large game takes about 3 minutes.
+
 ## Build the NuGet packages
 
 ```sh
