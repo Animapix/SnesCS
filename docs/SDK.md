@@ -907,6 +907,8 @@ For a recognized increment or decrement of a field, the compiler rewrites the hi
 
 For conversions between pixels and cells, the compiler uses shifts or masks in the common cases of multiplication, division or remainder by 8 or 16. These optimizations also apply when the cell size is only known at run time.
 
+The compiler keeps C# values on the console's stack while it computes. A last pass removes the trips through the stack that are not needed: a value pushed then pulled a few instructions later is read directly from where it comes from, a local variable, a constant, a register or an object field. Labels are kept only where a branch arrives, so the pass also works across array and reference checks. The result, the registers and the flags that the following code reads stay the same. On the bench (`Run.cmd bench`), this pass saves 30% of the time on a loop over a `byte` array, 22% on calls to a static method, 25% on 32 sprite writes. In Mushroom Quest, the average time per frame goes from 6.51 to 5.65 ms and the code from 99,114 to 92,019 bytes.
+
 In the game's `.csproj` file, the following properties go in `<PropertyGroup>`. The NuGet package adds the target that builds the ROM after the C# compilation by itself.
 
 | Property | Default value | Use |

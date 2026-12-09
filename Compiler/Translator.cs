@@ -80,7 +80,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                     else { nativeCalls.Add(target); line="jsl bridge_"+target; }
                 }
             }
-            rom.Emit(line);
+            rom.Queue(line);
         }
     }
     string Fresh() => "internal_" + serial++;
@@ -550,7 +550,9 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         {
             long offset = r.BaseStream.Position;
             string Label(long pos) => Name(m) + "_" + pos;
-            rom.Label(Label(offset));
+            // Only branch targets need a label. Other instructions stay unlabeled,
+            // so Peephole can work across them.
+            if (offset == 0 || targets.Contains((int)offset)) rom.Label(Label(offset));
             ushort id = r.ReadByte();
             if (id == 0xfe) id = (ushort)(0xfe00 | r.ReadByte());
             var op = Codes[id];
