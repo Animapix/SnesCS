@@ -7,7 +7,7 @@ Public types belong to the `SuperNes` namespace. Coordinates and sizes are in pi
 | Area | Types and topics |
 |---|---|
 | Initialization and input | [SnesConsole](#snesconsole), [Controller](#controller), [InputActions](#inputactions), [Button](#button), [Input](#input), [SnesMouse](#snesmouse) |
-| Video | [Graphics](#graphics), [Video](#video), [Transfer queue](#transfer-queue), [Palette](#palette), [Ppu](#ppu), [Text](#text), [Tilemap](#tilemap), [EditableTilemap](#editabletilemap) |
+| Video | [Graphics](#graphics), [Video](#video), [Transfer queue](#transfer-queue), [Palette](#palette), [Ppu](#ppu), [Color math and windows](#color-math-and-windows), [Text](#text), [Tilemap](#tilemap), [EditableTilemap](#editabletilemap) |
 | LDtk import | [Format](#ldtk-import), [LdtkBackground](#ldtkbackground), [LdtkIntGrid](#ldtkintgrid), [LdtkLayer](#ldtklayer), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
 | Geometry and spatial selection | [Camera2D](#camera2d), [Subpixel](#subpixel), [Collision](#collision), [CollisionGrid](#collisiongrid), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
 | Slot management | [IndexPool](#indexpool) |
@@ -327,6 +327,48 @@ Each instance uses 8 bytes on the WRAM heap. The compiler emits a direct write o
 - `void SetMosaic(int size, int layerMask)` — Applies a mosaic effect of size 1 to 16 on the layers chosen by the mask (bit 0 for BG1). Size 1 keeps pixel-by-pixel detail.
 - `void SetWindows(int left1, int right1, int left2, int right2)` — Sets the left and right edges of the two windows, in pixels from 0 to 255. Also configures the selection registers and the window masks to get a visible effect.
 - `void SetSprite(int slot, int x, int y, int tile, int palette, int priority, bool flipX, bool flipY, bool large)` — Writes the attributes of slot 0 to 127 in the OAM copy. x uses 9 bits and y 8 bits. tile selects index 0 to 511, palette the OBJ palette 0 to 7 and priority a level from 0 to 3. `flipX` and `flipY` flip the drawing. `large` selects the size in the pair set by OBSEL. After `InitializeBlank()`, `false` selects 32 × 32 pixels and `true` selects 64 × 64 pixels. A slot out of range is ignored.
+
+## Color math and windows
+
+Color math mixes two colors per pixel. The main screen is the normal picture. The subscreen is a second picture, drawn with its own layers, that the console keeps behind it. `ColorMath` adds the subscreen, or a fixed color, to the layers you choose. `Windows` limits a layer or the color math to a vertical band of the screen. Call these methods during forced blank or right after `SnesConsole.WaitForFrame()`: the picture then changes as a whole.
+
+| Effect | Call |
+|---|---|
+| Water or glass at 50 % | `ColorMath.Blend(Layer.BG1, Layer.BG2, BlendMode.Average)` with the water on BG1 and the scene on BG2 |
+| Light beam, glow | `ColorMath.Blend(Layer.BG3, Layer.BG1 \| Layer.BG2, BlendMode.Add)` |
+| Shadow under a sprite | `ColorMath.Blend(Layer.Sprites, Layer.BG1, BlendMode.Subtract)` with the shadow in sprite palettes 4 to 7 |
+| Red flash when hit | `ColorMath.Tint(Layer.BG1 \| Layer.Sprites \| Layer.Backdrop, BlendMode.Add, 31, 0, 0)` then `ColorMath.SetColor` each frame down to 0 |
+| Night | `ColorMath.Tint(Layer.BG1 \| Layer.BG2 \| Layer.Backdrop, BlendMode.Subtract, 12, 12, 4)` |
+| Side bars | `Windows.Set(1, 16, 239)` then `Windows.Darken(1, outside: true)`: black left of x = 16 and right of x = 239 |
+
+### ColorMath
+
+- `void Blend(int layers, int subScreenLayers, int mode)` blends the main screen layers chosen by `layers` with the subscreen. `subScreenLayers` replaces the subscreen layers set by `Ppu.SetScreens`. Where no subscreen layer covers a pixel, the fixed color stands in; the call sets it to black.
+- `void Tint(int layers, int mode, int red, int green, int blue)` adds or subtracts a fixed color, components from 0 to 31, on the chosen layers. The subscreen is ignored.
+- `void SetColor(int red, int green, int blue)` changes the fixed color only. Values are clamped to 0 to 31.
+- `void Off()` stops color math. The subscreen layers and the windows keep their settings.
+
+Combine `Layer.BG1` to `Layer.BG4`, `Layer.Sprites` and `Layer.Backdrop` with `|`. `Layer.Backdrop` is the color behind every layer, palette color 0. The `BlendMode` constants are `Add`, `Average` (add then halve), `Subtract` and `SubtractHalf`. Each component is capped at 31 and floored at 0.
+
+Rules of the hardware to know:
+
+- Only the frontmost pixel of the main screen is mixed. If BG1 is in front of BG2 and only BG2 is in `layers`, the pixels where BG1 covers BG2 stay unchanged.
+- Sprites take part only with palettes 4 to 7. Sprites in palettes 0 to 3 are never mixed: keep them for the player and the enemies, and use 4 to 7 for shadows and ghosts.
+- A transparency needs the subscreen: `Blend` with the layer seen through the effect in `subScreenLayers`. A layer can be on both screens. A flash, night or fog uses `Tint` and needs no subscreen.
+- `BlendMode.Average` halves only where a subscreen layer covers the pixel. Over the fixed color, the sum is not halved.
+
+### Windows
+
+- `void Set(int window, int left, int right)` sets the edges of window 1 or 2, in pixels from 0 to 255, both included. A left edge greater than the right edge gives an empty window.
+- `void Mask(int layers, int window, bool outside = false)` hides the chosen layers inside the window, or outside it with `outside: true`, on both screens. A layer masked by both windows is hidden where either window covers it.
+- `void Unmask(int layers)` shows the chosen layers everywhere again.
+- `void LimitColorMath(int window, bool outside = false)` applies color math only inside the window, or only outside it.
+- `void Darken(int window, bool outside = false)` turns the main screen black inside the window, or outside it. Color math still applies on top: with `Tint` in `Add`, the darkened band takes the fixed color.
+- `void Off()` removes the masks, the color math limit and the darkening. The edges stay.
+
+`LimitColorMath` and `Darken` share one window choice: the last call sets it for both. The registers of the windows are write-only, so the SDK keeps their values. `Ppu.SetWindows` writes the same registers without updating this copy: do not mix it with `Windows`. A window keeps its edges on every line. To change them line by line, for a circle or a spotlight, use HDMA on `$2126` to `$2129`.
+
+Measured in Mesen on the [test](../Tests/Graphics/ColorMath.cs.txt), each call takes 0.02 to 0.36 ms in PAL: `Off` 0.02 ms, `Blend` 0.14 ms, `Windows.Set` 0.15 ms, `Windows.Off` 0.16 ms, `LimitColorMath` 0.18 ms, `SetColor` 0.21 ms, `Tint` 0.32 ms, `Mask` 0.36 ms. Once set, color math and the windows cost nothing per frame: the PPU applies them while drawing. A flash that calls `SetColor` each frame costs 0.21 ms per frame. A game that uses every method takes 1,922 bytes of code and 20 bytes of WRAM; only the methods called are compiled in.
 
 ## Text
 

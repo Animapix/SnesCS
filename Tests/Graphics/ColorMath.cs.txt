@@ -1,0 +1,70 @@
+using SuperNes;
+
+// Color math and windows. BG1 is blue on the left half of the screen, BG2 is green on the
+// whole subscreen and the backdrop is red. After each setting, color-math.lua reads pixels
+// of a finished frame.
+static class Game
+{
+    static int step;
+
+    static void Show()
+    {
+        // Mesen's test runner draws only some frames: each setting stays on screen for 10.
+        for (int i = 0; i < 10; i++) SnesConsole.WaitForFrame();
+        step++;
+        Bus.Write8(0x7f0002, step);
+    }
+
+    static void Address(int word) { Bus.Write8(0x2116, word); Bus.Write8(0x2117, word >> 8); }
+    static void Word(int value) { Bus.Write8(0x2118, value); Bus.Write8(0x2119, value >> 8); }
+    static void Color(int index, int bgr) { Bus.Write8(0x2121, index); Bus.Write8(0x2122, bgr); Bus.Write8(0x2122, bgr >> 8); }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Ppu.SetMode(1, 0);
+        Bus.Write8(0x210b, 0x22);
+        Ppu.SetTilemap(0, 0x3000, 0);
+        Ppu.SetTilemap(1, 0x3400, 0);
+        // Tile 0 is transparent, tile 1 uses color 1 and tile 2 color 2.
+        Address(0x2000);
+        for (int i = 0; i < 16; i++) Word(0);
+        for (int i = 0; i < 16; i++) Word(i < 8 ? 0x00ff : 0);
+        for (int i = 0; i < 16; i++) Word(i < 8 ? 0xff00 : 0);
+        Address(0x3000);
+        for (int i = 0; i < 1024; i++) Word((i & 31) < 16 ? 1 : 0);
+        for (int i = 0; i < 1024; i++) Word(2);
+        Color(0, 0x001f);
+        Color(1, 0x7c00);
+        Color(2, 0x03e0);
+        Ppu.SetScreens(Layer.BG1, Layer.BG2);
+        Video.SetBrightness(15);
+        Show();
+        ColorMath.Blend(Layer.BG1 | Layer.Backdrop, Layer.BG2, BlendMode.Add);
+        Show();
+        ColorMath.Blend(Layer.BG1, Layer.BG2, BlendMode.Average);
+        Show();
+        ColorMath.Tint(Layer.Backdrop, BlendMode.Subtract, 16, 0, 0);
+        Show();
+        ColorMath.Tint(Layer.BG1 | Layer.Backdrop, BlendMode.Add, 0, 8, 0);
+        Show();
+        ColorMath.Off();
+        Windows.Set(1, 32, 95);
+        Windows.Mask(Layer.BG1, 1);
+        Show();
+        Windows.Mask(Layer.BG1, 1, true);
+        Show();
+        Windows.Unmask(Layer.BG1);
+        ColorMath.Tint(Layer.BG1 | Layer.Backdrop, BlendMode.Add, 0, 8, 0);
+        Windows.LimitColorMath(1);
+        Show();
+        Windows.Off();
+        ColorMath.Off();
+        Windows.Darken(1);
+        Show();
+        Windows.Off();
+        Show();
+        Bus.Write8(0x7f0000, 1);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

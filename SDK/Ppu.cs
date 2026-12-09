@@ -16,6 +16,8 @@ public static class Layer
     public const int BG4 = 8;
     /// <summary>Selects the sprite layer.</summary>
     public const int Sprites = 16;
+    /// <summary>Selects the backdrop, the color behind every layer, for ColorMath only.</summary>
+    public const int Backdrop = 32;
 }
 
 /// <summary>Hardware sprite dimensions in pixels, listed as small then large.</summary>

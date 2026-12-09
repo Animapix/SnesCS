@@ -217,6 +217,16 @@ try {
         Build-Rom
         Test-Rom 'screen-fade.lua'
     }
+    Section 'color-math' {
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/ColorMath.cs.txt"))
+        Copy-Item "$PSScriptRoot/Graphics/color-math.lua" .
+        Build-Rom
+        Test-Rom 'color-math.lua'
+        & $dotnet build SnesGame.csproj -p:SnesCode=MultiBank -nodeReuse:false --nologo
+        if ($LASTEXITCODE) { throw 'Multi-bank color math build failed' }
+        Test-Rom 'color-math.lua'
+        Write-Host 'Color math and windows: blend, average, tint, masks inside and outside, limited color math and darkening verified on the picture, single and multi-bank.'
+    }
     Section 'input' {
         [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/ButtonRepeat.cs.txt"))
         Copy-Item "$PSScriptRoot/Gameplay/button-repeat.lua" .
