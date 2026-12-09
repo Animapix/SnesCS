@@ -28,15 +28,18 @@ try
     string native = Path.Combine(args[1], "Native");
     string audioBudget = null;
     LoRom built = null; Resources builtAssets = null; Translator builtCode = null; Cartridge builtCart = null;
-    byte[] Build(bool multiBank)
+    // The first translation only finds the call graph: the second places the frames of methods
+    // that are never active at the same time at the same addresses.
+    byte[] Build(bool multiBank, Translator.FrameLayout? layout = null, bool final = false)
     {
         var rom = new LoRom(multiBank);
         rom.Emit(File.ReadAllText(Path.Combine(native, "console.asm")));
         var cart = Cartridge.Profile(settings[0]);
         int effectVoices = (int?)assembly.GetType("SuperNes.SoundEffects")?.GetField("VoiceCount")?.GetRawConstantValue() ?? 1;
         var assets = new Resources(args[2],cart,settings[1]=="PAL", args.Length > 4 ? args[4] : null, 8 - effectVoices);
-        var translator = new Translator(assembly, rom, assets);
+        var translator = new Translator(assembly, rom, assets, layout, firstPass: !final);
         translator.Generate();
+        if (!final) return Build(multiBank, translator.PlanSharedFrames(), true);
         (built, builtAssets, builtCode, builtCart) = (rom, assets, translator, cart);
         if (rom.References("write_packed_blocks"))
             rom.Emit(File.ReadAllText(Path.Combine(native, "packed-vram.asm")));

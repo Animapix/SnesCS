@@ -1,6 +1,6 @@
 ﻿{
     "version":  1,
-    "commit":  "bab41f1",
+    "commit":  "2aff409",
     "date":  "2026-12-09",
     "results":  {
                     "IntLoop cycles":  272668,
@@ -26,12 +26,12 @@
                     "TheCrossing frame ms":  16.64,
                     "TheCrossing frames over":  0,
                     "TheCrossing code bytes":  11623,
-                    "TheCrossing variable bytes":  568,
+                    "TheCrossing variable bytes":  196,
                     "Mushroom Quest average ms":  5.58,
                     "Mushroom Quest worst ms":  9.67,
                     "Mushroom Quest frame ms":  20,
                     "Mushroom Quest frames over":  0,
                     "Mushroom Quest code bytes":  91812,
-                    "Mushroom Quest variable bytes":  3068
+                    "Mushroom Quest variable bytes":  688
                 }
 }

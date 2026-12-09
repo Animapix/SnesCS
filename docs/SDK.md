@@ -983,6 +983,8 @@ After each successful build, the compiler writes `snes-budget.json` in the proje
 
 The compiler also writes `snes-code.json` in the same folder. It lists each translated method, the bytes of its code and the bytes of its static variables (parameters and locals), largest code first. Use it to find the methods to simplify when the code takes too much ROM.
 
+Two methods that are never running at the same time share the same bytes for their parameters and locals. The compiler translates the game twice: the first pass finds which methods call which, the second places each method's variables just above those of all its callers. The `variables` figure is therefore the deepest chain of calls, plus the static fields, and not the sum of all the methods. In Mushroom Quest it falls from 3,068 to 688 bytes.
+
 The object heap and video memory depend on what the game loads during play: the report does not measure them. The SnesCS extension for VS Code shows this report as gauges.
 
 Objects and arrays are allocated on the WRAM heap from `$7E2000`, without a garbage collector. A capacity overflow or an out-of-range index triggers the runtime's safety stop. The OAM copy takes addresses `$0200` to `$041F` of low WRAM. The DMA channels used by the SDK are 0 for OAM, 1 for video and 3 for S-DD1. [Supported C# and compilation errors](#compilation-errors)

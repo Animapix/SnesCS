@@ -5,12 +5,16 @@ using System.Reflection.Emit;
 // Each method owns an area for its parameters and locals in low WRAM.
 // The hardware stack holds the IL values (high word, then low word) and the JSR returns.
 // Call cycles are refused as long as frames are not reentrant.
-sealed partial class Translator(Assembly assembly, LoRom output, Resources assets)
+sealed partial class Translator(Assembly assembly, LoRom output, Resources assets,
+    Translator.FrameLayout? frameLayout = null, bool firstPass = false)
 {
     static readonly Dictionary<ushort, OpCode> Codes = typeof(OpCodes).GetFields()
         .Where(f => f.FieldType == typeof(OpCode)).Select(f => (OpCode)f.GetValue(null)!)
         .ToDictionary(op => (ushort)op.Value);
     record Frame(int Base, int Args, MethodBody Body);
+    /// <summary>Addresses of the method frames, planned after a first translation. Static fields
+    /// keep the first StaticBytes bytes.</summary>
+    public sealed record FrameLayout(int StaticBytes, IReadOnlyDictionary<MethodBase, int> Bases);
     readonly Dictionary<MethodBase, int> frameBytes = [];
     readonly Dictionary<MethodBase, Frame> frames = [];
     readonly Dictionary<MethodBase, HashSet<MethodBase>> calls = [];
@@ -19,11 +23,15 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     readonly Dictionary<Type,int> initializers=[];
     int ReserveStatic()
     {
-        int address=nextFrame;
-        nextFrame+=4;
-        if(nextFrame>FrameLimit) throw new NotSupportedException("Out of memory for static fields.");
+        int address = frameLayout == null ? nextFrame : FrameStart + staticBytes;
+        staticBytes += 4;
+        if (frameLayout != null && staticBytes > frameLayout.StaticBytes)
+            throw new InvalidOperationException("The second translation reserved more static fields than the first.");
+        nextFrame = Math.Max(nextFrame, address + 4);
+        if(!firstPass && nextFrame>FrameLimit) throw new NotSupportedException("Out of memory for static fields.");
         return address;
     }
+    int staticBytes;
     void InitializeType(Type type,MethodBase caller)
     {
         var ctor=type.TypeInitializer;
@@ -123,16 +131,21 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             catch (ProfileException error)
             { throw SourceException.At(error, m, SourceLocations.FirstLocalUse(body.GetILAsByteArray()!, v.LocalIndex)); }
         int args = m.GetParameters().Length + (m.IsStatic ? 0 : 1);
-        var frame = new Frame(nextFrame, args, body);
+        int start = nextFrame;
+        if (frameLayout != null && !frameLayout.Bases.TryGetValue(m, out start))
+            throw new InvalidOperationException($"The second translation found a new method: {m}");
+        var frame = new Frame(start, args, body);
         // The native sprite-range writer uses the evaluation stack; the index pool
         // uses registers. Neither needs a static frame for arguments or locals.
+        int size = 0;
         if (m != rangeDrawMethod && !UsesNativeIndexPool(m))
         {
             int locals = UsesNativeAreaTraversal(m) || UsesNativeTileLookup(m) ? 0 : body.LocalVariables.Count;
-            nextFrame += 4 * (args + locals);
+            size = 4 * (args + locals);
         }
-        if (nextFrame > FrameLimit) throw new NotSupportedException("Out of memory for method frames.");
-        frameBytes.Add(m, nextFrame - frame.Base);
+        nextFrame = Math.Max(nextFrame, start + size);
+        if (!firstPass && nextFrame > FrameLimit) throw new NotSupportedException("Out of memory for method frames.");
+        frameBytes.Add(m, size);
         frames.Add(m, frame);
         calls[m] = [];
         pending.Enqueue(m);
@@ -195,7 +208,23 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             return lengths[m] = 4 * frames[m].Body.MaxStackSize + 8 + below;
         }
         Stack = (StackBytes(main), Math.Min(4096, 0x2000 - nextFrame - 8));
-        if (Stack.Used > Stack.Limit) throw new NotSupportedException("Not enough hardware stack.");
+        if (!firstPass && Stack.Used > Stack.Limit) throw new NotSupportedException("Not enough hardware stack.");
+    }
+    /// <summary>After a first translation, places each frame just above the frames of all its callers.
+    /// Methods that are never active at the same time then share the same bytes. Recursion is refused,
+    /// so the call graph has no cycle. Null when a method has no known caller: frames stay separate.</summary>
+    public FrameLayout? PlanSharedFrames()
+    {
+        var main = assembly.EntryPoint!;
+        var callers = frames.Keys.ToDictionary(m => m, _ => new List<MethodBase>());
+        foreach (var (caller, targets) in calls)
+            foreach (var target in targets) callers[target].Add(caller);
+        if (callers.Any(c => c.Key != main && c.Value.Count == 0)) return null;
+        var offsets = new Dictionary<MethodBase, int>();
+        int Offset(MethodBase m) => offsets.TryGetValue(m, out int known) ? known
+            : offsets[m] = callers[m].Select(c => Offset(c) + frameBytes[c]).DefaultIfEmpty().Max();
+        int start = FrameStart + staticBytes;
+        return new FrameLayout(staticBytes, frames.Keys.ToDictionary(m => m, m => start + Offset(m)));
     }
     static FieldInfo[] Fields(Type t)
     {
