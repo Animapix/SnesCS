@@ -65,7 +65,8 @@ try {
         Test-Rom 'mode7-camera.lua'
     }
     Copy-Item "$PSScriptRoot/Graphics/mode7-perspective.lua" .
-    Copy-Item "$PSScriptRoot/Graphics/Mode7Perspective.cs.txt" "$project/Game.cs" -Force
+    # WriteAllText gives Game.cs a new timestamp, so MSBuild recompiles instead of reusing the camera test.
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/Mode7Perspective.cs.txt"))
     foreach ($region in 'PAL','NTSC') {
         & $dotnet build SnesGame.csproj -p:SnesRegion=$region --disable-build-servers --nologo
         if ($LASTEXITCODE) { throw "Mode 7 perspective build failed ($region)" }
