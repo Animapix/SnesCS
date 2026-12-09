@@ -100,7 +100,10 @@ sealed class LoRom(bool multiBank = false)
         labels.Add(original,labels[entry]);
         labels[entry]=bytes.Count+0x8000;
     }
-    public void Define(string name,int value) => labels.Add(name,value);
+    readonly HashSet<string> defined=[];
+    public void Define(string name,int value) { labels.Add(name,value); defined.Add(name); }
+    /// <summary>Position in the ROM file of each code label, complete after Finish. Constants are left out.</summary>
+    public Dictionary<string,int> RomOffsets { get; } = [];
     /// <summary>Labels and their CPU addresses. Complete after Finish.</summary>
     public IReadOnlyDictionary<string,int> Symbols => labels;
     public void EnableFastLoRom()
@@ -172,13 +175,15 @@ sealed class LoRom(bool multiBank = false)
         int origin=cart.CodeStart;
         int used=origin+(1+banks.Count)*32768;
         var placements=new List<(LoRom Section,int Offset,int Address)>{(this,origin,0x8000)};
+        foreach(var (symbol,value) in labels)
+            if(!defined.Contains(symbol) && value>=0x8000 && value<=0x8000+bytes.Count) RomOffsets[symbol]=origin+value-0x8000;
         foreach(var method in methods)
         {
             if(method.bytes.Count>32768) throw new InvalidDataException("A method exceeds 32 KiB. Split this method.");
             if(used%32768+method.bytes.Count>32768) used=(used+32767)&~32767;
             int relative=used-origin;
             int address=cart.ResourceAddress(relative/32768,relative%32768);
-            foreach(var (symbol,value) in method.labels) labels.Add(symbol,address+(value-0x8000));
+            foreach(var (symbol,value) in method.labels) { labels.Add(symbol,address+(value-0x8000)); RomOffsets[symbol]=used+value-0x8000; }
             placements.Add((method,used,address));
             used+=method.bytes.Count;
         }

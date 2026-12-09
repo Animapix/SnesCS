@@ -15,7 +15,7 @@ Public types belong to the `SuperNes` namespace. Coordinates and sizes are in pi
 | Timing | [FrameCadence](#framecadence) |
 | Audio | [Audio](#audio), [Music](#music) |
 | Hardware | [Bus](#bus), [Dma](#dma), [Sdd1](#sdd1), [Spc7110](#spc7110), [Registers](#registers) |
-| Compilation and execution | [Resources](#resources), [Attributes](#attributes), [Compilation](#compilation), [Memory](#memory) |
+| Compilation and execution | [Resources](#resources), [Attributes](#attributes), [Compilation](#compilation), [Memory](#memory), [Debugging in Mesen](#debugging-in-mesen) |
 
 ## SnesConsole
 
@@ -1022,3 +1022,21 @@ Two methods that are never running at the same time share the same bytes for the
 The object heap and video memory depend on what the game loads during play: the report does not measure them. The SnesCS extension for VS Code shows this report as gauges.
 
 Objects and arrays are allocated on the WRAM heap from `$7E2000`, without a garbage collector. A capacity overflow or an out-of-range index triggers the runtime's safety stop. The OAM copy takes addresses `$0200` to `$041F` of low WRAM. The DMA channels used by the SDK are 0 for OAM, 1 for video and the transfer queue, and 3 for S-DD1. [Supported C# and compilation errors](#compilation-errors)
+
+### Debugging in Mesen
+
+Each build also writes the debugger labels next to the ROM, for example `bin/Debug/net10.0/Game.mlb` beside `Game.sfc`. Mesen 2 loads this file with the ROM. Its disassembly then shows `Player_Update` instead of an address, a breakpoint can be set on a method by its name, and the memory viewer and the watch list show the variables by name. The ROM itself does not change: it is identical byte for byte with or without the file.
+
+| Label | Memory | Example |
+| --- | --- | --- |
+| Each translated method, over all its bytes | PRG ROM | `Player_Update`, `Player_Update+12` inside it |
+| SDK native routines | PRG ROM | `frame`, `frame_transfers`, `set_packed_sprite` |
+| Static fields | Low WRAM | `Game_score` |
+| Parameters and locals of a method | Low WRAM | `Game_Add_amount`, `Game_Add_total` |
+| OAM copy and transfer queue | Low WRAM | `SuperNes_OamCopy`, `SuperNes_Video_TransferQueue` |
+
+Mesen only accepts letters, digits and `_` in a label: the dots of the C# name become `_`, and the comment of each label keeps the exact C# name. A constructor becomes `Player__ctor`. Locals take their names from the PDB of the debug build. Without symbols, they are called `local0`, `local1` and so on.
+
+Two methods that never run at the same time share the addresses of their variables (see [Memory](#memory)). Such an address takes a neutral label, for example `frame_0030`, and its comment lists every variable that uses it, such as `Player.StartAt.start` and `Coins.Place.locations`. In Mushroom Quest, 130 of the 182 low WRAM labels name a single variable or buffer.
+
+Mesen reloads the file at each ROM load while the automatic loading of MLB files stays enabled in the integration settings of its debugger (`AutoLoadMlbFiles` in Mesen's `settings.json`). When the reset of labels on import is enabled as well (`ResetLabelsOnImport`), labels added by hand in Mesen for this ROM are replaced at each load. Writing the file takes about 25 ms in a Mushroom Quest build (50 KB, 492 labels). [Test](../Tests/Debugger/MesenLabels.cs.txt)

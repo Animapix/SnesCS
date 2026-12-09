@@ -150,6 +150,37 @@ static class SourceLocations
         }
     }
 
+    // Readers stay open for the whole build: an embedded PDB lives in the PE image.
+    static readonly Dictionary<string, (PEReader Image, MetadataReaderProvider Pdb)> symbols = [];
+
+    /// <summary>Names of the locals of a method by slot, from the portable PDB of its assembly.
+    /// Empty without debug symbols. Compiler temporaries are left out.</summary>
+    public static Dictionary<int, string> LocalNames(MethodBase method)
+    {
+        var names = new Dictionary<int, string>();
+        string path = method.Module.FullyQualifiedName;
+        try
+        {
+            if (!symbols.TryGetValue(path, out var found))
+            {
+                var pe = new PEReader(File.OpenRead(path));
+                pe.TryOpenAssociatedPortablePdb(path, File.OpenRead, out var provider, out _);
+                symbols[path] = found = (pe, provider);
+            }
+            if (found.Pdb == null) return names;
+            var pdb = found.Pdb.GetMetadataReader();
+            var handle = MetadataTokens.MethodDefinitionHandle(method.MetadataToken);
+            foreach (var scope in pdb.GetLocalScopes(handle))
+                foreach (var variable in pdb.GetLocalScope(scope).GetLocalVariables())
+                {
+                    var local = pdb.GetLocalVariable(variable);
+                    if ((local.Attributes & LocalVariableAttributes.DebuggerHidden) == 0) names.TryAdd(local.Index, pdb.GetString(local.Name));
+                }
+        }
+        catch (Exception error) when (error is IOException or BadImageFormatException or InvalidOperationException or ArgumentException) { }
+        return names;
+    }
+
     /// <summary>Offset of the first IL instruction that reads, writes or takes the address of a local, or -1.</summary>
     public static int FirstLocalUse(byte[] il, int local)
     {

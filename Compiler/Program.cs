@@ -148,6 +148,7 @@ try
     Budget.Write(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[3]))!, "snes-budget.json"),
         image.Length, builtCart!.Limit, built!.CodeBytes, builtAssets!.BytesByKind, builtCode!.Variables, builtCode.Stack, audioBudget, settings[1], settings[0]);
     Budget.WriteMethods(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[3]))!, "snes-code.json"), builtCode.MethodSizes, built.Symbols);
+    MesenLabels.Write(Path.ChangeExtension(output, ".mlb"), built.RomOffsets, builtCode.MethodSizes, builtCode.WramSymbols());
     Console.WriteLine($"Super NES ROM: {output} ({image.Length} bytes)");
     return 0;
 }

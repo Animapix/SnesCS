@@ -1,0 +1,26 @@
+using SuperNes;
+
+// Debugger labels: mesen-labels.lua finds these names in SnesGame.mlb through Mesen,
+// stops at Add by its name and reads the variables by their names.
+static class Game
+{
+    static int score;
+    static int calls;
+
+    static int Add(int amount, int bonus)
+    {
+        int total = amount + bonus;
+        calls++;
+        Bus.Write8(0x7f0003, total);
+        return total;
+    }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        score = 0x1234;
+        for (int i = 1; i <= 3; i++) score += Add(i * 16, 5);
+        Bus.Write8(0x7f0000, 1);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}
