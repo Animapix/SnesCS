@@ -1,5 +1,19 @@
-param([Parameter(Mandatory=$true)][string]$Mesen)
+# Runs every section, or only those whose name contains one of the words of -Only,
+# for example -Only "labels sprites". Each section prints its duration.
+param([Parameter(Mandatory=$true)][string]$Mesen, [string]$Only = '')
 $ErrorActionPreference = 'Stop'
+$filter = @($Only -split '[\s,;]+' | Where-Object { $_ })
+$script:sections = @()
+$script:ran = 0
+function Section([string]$name, [scriptblock]$body) {
+    if ($script:sections -notcontains $name) { $script:sections += $name }
+    if ($filter -and -not ($filter | Where-Object { $name -like "*$_*" })) { return }
+    $script:ran++
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    # Dot-sourced: the section shares the variables and functions of the script.
+    . $body
+    Write-Host ("[{0}] {1:F1} s" -f $name, $watch.Elapsed.TotalSeconds)
+}
 $root = Split-Path $PSScriptRoot
 $dotnet = (Get-Command dotnet.exe).Source
 $Mesen = (Resolve-Path -LiteralPath $Mesen).ProviderPath
@@ -8,7 +22,7 @@ $template = Join-Path $root 'Templates/Game'
 $project = Join-Path $work 'Templates/Game'
 New-Item -ItemType Directory -Force -Path $project | Out-Null
 function Build-Rom {
-    & $dotnet build SnesGame.csproj --disable-build-servers --nologo
+    & $dotnet build SnesGame.csproj -nodeReuse:false --nologo
     if ($LASTEXITCODE) { throw "Build failed in $project" }
 }
 function Test-Rom($script) {
@@ -39,342 +53,382 @@ try {
     foreach ($name in 'SNES_BASH','PVSNESLIB_HOME','MSYSTEM','MESEN_EXE') {
         [Environment]::SetEnvironmentVariable($name, $null, 'Process')
     }
-    & "$PSScriptRoot/Compiler/ResourceSize.ps1" SnesGame.csproj
-    $source = [IO.File]::ReadAllText("$project\Player.cs")
-    $pattern = 'const int Speed\s*=\s*\d+\s*;'
-    if ($source -notmatch $pattern) { throw 'Speed constant not found in Player.cs' }
-    $lua = [IO.File]::ReadAllText("$PSScriptRoot\Gameplay\two-players.lua")
-    foreach ($speed in 2,4) {
-        [IO.File]::WriteAllText("$project\Player.cs", ($source -replace $pattern,"const int Speed = $speed;"))
-        [IO.File]::WriteAllText("$project\test.lua", "local speed = $speed" + [Environment]::NewLine + $lua)
-        Build-Rom
-        Test-Rom 'test.lua'
-        $sha = [Security.Cryptography.SHA256]::Create()
-        try { $hash = [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes("$project\bin\Debug\net10.0\SnesGame.sfc"))).Replace("-","") }
-        finally { $sha.Dispose() }
-        if ($speed -eq 2) { $original = $hash }
-        elseif ($hash -eq $original) { throw 'Same ROM after changing the speed' }
-        Write-Host "Speed $speed verified in Mesen. SHA-256 $hash"
-    }
-    Copy-Item "$PSScriptRoot/Graphics/mode7-board.bin" Resources
-    Copy-Item "$PSScriptRoot/Graphics/mode7-camera.lua" .
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/Mode7Camera.cs.txt"))
-    foreach ($region in 'PAL','NTSC') {
-        & $dotnet build SnesGame.csproj -p:SnesRegion=$region --disable-build-servers --nologo
-        if ($LASTEXITCODE) { throw "Mode 7 camera build failed ($region)" }
-        Test-Rom 'mode7-camera.lua'
-    }
-    Copy-Item "$PSScriptRoot/Graphics/mode7-perspective.lua" .
-    # WriteAllText gives Game.cs a new timestamp, so MSBuild recompiles instead of reusing the camera test.
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/Mode7Perspective.cs.txt"))
-    foreach ($region in 'PAL','NTSC') {
-        & $dotnet build SnesGame.csproj -p:SnesRegion=$region --disable-build-servers --nologo
-        if ($LASTEXITCODE) { throw "Mode 7 perspective build failed ($region)" }
-        Test-Rom 'mode7-perspective.lua'
-    }
-    Remove-Item -LiteralPath Resources/mode7-board.bin
-    # Kept out of Resources so that later tests do not embed it.
-    Copy-Item "$PSScriptRoot/Graphics/packed-vram.bin" .
-    $packedBytes = [IO.File]::ReadAllBytes("$project/packed-vram.bin") -join ','
-    [IO.File]::WriteAllText("$project/packed-vram.lua", "local expected = {$packedBytes}`n" + [IO.File]::ReadAllText("$PSScriptRoot/Graphics/packed-vram.lua"))
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/PackedVram.cs.txt"))
-    $log = & $dotnet build SnesGame.csproj --disable-build-servers --nologo
-    if ($LASTEXITCODE) { $log; throw 'Packed VRAM build failed' }
-    if (-not ($log -match 'packed-vram\.bin: 1124 raw bytes, \d+ packed bytes')) { $log; throw 'Packed VRAM size report missing' }
-    Test-Rom 'packed-vram.lua'
-    [IO.File]::WriteAllText("$project/Game.cs", "using SuperNes;`nstatic class Game { static void Main() { string file = `"packed-vram.bin`"; Video.LoadPackedVram(file, 0x1000); } }")
-    $log = & $dotnet build SnesGame.csproj --disable-build-servers --nologo
-    if (!$LASTEXITCODE -or -not ($log -match 'Video\.LoadPackedVram needs its file name written in the call')) { $log; throw 'Expected the packed VRAM path diagnostic' }
-    Remove-Item -LiteralPath packed-vram.bin, packed-vram.lua
-    Write-Host 'Packed VRAM: compressed, raw and partial blocks, block ranges and PNG tiles verified in VRAM.'
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/TransferQueue.cs.txt"))
-    Copy-Item "$PSScriptRoot/Graphics/transfer-queue.lua" .
-    Build-Rom
-    Test-Rom 'transfer-queue.lua'
-    Remove-Item -LiteralPath transfer-queue.lua
-    Write-Host 'Transfer queue: refusals, capacity, budget per frame, order, palette and PNG tiles verified, DMA within vertical blank.'
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/DynamicSprite.cs.txt"))
-    Copy-Item "$PSScriptRoot/Graphics/dynamic-sprite.lua","$PSScriptRoot/Graphics/dynamic-frames.png" .
-    Build-Rom
-    Test-Rom 'dynamic-sprite.lua'
-    & $dotnet build SnesGame.csproj -p:SnesCode=MultiBank --disable-build-servers --nologo
-    if ($LASTEXITCODE) { throw 'Multi-bank dynamic sprite build failed' }
-    Test-Rom 'dynamic-sprite.lua'
-    Remove-Item -LiteralPath dynamic-sprite.lua, dynamic-frames.png
-    Write-Host 'Dynamic sprites: frames, copies, mirrored drawing and full queue verified in VRAM and OAM, single and multi-bank.'
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Debugger/MesenLabels.cs.txt"))
-    # Add's parameters may share their addresses with other frames: take their labels from the file.
-    function Test-Labels($properties) {
-        & $dotnet build SnesGame.csproj @properties --disable-build-servers --nologo
-        if ($LASTEXITCODE) { throw "Debugger labels build failed: $properties" }
-        $mlb = Get-Content 'bin/Debug/net10.0/SnesGame.mlb'
-        $lua = [IO.File]::ReadAllText("$PSScriptRoot/Debugger/mesen-labels.lua")
-        foreach ($name in 'amount','bonus','total') {
-            $line = $mlb | Where-Object { $f = $_.Split(':', 4); $f.Count -eq 4 -and ($f[3] -split '\\n') -contains "Game.Add.$name" } | Select-Object -First 1
-            if (-not $line) { throw "No debugger label for Game.Add.$name" }
-            $lua = $lua.Replace("`"$($name.ToUpperInvariant())`"", "`"$($line.Split(':')[2])`"")
-        }
-        [IO.File]::WriteAllText("$project/mesen-labels.lua", $lua)
-        Test-Rom 'mesen-labels.lua'
-    }
-    Test-Labels @()
-    Test-Labels @('-p:SnesCode=MultiBank')
-    Test-Labels @('-p:SnesCartridge=HiROM', '-p:SnesCode=MultiBank')
-    Remove-Item -LiteralPath mesen-labels.lua
-    Write-Host 'Debugger labels: Mesen loads SnesGame.mlb, stops at a method by name and reads parameters and static fields by name, LoROM, multi-bank and HiROM.'
-    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Compiler\Integers.cs.txt"))
-    Copy-Item "$PSScriptRoot\Compiler\integers.lua" integers.lua
-    Build-Rom
-    Test-Rom 'integers.lua'
-    & $dotnet build SnesGame.csproj -p:SnesCartridge=LoROM-FastROM --disable-build-servers --nologo
-    if ($LASTEXITCODE) { throw 'FastROM build failed' }
-    $fastRom = [IO.File]::ReadAllBytes("$project\bin\Debug\net10.0\SnesGame.sfc")
-    if ($fastRom[0x7fd5] -ne 0x30) { throw 'Expected a FastROM LoROM header' }
-    Test-Rom 'integers.lua'
-    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Compiler\RamArrays.cs.txt"))
-    Copy-Item "$PSScriptRoot\Compiler\ram-arrays.lua" ram-arrays.lua
-    Build-Rom
-    Test-Rom 'ram-arrays.lua'
-    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Graphics\Tilemap.cs.txt"))
-    Copy-Item "$PSScriptRoot\Graphics\tilemap.lua" tilemap.lua
-    Build-Rom
-    Test-Rom 'tilemap.lua'
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/TextNumber.cs.txt"))
-    Copy-Item "$PSScriptRoot/Graphics/text-number.lua" .
-    Build-Rom
-    Test-Rom 'text-number.lua'
-    Copy-Item "$PSScriptRoot/Graphics/window-font.png","$PSScriptRoot/Graphics/text-window.lua" .
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/TextWindow.cs.txt"))
-    Build-Rom
-    Test-Rom 'text-window.lua'
-    & "$PSScriptRoot/Storage/TestSram.ps1" -Mesen $Mesen -Project $project
-    Copy-Item "$PSScriptRoot/Graphics/latin.charset" font.charset
-    Copy-Item "$PSScriptRoot/Graphics/latin-font.png","$PSScriptRoot/Graphics/latin-window.lua" .
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/LatinWindow.cs.txt"))
-    Build-Rom
-    Test-Rom 'latin-window.lua'
-    New-Item -ItemType Directory -Path "$project/Dialogues" | Out-Null
-    Copy-Item "$PSScriptRoot/Graphics/story.messages.json" "$project/Dialogues"
-    Copy-Item "$PSScriptRoot/Graphics/message-catalog.lua" .
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/MessageCatalog.cs.txt"))
-    Build-Rom
-    Test-Rom 'message-catalog.lua'
-    Copy-Item "$PSScriptRoot/Graphics/progressive-text.lua" .
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/ProgressiveText.cs.txt"))
-    Build-Rom
-    Test-Rom 'progressive-text.lua'
-    Copy-Item "$PSScriptRoot/Graphics/choice.messages.json" "$project/Dialogues"
-    Copy-Item "$PSScriptRoot/Graphics/latin-bold.png","$PSScriptRoot/Graphics/dialogue-choice.lua" .
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/DialogueChoice.cs.txt"))
-    Build-Rom
-    Test-Rom 'dialogue-choice.lua'
-    Remove-Item -LiteralPath "$project/font.charset"
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/ScreenFade.cs.txt"))
-    Copy-Item "$PSScriptRoot/Graphics/screen-fade.lua" .
-    Build-Rom
-    Test-Rom 'screen-fade.lua'
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/ButtonRepeat.cs.txt"))
-    Copy-Item "$PSScriptRoot/Gameplay/button-repeat.lua" .
-    Build-Rom
-    Test-Rom 'button-repeat.lua'
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/InputActions.cs.txt"))
-    Copy-Item "$PSScriptRoot/Gameplay/input-actions.lua" .
-    Build-Rom
-    Test-Rom 'input-actions.lua'
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/SnesMouse.cs.txt"))
-    Copy-Item "$PSScriptRoot/Gameplay/snes-mouse.lua" .
-    Build-Rom
-    Test-Rom 'snes-mouse.lua'
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/Camera2D.cs.txt"))
-    Copy-Item "$PSScriptRoot/Gameplay/camera2d.lua" .
-    Build-Rom
-    Test-Rom 'camera2d.lua'
-    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Gameplay\ActiveArea.cs.txt"))
+    # Shared by several sections, so that each one can run alone.
     Copy-Item "$PSScriptRoot\Shared\success-marker.lua" success-marker.lua
-    Build-Rom
-    Test-Rom 'success-marker.lua'
-    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Gameplay\GameRandom.cs.txt"))
-    Build-Rom
-    Test-Rom 'success-marker.lua'
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/IndexPool.cs.txt"))
-    Build-Rom
-    Test-Rom 'success-marker.lua'
-    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Gameplay\CollisionGroup.cs.txt"))
-    Build-Rom
-    Test-Rom 'success-marker.lua'
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/CollisionGrid.cs.txt"))
-    Copy-Item "$PSScriptRoot/Gameplay/CollisionGrid.ldtk" .
-    Build-Rom
-    Test-Rom 'success-marker.lua'
-    # 128 columns put row 256 (bytes) or row 128 (words) in the next LoROM bank.
-    $pathLayers = foreach ($value in 1, 256) {
-        $pathCells = [int[]]::new(128 * 258)
-        $boundaryRow = if ($value -eq 1) { 256 } else { 128 }
-        $pathCells[$boundaryRow * 128 + 1] = $value
-        @{ __identifier = "Cells$value"; __type = 'IntGrid'; __gridSize = 8
-           __cWid = 128; __cHei = 258; intGridCsv = $pathCells }
+    New-Item -ItemType Directory -Path "$project/Dialogues" | Out-Null
+    Copy-Item "$PSScriptRoot/Graphics/window-font.png" .
+    Section 'resources' {
+        & "$PSScriptRoot/Compiler/ResourceSize.ps1" SnesGame.csproj
     }
-    $pathMap = @{ levels = @(@{ identifier = 'Room'; layerInstances = $pathLayers }) }
-    [IO.File]::WriteAllText("$project/BankedPath.ldtk", ($pathMap | ConvertTo-Json -Depth 7 -Compress))
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/SpecializedCollisions.cs.txt"))
-    Build-Rom
-    Test-Rom 'success-marker.lua'
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/Subpixel.cs.txt"))
-    Build-Rom
-    Test-Rom 'success-marker.lua'
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/SpriteLoad.cs.txt"))
-    $monitor = [IO.File]::ReadAllText("$root/Tools/Mesen/SpriteLoad.lua")
-    $checks = [IO.File]::ReadAllText("$PSScriptRoot/Graphics/sprite-load.lua")
-    [IO.File]::WriteAllText("$project/sprite-load.lua", $monitor + [Environment]::NewLine + $checks)
-    Build-Rom
-    Test-Rom 'sprite-load.lua'
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/VideoScene.cs.txt"))
-    Copy-Item "$PSScriptRoot/Graphics/video-scene.lua" .
-    Build-Rom
-    Test-Rom 'video-scene.lua'
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/SpriteTileMemory.cs.txt"))
-    Build-Rom
-    Test-Rom 'success-marker.lua'
-    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Graphics\SpriteFrames.cs.txt"))
-    Build-Rom
-    Test-Rom 'success-marker.lua'
-    # The multi-bank calling convention pushes a three-byte return address.
-    & $dotnet build SnesGame.csproj -p:SnesCode=MultiBank --disable-build-servers --nologo
-    if ($LASTEXITCODE) { throw 'Multi-bank sprite range build failed' }
-    Test-Rom 'success-marker.lua'
-
-    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\LDtk\LdtkFields.cs.txt"))
-    Copy-Item "$PSScriptRoot\LDtk\LdtkFields.ldtk" Fixture.ldtk
-    Copy-Item "$PSScriptRoot\LDtk\LdtkTiles.ldtk" Tiles.ldtk
-    Copy-Item "$PSScriptRoot\LDtk\SparseAtlas.png" Resources
-    Copy-Item "$PSScriptRoot\LDtk\ldtk-fields.lua" ldtk-fields.lua
-    Build-Rom
-    Test-Rom 'ldtk-fields.lua'
-    Copy-Item "$PSScriptRoot/LDtk/Composition.json" Composition.ldtk
-    Copy-Item "$PSScriptRoot/LDtk/ComposeBase.png","$PSScriptRoot/LDtk/ComposeTop.png" Resources
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/LDtk/Composition.cs.txt"))
-    Copy-Item "$PSScriptRoot/LDtk/composition.lua" .
-    Build-Rom
-    Test-Rom 'composition.lua'
-    Copy-Item "$PSScriptRoot/LDtk/PaletteOchre.png","$PSScriptRoot/LDtk/PaletteBlue.png" Resources
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/LDtk/PaletteGroup.cs.txt"))
-    Copy-Item "$PSScriptRoot/LDtk/palette-group.lua" .
-    Build-Rom
-    Test-Rom 'palette-group.lua'
-    & "$PSScriptRoot/LDtk/PaletteDiagnostics.ps1" SnesGame.csproj
-
-    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\LDtk\WideCells.cs.txt"))
-    Copy-Item "$PSScriptRoot\LDtk\WideCells.ldtk","$PSScriptRoot\LDtk\wide-cells.lua" .
-    Copy-Item "$PSScriptRoot\LDtk\WideCells.png" Resources
-    Build-Rom
-    Test-Rom 'wide-cells.lua'
-    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\LDtk\Stream.cs.txt"))
-    Copy-Item "$PSScriptRoot\LDtk\Stream.ldtk","$PSScriptRoot\LDtk\stream.lua" .
-    Build-Rom
-    Test-Rom 'stream.lua'
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/EditableTilemap.cs.txt"))
-    Copy-Item "$PSScriptRoot/Gameplay/editable-tilemap.lua" .
-    Build-Rom
-    Test-Rom 'editable-tilemap.lua'
-    Write-Host 'EditableTilemap: scroll, redraw and independent edits verified in VRAM.'
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/LDtk/Map2D.cs.txt"))
-    foreach ($cellSize in 8,16) {
-        & "$PSScriptRoot/LDtk/Map2D.ps1" -Path "$project/Map2D.ldtk" -Size $cellSize
-        $probe = [IO.File]::ReadAllText("$PSScriptRoot/LDtk/map-2d.lua").Replace('TILE_SIZE', [string]$cellSize)
-        [IO.File]::WriteAllText("$project/map-2d.lua", $probe)
+    Section 'players' {
+        $source = [IO.File]::ReadAllText("$project\Player.cs")
+        $pattern = 'const int Speed\s*=\s*\d+\s*;'
+        if ($source -notmatch $pattern) { throw 'Speed constant not found in Player.cs' }
+        $lua = [IO.File]::ReadAllText("$PSScriptRoot\Gameplay\two-players.lua")
+        foreach ($speed in 2,4) {
+            [IO.File]::WriteAllText("$project\Player.cs", ($source -replace $pattern,"const int Speed = $speed;"))
+            [IO.File]::WriteAllText("$project\test.lua", "local speed = $speed" + [Environment]::NewLine + $lua)
+            Build-Rom
+            Test-Rom 'test.lua'
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try { $hash = [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes("$project\bin\Debug\net10.0\SnesGame.sfc"))).Replace("-","") }
+            finally { $sha.Dispose() }
+            if ($speed -eq 2) { $original = $hash }
+            elseif ($hash -eq $original) { throw 'Same ROM after changing the speed' }
+            Write-Host "Speed $speed verified in Mesen. SHA-256 $hash"
+        }
+    }
+    Section 'mode7' {
+        Copy-Item "$PSScriptRoot/Graphics/mode7-board.bin" Resources
+        Copy-Item "$PSScriptRoot/Graphics/mode7-camera.lua" .
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/Mode7Camera.cs.txt"))
+        foreach ($region in 'PAL','NTSC') {
+            & $dotnet build SnesGame.csproj -p:SnesRegion=$region -nodeReuse:false --nologo
+            if ($LASTEXITCODE) { throw "Mode 7 camera build failed ($region)" }
+            Test-Rom 'mode7-camera.lua'
+        }
+        Copy-Item "$PSScriptRoot/Graphics/mode7-perspective.lua" .
+        # WriteAllText gives Game.cs a new timestamp, so MSBuild recompiles instead of reusing the camera test.
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/Mode7Perspective.cs.txt"))
+        foreach ($region in 'PAL','NTSC') {
+            & $dotnet build SnesGame.csproj -p:SnesRegion=$region -nodeReuse:false --nologo
+            if ($LASTEXITCODE) { throw "Mode 7 perspective build failed ($region)" }
+            Test-Rom 'mode7-perspective.lua'
+        }
+        Remove-Item -LiteralPath Resources/mode7-board.bin
+    }
+    Section 'packed-vram' {
+        # Kept out of Resources so that later tests do not embed it.
+        Copy-Item "$PSScriptRoot/Graphics/packed-vram.bin" .
+        $packedBytes = [IO.File]::ReadAllBytes("$project/packed-vram.bin") -join ','
+        [IO.File]::WriteAllText("$project/packed-vram.lua", "local expected = {$packedBytes}`n" + [IO.File]::ReadAllText("$PSScriptRoot/Graphics/packed-vram.lua"))
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/PackedVram.cs.txt"))
+        $log = & $dotnet build SnesGame.csproj -nodeReuse:false --nologo
+        if ($LASTEXITCODE) { $log; throw 'Packed VRAM build failed' }
+        if (-not ($log -match 'packed-vram\.bin: 1124 raw bytes, \d+ packed bytes')) { $log; throw 'Packed VRAM size report missing' }
+        Test-Rom 'packed-vram.lua'
+        [IO.File]::WriteAllText("$project/Game.cs", "using SuperNes;`nstatic class Game { static void Main() { string file = `"packed-vram.bin`"; Video.LoadPackedVram(file, 0x1000); } }")
+        $log = & $dotnet build SnesGame.csproj -nodeReuse:false --nologo
+        if (!$LASTEXITCODE -or -not ($log -match 'Video\.LoadPackedVram needs its file name written in the call')) { $log; throw 'Expected the packed VRAM path diagnostic' }
+        Remove-Item -LiteralPath packed-vram.bin, packed-vram.lua
+        Write-Host 'Packed VRAM: compressed, raw and partial blocks, block ranges and PNG tiles verified in VRAM.'
+    }
+    Section 'transfer-queue' {
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/TransferQueue.cs.txt"))
+        Copy-Item "$PSScriptRoot/Graphics/transfer-queue.lua" .
         Build-Rom
-        Test-Rom 'map-2d.lua'
+        Test-Rom 'transfer-queue.lua'
+        Remove-Item -LiteralPath transfer-queue.lua
+        Write-Host 'Transfer queue: refusals, capacity, budget per frame, order, palette and PNG tiles verified, DMA within vertical blank.'
     }
-    New-Item -ItemType Directory -Path "$work/Tools" | Out-Null
-    Copy-Item -LiteralPath "$root/Tools/Asar" -Destination "$work/Tools" -Recurse
-    New-Item -ItemType Directory Sounds | Out-Null
-    Copy-Item "$root\Examples\TheCrossing\Audio\impact.wav" Sounds
-    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Audio\AudioWav.cs.txt"))
-    Copy-Item "$PSScriptRoot\Audio\audio-wav.lua" audio-wav.lua
-    Build-Rom
-    Test-Rom 'audio-wav.lua'
-    Copy-Item "$PSScriptRoot\Audio\Chord.mid" Sounds
-    [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Audio\MusicChord.cs.txt"))
-    Copy-Item "$PSScriptRoot\Audio\music-chord.lua" music-chord.lua
-    Build-Rom
-    Test-Rom 'music-chord.lua'
-    Copy-Item Sounds/impact.wav Sounds/jump.wav
-    Copy-Item Sounds/impact.wav Sounds/shot.wav
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/SoundEffects.cs.txt"))
-    Copy-Item "$PSScriptRoot/Audio/sound-effects.lua" .
-    Build-Rom
-    Test-Rom 'sound-effects.lua'
-    Copy-Item Sounds/impact.wav Sounds/coin.wav
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/TwoEffects.cs.txt"))
-    foreach ($voices in 1,2) {
-        & $dotnet build SnesGame.csproj "-p:SnesSoundEffectVoices=$voices" --disable-build-servers --nologo
-        if ($LASTEXITCODE) { throw "Sound effect build failed ($voices voices)" }
-        [IO.File]::WriteAllText("$project/two-effects.lua", "local voices=$voices" + [Environment]::NewLine + [IO.File]::ReadAllText("$PSScriptRoot/Audio/two-effects.lua"))
-        Test-Rom 'two-effects.lua'
+    Section 'dynamic-sprites' {
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/DynamicSprite.cs.txt"))
+        Copy-Item "$PSScriptRoot/Graphics/dynamic-sprite.lua","$PSScriptRoot/Graphics/dynamic-frames.png" .
+        Build-Rom
+        Test-Rom 'dynamic-sprite.lua'
+        & $dotnet build SnesGame.csproj -p:SnesCode=MultiBank -nodeReuse:false --nologo
+        if ($LASTEXITCODE) { throw 'Multi-bank dynamic sprite build failed' }
+        Test-Rom 'dynamic-sprite.lua'
+        Remove-Item -LiteralPath dynamic-sprite.lua, dynamic-frames.png
+        Write-Host 'Dynamic sprites: frames, copies, mirrored drawing and full queue verified in VRAM and OAM, single and multi-bank.'
     }
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/Panning.cs.txt"))
-    Copy-Item "$PSScriptRoot/Audio/panning.lua" .
-    & $dotnet build SnesGame.csproj -p:SnesSoundEffectVoices=2 --disable-build-servers --nologo
-    if ($LASTEXITCODE) { throw 'Stereo panning ROM build failed' }
-    Test-Rom 'panning.lua'
-    Copy-Item "$PSScriptRoot/Audio/envelope-tone.wav" Sounds
-    Copy-Item "$PSScriptRoot/Audio/envelope.lua" .
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/Envelope.cs.txt"))
-    & $dotnet build SnesGame.csproj -p:SnesRegion=PAL --disable-build-servers --nologo
-    if ($LASTEXITCODE) { throw 'Envelope ROM build failed' }
-    Test-Rom 'envelope.lua'
-    & "$PSScriptRoot/Audio/WavLoop.ps1" SnesGame.csproj
-    Copy-Item "$PSScriptRoot/Audio/wav-loop.lua" .
-    Test-Rom 'wav-loop.lua'
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/GroupVolume.cs.txt"))
-    Copy-Item "$PSScriptRoot/Audio/group-volume.lua" .
-    $audioBuild = & $dotnet build SnesGame.csproj -p:SnesRegion=PAL --disable-build-servers --nologo
-    if ($LASTEXITCODE) { throw ($audioBuild -join [Environment]::NewLine) }
-    $report = @($audioBuild | Select-String 'Audio RAM: (\d+)/65536 bytes allocated, (\d+) free')
-    if ($report.Count -ne 1) { throw 'Expected one audio RAM budget' }
-    $numbers = $report[0].Matches[0].Groups
-    if ([int]$numbers[1].Value + [int]$numbers[2].Value -ne 65536) { throw 'Incorrect audio RAM total' }
-    Test-Rom 'group-volume.lua'
-    foreach ($room in 'A','B') {
-        Copy-Item "$PSScriptRoot/Audio/scene-$($room.ToLowerInvariant()).wav" "Sounds/$room.wav"
-        Copy-Item "$PSScriptRoot/Audio/Chord.mid" "Sounds/$room.mid"
-        ConvertTo-Json -InputObject @("$room.wav") -Compress | Set-Content "Sounds/$room.audio.json"
-        ConvertTo-Json -InputObject @(@{ Wave="$room.wav"; Root=60 }) -Compress | Set-Content "Sounds/$room.bank.json"
+    Section 'labels' {
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Debugger/MesenLabels.cs.txt"))
+        # Add's parameters may share their addresses with other frames: take their labels from the file.
+        function Test-Labels($properties) {
+            & $dotnet build SnesGame.csproj @properties -nodeReuse:false --nologo
+            if ($LASTEXITCODE) { throw "Debugger labels build failed: $properties" }
+            $mlb = Get-Content 'bin/Debug/net10.0/SnesGame.mlb'
+            $lua = [IO.File]::ReadAllText("$PSScriptRoot/Debugger/mesen-labels.lua")
+            foreach ($name in 'amount','bonus','total') {
+                $line = $mlb | Where-Object { $f = $_.Split(':', 4); $f.Count -eq 4 -and ($f[3] -split '\\n') -contains "Game.Add.$name" } | Select-Object -First 1
+                if (-not $line) { throw "No debugger label for Game.Add.$name" }
+                $lua = $lua.Replace("`"$($name.ToUpperInvariant())`"", "`"$($line.Split(':')[2])`"")
+            }
+            [IO.File]::WriteAllText("$project/mesen-labels.lua", $lua)
+            Test-Rom 'mesen-labels.lua'
+        }
+        Test-Labels @()
+        Test-Labels @('-p:SnesCode=MultiBank')
+        Test-Labels @('-p:SnesCartridge=HiROM', '-p:SnesCode=MultiBank')
+        Remove-Item -LiteralPath mesen-labels.lua
+        Write-Host 'Debugger labels: Mesen loads SnesGame.mlb, stops at a method by name and reads parameters and static fields by name, LoROM, multi-bank and HiROM.'
     }
-    Copy-Item "$PSScriptRoot/Audio/scene-banks.lua" .
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/SceneBanks.cs.txt"))
-    & $dotnet build SnesGame.csproj -p:SnesRegion=PAL --disable-build-servers --nologo
-    if ($LASTEXITCODE) { throw 'Scene bank ROM build failed' }
-    # The budget report counts every part of the cartridge and keeps the fullest audio bank.
-    $budget = Get-Content 'obj/Debug/net10.0/snes-budget.json' -Raw | ConvertFrom-Json
-    $parts = $budget.rom.parts
-    $partsSum = $parts.code + $parts.graphics + $parts.levels + $parts.audio + $parts.text + $parts.other
-    if ($budget.version -ne 1 -or $budget.region -ne 'PAL' -or $budget.rom.used -ne $partsSum -or $parts.code -le 0 -or $parts.audio -le 0 `
-        -or $budget.rom.size -ne (Get-Item 'bin/Debug/net10.0/SnesGame.sfc').Length -or $budget.audio.banks -lt 3 `
-        -or $budget.audio.used -gt 65536 -or $budget.variables.used -le 0 -or $budget.variables.used -gt $budget.variables.limit `
-        -or $budget.stack.used -le 0 -or $budget.stack.used -gt $budget.stack.limit) {
-        throw "Inconsistent budget report.`n$(Get-Content 'obj/Debug/net10.0/snes-budget.json' -Raw)"
+    Section 'integers' {
+        [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Compiler\Integers.cs.txt"))
+        Copy-Item "$PSScriptRoot\Compiler\integers.lua" integers.lua
+        Build-Rom
+        Test-Rom 'integers.lua'
+        & $dotnet build SnesGame.csproj -p:SnesCartridge=LoROM-FastROM -nodeReuse:false --nologo
+        if ($LASTEXITCODE) { throw 'FastROM build failed' }
+        $fastRom = [IO.File]::ReadAllBytes("$project\bin\Debug\net10.0\SnesGame.sfc")
+        if ($fastRom[0x7fd5] -ne 0x30) { throw 'Expected a FastROM LoROM header' }
+        Test-Rom 'integers.lua'
+        [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Compiler\RamArrays.cs.txt"))
+        Copy-Item "$PSScriptRoot\Compiler\ram-arrays.lua" ram-arrays.lua
+        Build-Rom
+        Test-Rom 'ram-arrays.lua'
+        Write-Host '32-bit integers, division, arrays, static fields, virtual calls and allocations verified.'
     }
-    Test-Rom 'scene-banks.lua'
-    Write-Host '32-bit integers, division, arrays, static fields, virtual calls and allocations verified.'
-    [IO.File]::WriteAllText("$project\Game.cs", 'class Game { static void Main() => System.Console.WriteLine("PC"); }')
-    $diagnostic = & $dotnet build SnesGame.csproj --disable-build-servers --nologo
-    if ($LASTEXITCODE -eq 0 -or ($diagnostic -join ' ') -notmatch 'Game.Main, IL_[0-9A-F]+') {
-        throw 'Expected an IL diagnostic for the program outside the profile.'
+    Section 'tilemap' {
+        [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Graphics\Tilemap.cs.txt"))
+        Copy-Item "$PSScriptRoot\Graphics\tilemap.lua" tilemap.lua
+        Build-Rom
+        Test-Rom 'tilemap.lua'
     }
-    if (($diagnostic -join ' ') -notmatch 'Game\.cs\(1,\d+\): error SNES010: \.NET function not available on the Super NES: Console\.WriteLine') {
-        throw "Expected diagnostic SNES010 on line 1 of Game.cs.`n$($diagnostic -join "`n")"
+    Section 'text' {
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/TextNumber.cs.txt"))
+        Copy-Item "$PSScriptRoot/Graphics/text-number.lua" .
+        Build-Rom
+        Test-Rom 'text-number.lua'
+        Copy-Item "$PSScriptRoot/Graphics/window-font.png","$PSScriptRoot/Graphics/text-window.lua" .
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/TextWindow.cs.txt"))
+        Build-Rom
+        Test-Rom 'text-window.lua'
     }
-    if (($diagnostic -join ' ') -match 'error SNES001') {
-        throw 'The located diagnostic must not be repeated as SNES001.'
+    Section 'sram' {
+        & "$PSScriptRoot/Storage/TestSram.ps1" -Mesen $Mesen -Project $project
     }
-    # A refused local type is reported where the local is used, not at the call in Main.
-    [IO.File]::WriteAllText("$project\Game.cs", "class Game`n{`n    static int x;`n    static void Main() { Move(); }`n    static void Move() { float speed = 1.5f; x = (int)speed; }`n}`n")
-    $diagnostic = & $dotnet build SnesGame.csproj --disable-build-servers --nologo
-    if ($LASTEXITCODE -eq 0 -or ($diagnostic -join ' ') -notmatch 'Game\.cs\(5,\d+\): error SNES011: Type not available on the Super NES: float \(Game\.Move') {
-        throw "Expected diagnostic SNES011 on line 5 of Game.cs.`n$($diagnostic -join "`n")"
+    Section 'text' {
+        Copy-Item "$PSScriptRoot/Graphics/latin.charset" font.charset
+        Copy-Item "$PSScriptRoot/Graphics/latin-font.png","$PSScriptRoot/Graphics/latin-window.lua" .
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/LatinWindow.cs.txt"))
+        Build-Rom
+        Test-Rom 'latin-window.lua'
+        Copy-Item "$PSScriptRoot/Graphics/story.messages.json" "$project/Dialogues"
+        Copy-Item "$PSScriptRoot/Graphics/message-catalog.lua" .
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/MessageCatalog.cs.txt"))
+        Build-Rom
+        Test-Rom 'message-catalog.lua'
+        Copy-Item "$PSScriptRoot/Graphics/progressive-text.lua" .
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/ProgressiveText.cs.txt"))
+        Build-Rom
+        Test-Rom 'progressive-text.lua'
+        Copy-Item "$PSScriptRoot/Graphics/choice.messages.json" "$project/Dialogues"
+        Copy-Item "$PSScriptRoot/Graphics/latin-bold.png","$PSScriptRoot/Graphics/dialogue-choice.lua" .
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/DialogueChoice.cs.txt"))
+        Build-Rom
+        Test-Rom 'dialogue-choice.lua'
+        Remove-Item -LiteralPath "$project/font.charset"
     }
-    Write-Host 'Instruction outside the profile refused at its C# line, with its error code, method and IL position.'
+    Section 'screen-fade' {
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/ScreenFade.cs.txt"))
+        Copy-Item "$PSScriptRoot/Graphics/screen-fade.lua" .
+        Build-Rom
+        Test-Rom 'screen-fade.lua'
+    }
+    Section 'input' {
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/ButtonRepeat.cs.txt"))
+        Copy-Item "$PSScriptRoot/Gameplay/button-repeat.lua" .
+        Build-Rom
+        Test-Rom 'button-repeat.lua'
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/InputActions.cs.txt"))
+        Copy-Item "$PSScriptRoot/Gameplay/input-actions.lua" .
+        Build-Rom
+        Test-Rom 'input-actions.lua'
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/SnesMouse.cs.txt"))
+        Copy-Item "$PSScriptRoot/Gameplay/snes-mouse.lua" .
+        Build-Rom
+        Test-Rom 'snes-mouse.lua'
+    }
+    Section 'gameplay' {
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/Camera2D.cs.txt"))
+        Copy-Item "$PSScriptRoot/Gameplay/camera2d.lua" .
+        Build-Rom
+        Test-Rom 'camera2d.lua'
+        [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Gameplay\ActiveArea.cs.txt"))
+        Build-Rom
+        Test-Rom 'success-marker.lua'
+        [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Gameplay\GameRandom.cs.txt"))
+        Build-Rom
+        Test-Rom 'success-marker.lua'
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/IndexPool.cs.txt"))
+        Build-Rom
+        Test-Rom 'success-marker.lua'
+        [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Gameplay\CollisionGroup.cs.txt"))
+        Build-Rom
+        Test-Rom 'success-marker.lua'
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/CollisionGrid.cs.txt"))
+        Copy-Item "$PSScriptRoot/Gameplay/CollisionGrid.ldtk" .
+        Build-Rom
+        Test-Rom 'success-marker.lua'
+        # 128 columns put row 256 (bytes) or row 128 (words) in the next LoROM bank.
+        $pathLayers = foreach ($value in 1, 256) {
+            $pathCells = [int[]]::new(128 * 258)
+            $boundaryRow = if ($value -eq 1) { 256 } else { 128 }
+            $pathCells[$boundaryRow * 128 + 1] = $value
+            @{ __identifier = "Cells$value"; __type = 'IntGrid'; __gridSize = 8
+               __cWid = 128; __cHei = 258; intGridCsv = $pathCells }
+        }
+        $pathMap = @{ levels = @(@{ identifier = 'Room'; layerInstances = $pathLayers }) }
+        [IO.File]::WriteAllText("$project/BankedPath.ldtk", ($pathMap | ConvertTo-Json -Depth 7 -Compress))
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/SpecializedCollisions.cs.txt"))
+        Build-Rom
+        Test-Rom 'success-marker.lua'
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/Subpixel.cs.txt"))
+        Build-Rom
+        Test-Rom 'success-marker.lua'
+    }
+    Section 'sprites' {
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/SpriteLoad.cs.txt"))
+        $monitor = [IO.File]::ReadAllText("$root/Tools/Mesen/SpriteLoad.lua")
+        $checks = [IO.File]::ReadAllText("$PSScriptRoot/Graphics/sprite-load.lua")
+        [IO.File]::WriteAllText("$project/sprite-load.lua", $monitor + [Environment]::NewLine + $checks)
+        Build-Rom
+        Test-Rom 'sprite-load.lua'
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/VideoScene.cs.txt"))
+        Copy-Item "$PSScriptRoot/Graphics/video-scene.lua" .
+        Build-Rom
+        Test-Rom 'video-scene.lua'
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/SpriteTileMemory.cs.txt"))
+        Build-Rom
+        Test-Rom 'success-marker.lua'
+        [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Graphics\SpriteFrames.cs.txt"))
+        Build-Rom
+        Test-Rom 'success-marker.lua'
+        # The multi-bank calling convention pushes a three-byte return address.
+        & $dotnet build SnesGame.csproj -p:SnesCode=MultiBank -nodeReuse:false --nologo
+        if ($LASTEXITCODE) { throw 'Multi-bank sprite range build failed' }
+        Test-Rom 'success-marker.lua'
+    }
+    Section 'ldtk' {
+        [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\LDtk\LdtkFields.cs.txt"))
+        Copy-Item "$PSScriptRoot\LDtk\LdtkFields.ldtk" Fixture.ldtk
+        Copy-Item "$PSScriptRoot\LDtk\LdtkTiles.ldtk" Tiles.ldtk
+        Copy-Item "$PSScriptRoot\LDtk\SparseAtlas.png" Resources
+        Copy-Item "$PSScriptRoot\LDtk\ldtk-fields.lua" ldtk-fields.lua
+        Build-Rom
+        Test-Rom 'ldtk-fields.lua'
+        Copy-Item "$PSScriptRoot/LDtk/Composition.json" Composition.ldtk
+        Copy-Item "$PSScriptRoot/LDtk/ComposeBase.png","$PSScriptRoot/LDtk/ComposeTop.png" Resources
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/LDtk/Composition.cs.txt"))
+        Copy-Item "$PSScriptRoot/LDtk/composition.lua" .
+        Build-Rom
+        Test-Rom 'composition.lua'
+        Copy-Item "$PSScriptRoot/LDtk/PaletteOchre.png","$PSScriptRoot/LDtk/PaletteBlue.png" Resources
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/LDtk/PaletteGroup.cs.txt"))
+        Copy-Item "$PSScriptRoot/LDtk/palette-group.lua" .
+        Build-Rom
+        Test-Rom 'palette-group.lua'
+        & "$PSScriptRoot/LDtk/PaletteDiagnostics.ps1" SnesGame.csproj
+
+        [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\LDtk\WideCells.cs.txt"))
+        Copy-Item "$PSScriptRoot\LDtk\WideCells.ldtk","$PSScriptRoot\LDtk\wide-cells.lua" .
+        Copy-Item "$PSScriptRoot\LDtk\WideCells.png" Resources
+        Build-Rom
+        Test-Rom 'wide-cells.lua'
+        [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\LDtk\Stream.cs.txt"))
+        Copy-Item "$PSScriptRoot\LDtk\Stream.ldtk","$PSScriptRoot\LDtk\stream.lua" .
+        Build-Rom
+        Test-Rom 'stream.lua'
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/EditableTilemap.cs.txt"))
+        Copy-Item "$PSScriptRoot/Gameplay/editable-tilemap.lua" .
+        Build-Rom
+        Test-Rom 'editable-tilemap.lua'
+        Write-Host 'EditableTilemap: scroll, redraw and independent edits verified in VRAM.'
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/LDtk/Map2D.cs.txt"))
+        foreach ($cellSize in 8,16) {
+            & "$PSScriptRoot/LDtk/Map2D.ps1" -Path "$project/Map2D.ldtk" -Size $cellSize
+            $probe = [IO.File]::ReadAllText("$PSScriptRoot/LDtk/map-2d.lua").Replace('TILE_SIZE', [string]$cellSize)
+            [IO.File]::WriteAllText("$project/map-2d.lua", $probe)
+            Build-Rom
+            Test-Rom 'map-2d.lua'
+        }
+    }
+    Section 'audio' {
+        New-Item -ItemType Directory -Path "$work/Tools" | Out-Null
+        Copy-Item -LiteralPath "$root/Tools/Asar" -Destination "$work/Tools" -Recurse
+        New-Item -ItemType Directory Sounds | Out-Null
+        Copy-Item "$root\Examples\TheCrossing\Audio\impact.wav" Sounds
+        [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Audio\AudioWav.cs.txt"))
+        Copy-Item "$PSScriptRoot\Audio\audio-wav.lua" audio-wav.lua
+        Build-Rom
+        Test-Rom 'audio-wav.lua'
+        Copy-Item "$PSScriptRoot\Audio\Chord.mid" Sounds
+        [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Audio\MusicChord.cs.txt"))
+        Copy-Item "$PSScriptRoot\Audio\music-chord.lua" music-chord.lua
+        Build-Rom
+        Test-Rom 'music-chord.lua'
+        Copy-Item Sounds/impact.wav Sounds/jump.wav
+        Copy-Item Sounds/impact.wav Sounds/shot.wav
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/SoundEffects.cs.txt"))
+        Copy-Item "$PSScriptRoot/Audio/sound-effects.lua" .
+        Build-Rom
+        Test-Rom 'sound-effects.lua'
+        Copy-Item Sounds/impact.wav Sounds/coin.wav
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/TwoEffects.cs.txt"))
+        foreach ($voices in 1,2) {
+            & $dotnet build SnesGame.csproj "-p:SnesSoundEffectVoices=$voices" -nodeReuse:false --nologo
+            if ($LASTEXITCODE) { throw "Sound effect build failed ($voices voices)" }
+            [IO.File]::WriteAllText("$project/two-effects.lua", "local voices=$voices" + [Environment]::NewLine + [IO.File]::ReadAllText("$PSScriptRoot/Audio/two-effects.lua"))
+            Test-Rom 'two-effects.lua'
+        }
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/Panning.cs.txt"))
+        Copy-Item "$PSScriptRoot/Audio/panning.lua" .
+        & $dotnet build SnesGame.csproj -p:SnesSoundEffectVoices=2 -nodeReuse:false --nologo
+        if ($LASTEXITCODE) { throw 'Stereo panning ROM build failed' }
+        Test-Rom 'panning.lua'
+        Copy-Item "$PSScriptRoot/Audio/envelope-tone.wav" Sounds
+        Copy-Item "$PSScriptRoot/Audio/envelope.lua" .
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/Envelope.cs.txt"))
+        & $dotnet build SnesGame.csproj -p:SnesRegion=PAL -nodeReuse:false --nologo
+        if ($LASTEXITCODE) { throw 'Envelope ROM build failed' }
+        Test-Rom 'envelope.lua'
+        & "$PSScriptRoot/Audio/WavLoop.ps1" SnesGame.csproj
+        Copy-Item "$PSScriptRoot/Audio/wav-loop.lua" .
+        Test-Rom 'wav-loop.lua'
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/GroupVolume.cs.txt"))
+        Copy-Item "$PSScriptRoot/Audio/group-volume.lua" .
+        $audioBuild = & $dotnet build SnesGame.csproj -p:SnesRegion=PAL -nodeReuse:false --nologo
+        if ($LASTEXITCODE) { throw ($audioBuild -join [Environment]::NewLine) }
+        $report = @($audioBuild | Select-String 'Audio RAM: (\d+)/65536 bytes allocated, (\d+) free')
+        if ($report.Count -ne 1) { throw 'Expected one audio RAM budget' }
+        $numbers = $report[0].Matches[0].Groups
+        if ([int]$numbers[1].Value + [int]$numbers[2].Value -ne 65536) { throw 'Incorrect audio RAM total' }
+        Test-Rom 'group-volume.lua'
+        foreach ($room in 'A','B') {
+            Copy-Item "$PSScriptRoot/Audio/scene-$($room.ToLowerInvariant()).wav" "Sounds/$room.wav"
+            Copy-Item "$PSScriptRoot/Audio/Chord.mid" "Sounds/$room.mid"
+            ConvertTo-Json -InputObject @("$room.wav") -Compress | Set-Content "Sounds/$room.audio.json"
+            ConvertTo-Json -InputObject @(@{ Wave="$room.wav"; Root=60 }) -Compress | Set-Content "Sounds/$room.bank.json"
+        }
+        Copy-Item "$PSScriptRoot/Audio/scene-banks.lua" .
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/SceneBanks.cs.txt"))
+        & $dotnet build SnesGame.csproj -p:SnesRegion=PAL -nodeReuse:false --nologo
+        if ($LASTEXITCODE) { throw 'Scene bank ROM build failed' }
+        # The budget report counts every part of the cartridge and keeps the fullest audio bank.
+        $budget = Get-Content 'obj/Debug/net10.0/snes-budget.json' -Raw | ConvertFrom-Json
+        $parts = $budget.rom.parts
+        $partsSum = $parts.code + $parts.graphics + $parts.levels + $parts.audio + $parts.text + $parts.other
+        if ($budget.version -ne 1 -or $budget.region -ne 'PAL' -or $budget.rom.used -ne $partsSum -or $parts.code -le 0 -or $parts.audio -le 0 `
+            -or $budget.rom.size -ne (Get-Item 'bin/Debug/net10.0/SnesGame.sfc').Length -or $budget.audio.banks -lt 3 `
+            -or $budget.audio.used -gt 65536 -or $budget.variables.used -le 0 -or $budget.variables.used -gt $budget.variables.limit `
+            -or $budget.stack.used -le 0 -or $budget.stack.used -gt $budget.stack.limit) {
+            throw "Inconsistent budget report.`n$(Get-Content 'obj/Debug/net10.0/snes-budget.json' -Raw)"
+        }
+        Test-Rom 'scene-banks.lua'
+    }
+    Section 'diagnostics' {
+        [IO.File]::WriteAllText("$project\Game.cs", 'class Game { static void Main() => System.Console.WriteLine("PC"); }')
+        $diagnostic = & $dotnet build SnesGame.csproj -nodeReuse:false --nologo
+        if ($LASTEXITCODE -eq 0 -or ($diagnostic -join ' ') -notmatch 'Game.Main, IL_[0-9A-F]+') {
+            throw 'Expected an IL diagnostic for the program outside the profile.'
+        }
+        if (($diagnostic -join ' ') -notmatch 'Game\.cs\(1,\d+\): error SNES010: \.NET function not available on the Super NES: Console\.WriteLine') {
+            throw "Expected diagnostic SNES010 on line 1 of Game.cs.`n$($diagnostic -join "`n")"
+        }
+        if (($diagnostic -join ' ') -match 'error SNES001') {
+            throw 'The located diagnostic must not be repeated as SNES001.'
+        }
+        # A refused local type is reported where the local is used, not at the call in Main.
+        [IO.File]::WriteAllText("$project\Game.cs", "class Game`n{`n    static int x;`n    static void Main() { Move(); }`n    static void Move() { float speed = 1.5f; x = (int)speed; }`n}`n")
+        $diagnostic = & $dotnet build SnesGame.csproj -nodeReuse:false --nologo
+        if ($LASTEXITCODE -eq 0 -or ($diagnostic -join ' ') -notmatch 'Game\.cs\(5,\d+\): error SNES011: Type not available on the Super NES: float \(Game\.Move') {
+            throw "Expected diagnostic SNES011 on line 5 of Game.cs.`n$($diagnostic -join "`n")"
+        }
+        Write-Host 'Instruction outside the profile refused at its C# line, with its error code, method and IL position.'
+    }
+    if ($filter -and -not $script:ran) { throw "No test section matches '$($filter -join ' ')'. Sections: $($script:sections -join ', ')" }
     $success = $true
 }
 finally {

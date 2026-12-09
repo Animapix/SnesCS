@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 $session = [guid]::NewGuid().ToString('N')
 function Build-TestRom($source, $profile, $label) {
     [IO.File]::WriteAllText("$Project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/$source.cs.txt"))
-    & dotnet build "$Project/SnesGame.csproj" "-p:SnesCartridge=$profile" --disable-build-servers --nologo
+    & dotnet build "$Project/SnesGame.csproj" "-p:SnesCartridge=$profile" -nodeReuse:false --nologo
     if ($LASTEXITCODE) { throw "Failed to build $source ($profile)" }
     Copy-Item "$Project/bin/Debug/net10.0/SnesGame.sfc" "$Project/$label-$session.sfc"
 }

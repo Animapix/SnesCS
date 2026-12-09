@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+#nullable enable
 namespace SuperNes;
 
 /// <summary>A sprite sheet that keeps a single frame in VRAM. Draw sends the requested frame through the transfer queue when it changes.</summary>

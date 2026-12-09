@@ -29,7 +29,7 @@ sealed partial class Translator
         return true;
     }
 
-    string? dynamicDraw;
+    string dynamicDraw;
 
     // DynamicSprite.Draw at the call site: one native routine checks the frame, queues the
     // block of a new frame, then writes the OAM entry with the one-frame SpriteImage.

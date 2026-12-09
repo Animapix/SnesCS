@@ -20,9 +20,17 @@ if errorlevel 1 goto failed
 start "" "%emu%" "%game%\bin\Debug\net10.0\%assembly%.sfc"
 goto done
 :tests
+rem Words after "test" pick sections by name, for example: Run.cmd test labels sprites
+set "only="
+:only
+shift
+if "%~1"=="" goto run_tests
+set "only=%only% %~1"
+goto only
+:run_tests
 call :mesen
 if errorlevel 1 goto failed
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%CD%\Tests\TestSdk.ps1" -Mesen "%emu%"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%CD%\Tests\TestSdk.ps1" -Mesen "%emu%" -Only "%only%"
 if errorlevel 1 goto failed
 goto done
 :bench

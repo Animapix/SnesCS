@@ -76,7 +76,15 @@ On Windows, with Mesen 2 installed, run these commands from the root of the repo
 .\Scripts\Run.cmd suite
 ```
 
-`test` checks the SDK and the compiler diagnostics. `suite` checks the encoding of the 256 opcodes of the 65816, then runs the examples and the cartridge tests. To include the Snes9x runs, install 64-bit Python, make the `python` command available and set `SNESCS_SNES9X` to the path of the 64-bit Snes9x libretro core before running `suite`. [Results and scope of the runs](HARDWARE-COVERAGE.md)
+`test` checks the SDK and the compiler diagnostics. It is made of named sections, and each one prints its duration. While working on one area, run only its sections by adding words of their names, then the whole set before a commit:
+
+```powershell
+.\Scripts\Run.cmd test labels sprites
+```
+
+A word picks every section whose name contains it. An unknown word lists the available sections: `resources`, `players`, `mode7`, `packed-vram`, `transfer-queue`, `dynamic-sprites`, `labels`, `integers`, `tilemap`, `text`, `sram`, `screen-fade`, `input`, `gameplay`, `sprites`, `ldtk`, `audio` and `diagnostics`.
+
+`suite` checks the encoding of the 256 opcodes of the 65816, then runs the examples and the cartridge tests. To include the Snes9x runs, install 64-bit Python, make the `python` command available and set `SNESCS_SNES9X` to the path of the 64-bit Snes9x libretro core before running `suite`. [Results and scope of the runs](HARDWARE-COVERAGE.md)
 
 ## Measure the generated code
 
