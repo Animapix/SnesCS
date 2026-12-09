@@ -913,13 +913,28 @@ Le choix se fait à la compilation et s'applique au jeu entier. Le compilateur r
 
 ### Erreurs de compilation
 
-Quand ton code utilise une construction C# que la Super NES ne peut pas exécuter, par exemple `System.Console.WriteLine` ou une méthode qui s'appelle elle-même, l'erreur `SNES002` indique le fichier et la ligne concernés :
+Quand ton code utilise une construction C# que la Super NES ne peut pas exécuter, par exemple `System.Console.WriteLine` ou un `float`, l'erreur indique le fichier et la ligne concernés :
 
 ```text
-Enemy.cs(9,13): error SNES002: Bibliothèque hors profil : System.Console.WriteLine (Enemy.Update, IL_0019, call)
+Enemy.cs(9,13): error SNES010: Fonction .NET non disponible sur Super NES : Console.WriteLine (Enemy.Update, IL_0019, call)
 ```
 
-VS Code, Rider et Visual Studio soulignent la ligne et ouvrent le fichier au clic. La fin du message, entre parenthèses, donne la méthode et la position de l'instruction dans le code compilé.
+VS Code, Rider et Visual Studio soulignent la ligne et ouvrent le fichier au clic. La fin du message, entre parenthèses, donne la méthode et la position de l'instruction dans le code compilé. Chaque famille d'erreurs a son code :
+
+| Code | Cause | Solution habituelle |
+| --- | --- | --- |
+| `SNES010` | Fonction .NET : `Console`, `Math`, `File`… | Outils du SDK, ou calcul écrit avec un `if` |
+| `SNES011` | `float`, `double`, `decimal`, `long`, `ulong` | `int`, et [Subpixel](#subpixel) pour les déplacements fins |
+| `SNES012` | Type non disponible : `List<T>`, `Random`, `char`, `struct`, interface… | Tableau de taille fixe, [GameRandom](#gamerandom), classe, méthode `virtual` |
+| `SNES013` | Lambda, `Func`, `Action`, événement | Appel direct d'une méthode |
+| `SNES014` | `try`, `catch`, `finally`, `using` | Vérifier les cas d'erreur avec des `if` |
+| `SNES015` | Méthode qui s'appelle elle-même | Boucle `for` ou `while` |
+| `SNES016` | Texte construit pendant le jeu : `+`, `$"…"`, `ToString()` | Texte fixe, puis `WriteNumber` ([Affichage numérique](#affichage-numérique)) |
+| `SNES017` | Autre opération C# non traduite | Découper la ligne en étapes plus simples |
+| `SNES018` | `Main` avec paramètres ou valeur de retour | `static void Main()` |
+| `SNES002` | Autre construction refusée | Lire le message |
+
+L'extension SnesCS pour VS Code explique chacun de ces codes au survol de la ligne soulignée et avec l'action rapide « Pourquoi cette erreur ? ».
 
 Pour retrouver la ligne, le compilateur SnesCS lit les symboles de débogage du jeu. Ils sont produits par défaut en configuration Debug. Si le projet les désactive avec `<DebugSymbols>false</DebugSymbols>`, l'erreur `SNES001` donne seulement la méthode et la position dans le code compilé. Ce réglage peut produire un code légèrement plus compact : avec les symboles, le compilateur C# conserve certaines variables locales qu'il supprimerait sinon.
 

@@ -91,19 +91,30 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (t.IsClass && t.Assembly == assembly && !t.IsGenericType && !typeof(Delegate).IsAssignableFrom(t)
             && !t.IsExplicitLayout && t.GetMethod("Finalize",
                 BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly) == null) { if(t.BaseType != typeof(object)) TypeCheck(t.BaseType!); return; }
-        throw new NotSupportedException($"Type hors du profil SNES : {t}");
+        throw ProfileCodes.TypeError(t);
     }
     Frame Register(MethodBase m)
     {
         if (frames.TryGetValue(m, out var existing)) return existing;
         TypeCheck(m.DeclaringType!);
         if (m.Module.Assembly != assembly || m.IsAbstract || m.IsGenericMethod ||
-            m.GetMethodBody() is not MethodBody body || body.ExceptionHandlingClauses.Count != 0 ||
+            m.GetMethodBody() is not MethodBody body ||
             m.GetMethodImplementationFlags().HasFlag(MethodImplAttributes.Synchronized))
             throw new NotSupportedException($"Méthode hors du profil SNES : {m}");
-        foreach (var p in m.GetParameters()) TypeCheck(p.ParameterType);
-        foreach (var v in body.LocalVariables) TypeCheck(v.LocalType);
-        if (m is MethodInfo info) TypeCheck(info.ReturnType);
+        // These refusals concern the method's own code: report them there, not at the call.
+        if (body.ExceptionHandlingClauses.Count != 0)
+            throw new SourceException(ProfileCodes.Exception, "try, catch, finally et using ne sont pas disponibles sur Super NES",
+                m, body.ExceptionHandlingClauses.Min(c => c.TryOffset));
+        try
+        {
+            foreach (var p in m.GetParameters()) TypeCheck(p.ParameterType);
+            if (m is MethodInfo info) TypeCheck(info.ReturnType);
+        }
+        catch (ProfileException error) { throw SourceException.At(error, m, -1); }
+        foreach (var v in body.LocalVariables)
+            try { TypeCheck(v.LocalType); }
+            catch (ProfileException error)
+            { throw SourceException.At(error, m, SourceLocations.FirstLocalUse(body.GetILAsByteArray()!, v.LocalIndex)); }
         int args = m.GetParameters().Length + (m.IsStatic ? 0 : 1);
         var frame = new Frame(nextFrame, args, body);
         // The native sprite-range writer uses the evaluation stack; the index pool
@@ -123,10 +134,10 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     {
         var main = assembly.EntryPoint!;
         if (!main.IsStatic || main.GetParameters().Length != 0 || Result(main))
-            throw new SourceException("Le jeu doit démarrer dans une méthode static void Main() sans paramètre. Placez le code du jeu dans cette méthode.", main, -1);
+            throw new SourceException(ProfileCodes.EntryPoint, "Le jeu doit démarrer dans une méthode static void Main() sans paramètre. Placez le code du jeu dans cette méthode.", main, -1);
         try { Register(main); }
         catch (NotSupportedException error) when (error is not SourceException)
-        { throw new SourceException(error.Message, main, -1, inner: error); }
+        { throw SourceException.At(error, main, -1); }
         rom.Label("main");
         Code($"{(parent.MultiBanque?"jsl":"jsr")} {Name(main)}|jmp stop");
         // Read only calls SDK sampling helpers. Emit it after discovering all game
@@ -166,7 +177,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         int StackBytes(MethodBase m)
         {
             if (lengths.TryGetValue(m, out int known)) return known;
-            if (!visiting.Add(m)) throw new SourceException("Appel récursif hors profil : une méthode ne peut pas s'appeler elle-même, directement ou par d'autres méthodes.", m, -1);
+            if (!visiting.Add(m)) throw new SourceException(ProfileCodes.Recursion, "Appel récursif hors profil : une méthode ne peut pas s'appeler elle-même, directement ou par d'autres méthodes.", m, -1);
             int below = calls[m].Select(StackBytes).DefaultIfEmpty().Max();
             visiting.Remove(m);
             return lengths[m] = 4 * frames[m].Body.MaxStackSize + 8 + below;
@@ -653,11 +664,11 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                         Compare("b" + n[1..], yes);
                         Constant(0); Code($"jmp {end}|{yes}:"); Constant(1); rom.Label(end);
                         break;
-                    default: throw new NotSupportedException("Instruction hors profil");
+                    default: throw ProfileCodes.InstructionError(n, m, il, (int)offset);
                 }
             }
             catch (NotSupportedException error) when (error is not SourceException)
-            { throw new SourceException(error.Message, m, (int)offset, n, error); }
+            { throw SourceException.At(error, m, (int)offset, n); }
         }
     }
     void NegateAt(int address)
@@ -873,7 +884,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             Constant(0); Code($"jmp {end}|{yes}:"); Constant(1); rom.Label(end);
             return;
         }
-        if(target.Module.Assembly!=assembly) throw new NotSupportedException($"Bibliothèque hors profil : {target.DeclaringType}.{target.Name}");
+        if(target.Module.Assembly!=assembly) throw ProfileCodes.LibraryError(target);
         if (IsCameraProjection(target))
         {
             Store(0);

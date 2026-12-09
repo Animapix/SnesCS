@@ -303,13 +303,19 @@ try {
     if ($LASTEXITCODE -eq 0 -or ($diagnostic -join ' ') -notmatch 'Game.Main, IL_[0-9A-F]+') {
         throw 'Diagnostic IL attendu pour le programme hors profil.'
     }
-    if (($diagnostic -join ' ') -notmatch 'Game\.cs\(1,\d+\): error SNES002: ') {
-        throw "Diagnostic attendu a la ligne 1 de Game.cs.`n$($diagnostic -join "`n")"
+    if (($diagnostic -join ' ') -notmatch 'Game\.cs\(1,\d+\): error SNES010: Fonction \.NET non disponible sur Super NES : Console\.WriteLine') {
+        throw "Diagnostic SNES010 attendu a la ligne 1 de Game.cs.`n$($diagnostic -join "`n")"
     }
     if (($diagnostic -join ' ') -match 'error SNES001') {
         throw 'Le diagnostic localise ne doit pas etre repete en SNES001.'
     }
-    Write-Host 'Instruction hors profil refusee a sa ligne C#, avec methode et position IL.'
+    # A refused local type is reported where the local is used, not at the call in Main.
+    [IO.File]::WriteAllText("$project\Game.cs", "class Game`n{`n    static int x;`n    static void Main() { Move(); }`n    static void Move() { float speed = 1.5f; x = (int)speed; }`n}`n")
+    $diagnostic = & $dotnet build SnesGame.csproj --disable-build-servers --nologo
+    if ($LASTEXITCODE -eq 0 -or ($diagnostic -join ' ') -notmatch 'Game\.cs\(5,\d+\): error SNES011: Type non disponible sur Super NES : float \(Game\.Move') {
+        throw "Diagnostic SNES011 attendu a la ligne 5 de Game.cs.`n$($diagnostic -join "`n")"
+    }
+    Write-Host 'Instruction hors profil refusee a sa ligne C#, avec son code d''erreur, sa methode et sa position IL.'
     $success = $true
 }
 finally {

@@ -128,7 +128,9 @@ catch (Exception error)
     // so editors underline it. Other errors are reported by CompileRom.targets.
     var source = SourceLocations.Of(error);
     string location = source == null || args.Length == 0 ? null : SourceLocations.Find(Path.GetFullPath(args[0]), source.Method, source.ILOffset);
-    if (location != null) Console.WriteLine($"{location}: error SNES002: {source.Message}");
+    if (location != null) Console.WriteLine($"{location}: error {source.Code}: {source.Message}");
     else Console.Error.WriteLine(error.Message);
+    // SNESCS_TRACE=1 prints where the compiler raised the error, for SDK development.
+    if (Environment.GetEnvironmentVariable("SNESCS_TRACE") == "1") Console.Error.WriteLine(error.ToString());
     return 1;
 }
