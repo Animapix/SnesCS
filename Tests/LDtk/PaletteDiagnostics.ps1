@@ -1,6 +1,13 @@
 param([string]$ProjectFile)
 $ErrorActionPreference = 'Stop'
-$fixture = Get-Content "$PSScriptRoot/Composition.json" -Raw | ConvertFrom-Json
+# Windows PowerShell 5.1 drops "__type" while reading JSON (a .NET Framework type hint),
+# and LDtk uses it for the layer kind. Rename it while editing, then restore it on save.
+$typeAlias = '"snescs_layer_type"'
+$fixture = (Get-Content "$PSScriptRoot/Composition.json" -Raw).Replace('"__type"', $typeAlias) | ConvertFrom-Json
+function Save-Fixture {
+    $json = ($fixture | ConvertTo-Json -Depth 40 -Compress).Replace($typeAlias, '"__type"')
+    [IO.File]::WriteAllText((Join-Path $PWD 'PaletteCheck.ldtk'), $json)
+}
 $layers = $fixture.levels[0].layerInstances
 $ochre = ($layers | Where-Object __identifier -eq Ochre).gridTiles[0]
 $blue = ($layers | Where-Object __identifier -eq Blue).gridTiles[0]
@@ -23,7 +30,7 @@ foreach ($case in @(
     $bg = "BG$($case.Bg)"
     $selection = if ($case.Bg -eq 1) { "Ochre,Blue,Plants" } else { "Ochre,Blue" }
     $key = "PaletteCheck.ldtk#Test/${bg}:$selection"
-    [IO.File]::WriteAllText((Join-Path $PWD 'PaletteCheck.ldtk'), ($fixture | ConvertTo-Json -Depth 40 -Compress))
+    Save-Fixture
     [IO.File]::WriteAllText((Join-Path $PWD 'Game.cs'), "using SuperNes; static class Game { static void Main() { new LdtkBackground(`"$key`").Draw(); } }")
     $output = & dotnet build $ProjectFile --nologo
     $expected = "${key}: $bg cell ($($case.X / 8),3), level pixel ($($case.X),24): $($case.Error)"
@@ -35,7 +42,7 @@ foreach ($case in @(
 # Keep the same tiles, cell and BG. Removing the flip leaves exactly 15 visible colors.
 $blue.f = 0
 $blue.px = @(40,24)
-[IO.File]::WriteAllText((Join-Path $PWD 'PaletteCheck.ldtk'), ($fixture | ConvertTo-Json -Depth 40 -Compress))
+Save-Fixture
 [IO.File]::WriteAllText((Join-Path $PWD 'Game.cs'), 'using SuperNes; static class Game { static void Main() { new LdtkBackground("PaletteCheck.ldtk#Test/BG1:Ochre,Blue,Plants").Draw(); } }')
 & dotnet build $ProjectFile --nologo
 if ($LASTEXITCODE) { throw 'Corrected 15-color BG1 cell failed to compile.' }
