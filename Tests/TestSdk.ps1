@@ -296,6 +296,16 @@ try {
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/SceneBanks.cs.txt"))
     & $dotnet build SnesGame.csproj -p:SnesRegion=PAL --disable-build-servers --nologo
     if ($LASTEXITCODE) { throw 'Scene bank ROM build failed' }
+    # The budget report counts every part of the cartridge and keeps the fullest audio bank.
+    $budget = Get-Content 'obj/Debug/net10.0/snes-budget.json' -Raw | ConvertFrom-Json
+    $parts = $budget.rom.parts
+    $partsSum = $parts.code + $parts.graphics + $parts.levels + $parts.audio + $parts.text + $parts.other
+    if ($budget.version -ne 1 -or $budget.region -ne 'PAL' -or $budget.rom.used -ne $partsSum -or $parts.code -le 0 -or $parts.audio -le 0 `
+        -or $budget.rom.size -ne (Get-Item 'bin/Debug/net10.0/SnesGame.sfc').Length -or $budget.audio.banks -lt 3 `
+        -or $budget.audio.used -gt 65536 -or $budget.variables.used -le 0 -or $budget.variables.used -gt $budget.variables.limit `
+        -or $budget.stack.used -le 0 -or $budget.stack.used -gt $budget.stack.limit) {
+        throw "Rapport de budget incoherent.`n$(Get-Content 'obj/Debug/net10.0/snes-budget.json' -Raw)"
+    }
     Test-Rom 'scene-banks.lua'
     Write-Host 'Entiers 32 bits, division, tableaux, champs statiques, appels virtuels et allocations valides.'
     [IO.File]::WriteAllText("$project\Game.cs", 'class Game { static void Main() => System.Console.WriteLine("PC"); }')

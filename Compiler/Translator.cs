@@ -34,8 +34,12 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         rom.Label(done);
     }
     // Frames grow up from OAM while the hardware stack grows down from $1fff.
-    const int FrameLimit = 0x1800;
-    int nextFrame = 0x0420;
+    const int FrameLimit = 0x1800, FrameStart = 0x0420;
+    int nextFrame = FrameStart;
+    /// <summary>Low WRAM used by static fields and method frames, and its limit.</summary>
+    public (int Used, int Limit) Variables => (nextFrame - FrameStart, FrameLimit - FrameStart);
+    /// <summary>Deepest hardware stack use from Main, and its limit.</summary>
+    public (int Used, int Limit) Stack { get; private set; }
     int StaticAddress(FieldInfo field)
     {
         if (!staticFields.TryGetValue(field, out int address))
@@ -182,7 +186,8 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             visiting.Remove(m);
             return lengths[m] = 4 * frames[m].Body.MaxStackSize + 8 + below;
         }
-        if (StackBytes(main) > Math.Min(4096, 0x2000 - nextFrame - 8)) throw new NotSupportedException("Pile matérielle insuffisante.");
+        Stack = (StackBytes(main), Math.Min(4096, 0x2000 - nextFrame - 8));
+        if (Stack.Used > Stack.Limit) throw new NotSupportedException("Pile matérielle insuffisante.");
     }
     static FieldInfo[] Fields(Type t)
     {

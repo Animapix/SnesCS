@@ -4,6 +4,20 @@ sealed partial class Resources
     readonly Dictionary<string,int> addresses = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string,string> namedPngs = new(StringComparer.OrdinalIgnoreCase);
     public List<byte[]> Banks { get; } = [];
+    /// <summary>ROM bytes of the resources by kind, for the budget report.</summary>
+    public Dictionary<string, int> BytesByKind { get; } = [];
+
+    static string Kind(string name)
+    {
+        string n = name.ToLowerInvariant();
+        bool Starts(params string[] prefixes) => prefixes.Any(p => n.StartsWith(p));
+        if (Starts("$audio/", "$audiofile/", "$audioname/", "$sceneaudio/", "$scene/", "$sequence/")
+            || n.EndsWith(".wav") || n.EndsWith(".mid") || n.EndsWith(".midi")) return "audio";
+        if (Starts("$ldtk") || n.Contains(".ldtk")) return "levels";
+        if (Starts("$texte/", "$chaine/", "$glyphs/", "$messages", "$nom/") || n.Contains(".messages.json")) return "text";
+        if (Starts("$backdrop", "$packed/") || n.EndsWith(".tiles") || n.EndsWith(".pal") || n.Contains(".obj") || n.EndsWith(".png")) return "graphics";
+        return "other";
+    }
     readonly Cartridge cart;
     int used=32768;
     readonly string projectDirectory;
@@ -148,6 +162,8 @@ sealed partial class Resources
         if (used + data.Length > bankSize) { Banks.Add(new byte[bankSize]); used = 0; }
         addresses.Add(name,cart.AdresseRessource(Banks.Count,used));
         data.CopyTo(Banks[^1],used); used+=data.Length;
+        string kind = Kind(name);
+        BytesByKind[kind] = BytesByKind.GetValueOrDefault(kind) + data.Length;
         return addresses[name];
     }
     readonly Dictionary<string,int> textes=new(StringComparer.Ordinal);

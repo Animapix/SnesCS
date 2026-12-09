@@ -63,6 +63,9 @@ sealed class LoRom(bool multiBanque = false)
             else Cpu65816.Assemble(this,line);
         }
     }
+    /// <summary>Code bytes of the start bank and the method sections, set by Finish.</summary>
+    public int CodeBytes { get; private set; }
+
     public byte[] Finish(Cartridge cart, string title, bool pal, List<byte[]> banks,string chipFile)
     {
         if (bytes.Count > 0x7fb0) throw new BanquePleineException();
@@ -80,6 +83,7 @@ sealed class LoRom(bool multiBanque = false)
             used+=method.bytes.Count;
         }
         if(used>cart.Limite) throw new InvalidDataException("Ressources hors de la fenêtre ROM du profil de cartouche.");
+        CodeBytes = bytes.Count + methods.Sum(m => m.bytes.Count);
         byte[] chip=File.Exists(chipFile)?File.ReadAllBytes(chipFile):[];
         if(chip.Length>0 && !cart.DonneesSPC7110) throw new InvalidDataException($"{chipFile} exige le profil SPC7110.");
         if(chip.Length>0x400000) throw new InvalidDataException("Zone de données SPC7110 supérieure à 4 Mio.");

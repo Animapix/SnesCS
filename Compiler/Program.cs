@@ -27,6 +27,7 @@ try
     var assembly = Assembly.LoadFile(Path.GetFullPath(args[0]));
     string native = Path.Combine(args[1], "Native");
     string audioBudget = null;
+    LoRom built = null; Resources builtAssets = null; Translator builtCode = null; Cartridge builtCart = null;
     byte[] Construire(bool multiBanque)
     {
         var rom = new LoRom(multiBanque);
@@ -34,7 +35,9 @@ try
         var cart = Cartridge.Profil(settings[0]);
         int effectVoices = (int?)assembly.GetType("SuperNes.SoundEffects")?.GetField("VoiceCount")?.GetRawConstantValue() ?? 1;
         var assets = new Resources(args[2],cart,settings[1]=="PAL", args.Length > 4 ? args[4] : null, 8 - effectVoices);
-        new Translator(assembly, rom, assets).Generate();
+        var translator = new Translator(assembly, rom, assets);
+        translator.Generate();
+        (built, builtAssets, builtCode, builtCart) = (rom, assets, translator, cart);
         if (rom.References("mode7_perspective"))
             rom.Emit(File.ReadAllText(Path.Combine(native, "mode7-perspective.asm")));
         if (rom.References("mode7_camera"))
@@ -119,6 +122,8 @@ try
     try { File.WriteAllBytes(temporary, image); File.Move(temporary, output, true); }
     finally { File.Delete(temporary); }
     if (audioBudget != null) Console.WriteLine(audioBudget);
+    Budget.Write(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[3]))!, "snes-budget.json"),
+        image.Length, builtCart!.Limite, built!.CodeBytes, builtAssets!.BytesByKind, builtCode!.Variables, builtCode.Stack, audioBudget, settings[1], settings[0]);
     Console.WriteLine($"ROM Super NES : {output} ({image.Length} octets)");
     return 0;
 }

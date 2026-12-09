@@ -944,4 +944,16 @@ Les autres erreurs, comme une ressource introuvable ou trop grande, restent sign
 
 Les tableaux à une ou deux dimensions de `byte`, `ushort` et `int` utilisent respectivement 1, 2 et 4 octets par élément. Un tableau rectangulaire ajoute huit octets de métadonnées. Les indices commencent à zéro. `GetLength(dimension)` renvoie la longueur de la dimension indiquée et `Length` le nombre total d’éléments. Les éléments numériques sont initialisés à zéro en l’absence d’initialiseur.
 
+Après chaque compilation réussie, le compilateur écrit `snes-budget.json` dans le dossier intermédiaire du projet, par exemple `obj/Debug/net10.0/`. Toutes les tailles sont en octets :
+
+| Champ | Contenu |
+| --- | --- |
+| `rom.used`, `rom.size`, `rom.limit` | Octets occupés dans la cartouche, taille de la ROM produite, taille maximale du profil de cartouche |
+| `rom.parts` | Répartition de `rom.used` : `code`, `graphics`, `levels` (LDtk), `audio`, `text`, `other` |
+| `variables` | Champs statiques, paramètres et variables locales en WRAM basse, et leur limite |
+| `stack` | Pile matérielle de la chaîne d'appels la plus profonde depuis `Main`, et sa limite |
+| `audio` | RAM audio de la banque la plus remplie sur 65 536 octets, et nombre de banques. Absent sans pilote audio |
+
+Le tas des objets et la mémoire vidéo dépendent de ce que le jeu charge pendant la partie : le rapport ne les mesure pas. L'extension SnesCS pour VS Code affiche ce rapport sous forme de jauges.
+
 Les objets et tableaux sont alloués sur le tas en WRAM à partir de `$7E2000`, sans ramasse-miettes. Un dépassement de capacité ou un indice hors limites déclenche l’arrêt de sécurité du runtime. La copie OAM occupe les adresses `$0200` à `$041F` de la WRAM basse. Les canaux DMA utilisés par le SDK sont le 0 pour l’OAM, le 1 pour la vidéo et le 3 pour S-DD1. [Profil C# et mémoire](../README.md#profil-c-et-mémoire)
