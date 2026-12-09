@@ -10,12 +10,18 @@
     <Error Condition="'$(SnesSoundEffectVoices)'!='1' and '$(SnesSoundEffectVoices)'!='2'" Text="SnesSoundEffectVoices must be 1 or 2." />
     <WriteLinesToFile File="$(IntermediateOutputPath)snes-cartridge.txt" Lines="$(SnesCartridge);$(SnesRegion);$(SnesTitle);$(SnesCode)" Overwrite="true" Encoding="UTF-8"/>
     <WriteLinesToFile File="$(IntermediateOutputPath)snes-sheets.txt" Lines="@(SnesSpriteSheet->'%(FullPath)|%(FrameSize)')" Overwrite="true" Encoding="UTF-8"/>
-    <Exec StandardOutputImportance="high" ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" Command="dotnet &quot;$(SnesCompiler)&quot; &quot;$(TargetPath)&quot; &quot;$(SnesRoot)&quot; &quot;$(MSBuildProjectDirectory)&quot; &quot;$(MSBuildProjectDirectory)/$(IntermediateOutputPath)snes-cartridge.txt&quot; &quot;$(MSBuildProjectDirectory)/$(IntermediateOutputPath)snes-sheets.txt&quot;">
+    <!-- Lines such as "Player.cs(12,9): error SNES002: ..." become errors located in the game's code. -->
+    <Exec StandardOutputImportance="high" ConsoleToMSBuild="true" IgnoreExitCode="true" Command="dotnet &quot;$(SnesCompiler)&quot; &quot;$(TargetPath)&quot; &quot;$(SnesRoot)&quot; &quot;$(MSBuildProjectDirectory)&quot; &quot;$(MSBuildProjectDirectory)/$(IntermediateOutputPath)snes-cartridge.txt&quot; &quot;$(MSBuildProjectDirectory)/$(IntermediateOutputPath)snes-sheets.txt&quot;">
       <Output TaskParameter="ConsoleOutput" ItemName="_SnesCompilerOutput" />
       <Output TaskParameter="ExitCode" PropertyName="_SnesCompilerExitCode" />
     </Exec>
-    <Error Condition="'$(_SnesCompilerExitCode)' != '0' and '@(_SnesCompilerOutput->Count())' != '0'" Code="SNES001" Text="@(_SnesCompilerOutput, ' ')" />
-    <Error Condition="'$(_SnesCompilerExitCode)' != '0' and '@(_SnesCompilerOutput->Count())' == '0'" Code="SNES001" Text="Le compilateur SnesCS a quitté avec le code $(_SnesCompilerExitCode)." />
+    <PropertyGroup>
+      <_SnesCompilerText>@(_SnesCompilerOutput)</_SnesCompilerText>
+      <!-- Located errors were already reported by Exec; do not repeat them as SNES001. -->
+      <_SnesCompilerLocated>$(_SnesCompilerText.Contains(': error SNES'))</_SnesCompilerLocated>
+    </PropertyGroup>
+    <Error Condition="'$(_SnesCompilerExitCode)' != '0' and '$(_SnesCompilerLocated)' != 'true' and '@(_SnesCompilerOutput->Count())' != '0'" Code="SNES001" File="$(MSBuildProjectFullPath)" Text="@(_SnesCompilerOutput, ' ')" />
+    <Error Condition="'$(_SnesCompilerExitCode)' != '0' and '@(_SnesCompilerOutput->Count())' == '0'" Code="SNES001" File="$(MSBuildProjectFullPath)" Text="Le compilateur SnesCS a quitté avec le code $(_SnesCompilerExitCode)." />
   </Target>
 </Project>
 

@@ -303,7 +303,13 @@ try {
     if ($LASTEXITCODE -eq 0 -or ($diagnostic -join ' ') -notmatch 'Game.Main, IL_[0-9A-F]+') {
         throw 'Diagnostic IL attendu pour le programme hors profil.'
     }
-    Write-Host 'Instruction hors profil refusee avec methode et position IL.'
+    if (($diagnostic -join ' ') -notmatch 'Game\.cs\(1,\d+\): error SNES002: ') {
+        throw "Diagnostic attendu a la ligne 1 de Game.cs.`n$($diagnostic -join "`n")"
+    }
+    if (($diagnostic -join ' ') -match 'error SNES001') {
+        throw 'Le diagnostic localise ne doit pas etre repete en SNES001.'
+    }
+    Write-Host 'Instruction hors profil refusee a sa ligne C#, avec methode et position IL.'
     $success = $true
 }
 finally {

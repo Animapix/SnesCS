@@ -124,6 +124,11 @@ try
 }
 catch (Exception error)
 {
-    Console.Error.WriteLine(error.Message);
+    // With debug symbols, refused C# is reported at its line in the MSBuild format,
+    // so editors underline it. Other errors are reported by CompileRom.targets.
+    var source = SourceLocations.Of(error);
+    string location = source == null || args.Length == 0 ? null : SourceLocations.Find(Path.GetFullPath(args[0]), source.Method, source.ILOffset);
+    if (location != null) Console.WriteLine($"{location}: error SNES002: {source.Message}");
+    else Console.Error.WriteLine(error.Message);
     return 1;
 }

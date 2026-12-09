@@ -911,6 +911,20 @@ Supprimez la propriété ou donnez-lui la valeur `Standard` pour retrouver le r�
 
 Le choix se fait à la compilation et s'applique au jeu entier. Le compilateur renseigne l'en-tête LoROM rapide et génère le code de démarrage qui active `MEMSEL` et transfère l'exécution vers le miroir rapide de la ROM. Les lectures du processeur dans cette zone prennent moins de temps. Le gain dépend de la part de ces lectures dans le travail de chaque image. La RAM et les limites d'affichage des sprites gardent leurs caractéristiques habituelles.
 
+### Erreurs de compilation
+
+Quand ton code utilise une construction C# que la Super NES ne peut pas exécuter, par exemple `System.Console.WriteLine` ou une méthode qui s'appelle elle-même, l'erreur `SNES002` indique le fichier et la ligne concernés :
+
+```text
+Enemy.cs(9,13): error SNES002: Bibliothèque hors profil : System.Console.WriteLine (Enemy.Update, IL_0019, call)
+```
+
+VS Code, Rider et Visual Studio soulignent la ligne et ouvrent le fichier au clic. La fin du message, entre parenthèses, donne la méthode et la position de l'instruction dans le code compilé.
+
+Pour retrouver la ligne, le compilateur SnesCS lit les symboles de débogage du jeu. Ils sont produits par défaut en configuration Debug. Si le projet les désactive avec `<DebugSymbols>false</DebugSymbols>`, l'erreur `SNES001` donne seulement la méthode et la position dans le code compilé. Ce réglage peut produire un code légèrement plus compact : avec les symboles, le compilateur C# conserve certaines variables locales qu'il supprimerait sinon.
+
+Les autres erreurs, comme une ressource introuvable ou trop grande, restent signalées par `SNES001` sur le fichier `.csproj` du jeu.
+
 ## Mémoire
 
 Les tableaux à une ou deux dimensions de `byte`, `ushort` et `int` utilisent respectivement 1, 2 et 4 octets par élément. Un tableau rectangulaire ajoute huit octets de métadonnées. Les indices commencent à zéro. `GetLength(dimension)` renvoie la longueur de la dimension indiquée et `Length` le nombre total d’éléments. Les éléments numériques sont initialisés à zéro en l’absence d’initialiseur.

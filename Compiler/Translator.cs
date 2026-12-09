@@ -2,9 +2,9 @@
 using System.Reflection;
 using System.Reflection.Emit;
 
-// Chaque mÃ©thode possÃ¨de une zone de paramÃ¨tres et de locales en WRAM basse.
-// La pile matÃ©rielle porte les valeurs IL (mot haut puis bas) et les retours JSR.
-// Les cycles d'appels sont refusÃ©s tant que les cadres ne sont pas rÃ©entrants.
+// Chaque méthode possède une zone de paramètres et de locales en WRAM basse.
+// La pile matérielle porte les valeurs IL (mot haut puis bas) et les retours JSR.
+// Les cycles d'appels sont refusés tant que les cadres ne sont pas réentrants.
 sealed partial class Translator(Assembly assembly, LoRom output, Resources assets)
 {
     static readonly Dictionary<ushort, OpCode> Codes = typeof(OpCodes).GetFields()
@@ -100,7 +100,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (m.Module.Assembly != assembly || m.IsAbstract || m.IsGenericMethod ||
             m.GetMethodBody() is not MethodBody body || body.ExceptionHandlingClauses.Count != 0 ||
             m.GetMethodImplementationFlags().HasFlag(MethodImplAttributes.Synchronized))
-            throw new NotSupportedException($"MÃ©thode hors du profil SNES : {m}");
+            throw new NotSupportedException($"Méthode hors du profil SNES : {m}");
         foreach (var p in m.GetParameters()) TypeCheck(p.ParameterType);
         foreach (var v in body.LocalVariables) TypeCheck(v.LocalType);
         if (m is MethodInfo info) TypeCheck(info.ReturnType);
@@ -113,7 +113,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             int locals = UsesNativeAreaTraversal(m) || UsesNativeTileLookup(m) ? 0 : body.LocalVariables.Count;
             nextFrame += 4 * (args + locals);
         }
-        if (nextFrame > FrameLimit) throw new NotSupportedException("MÃ©moire des cadres de mÃ©thodes Ã©puisÃ©e.");
+        if (nextFrame > FrameLimit) throw new NotSupportedException("Mémoire des cadres de méthodes épuisée.");
         frames.Add(m, frame);
         calls[m] = [];
         pending.Enqueue(m);
@@ -123,8 +123,10 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     {
         var main = assembly.EntryPoint!;
         if (!main.IsStatic || main.GetParameters().Length != 0 || Result(main))
-            throw new NotSupportedException("Le jeu doit démarrer dans une méthode static void Main() sans paramètre. Placez le code du jeu dans cette méthode.");
-        Register(main);
+            throw new SourceException("Le jeu doit démarrer dans une méthode static void Main() sans paramètre. Placez le code du jeu dans cette méthode.", main, -1);
+        try { Register(main); }
+        catch (NotSupportedException error) when (error is not SourceException)
+        { throw new SourceException(error.Message, main, -1, inner: error); }
         rom.Label("main");
         Code($"{(parent.MultiBanque?"jsl":"jsr")} {Name(main)}|jmp stop");
         // Read only calls SDK sampling helpers. Emit it after discovering all game
@@ -164,12 +166,12 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         int StackBytes(MethodBase m)
         {
             if (lengths.TryGetValue(m, out int known)) return known;
-            if (!visiting.Add(m)) throw new NotSupportedException($"Appel rÃ©cursif hors profil : {m}");
+            if (!visiting.Add(m)) throw new SourceException("Appel récursif hors profil : une méthode ne peut pas s'appeler elle-même, directement ou par d'autres méthodes.", m, -1);
             int below = calls[m].Select(StackBytes).DefaultIfEmpty().Max();
             visiting.Remove(m);
             return lengths[m] = 4 * frames[m].Body.MaxStackSize + 8 + below;
         }
-        if (StackBytes(main) > Math.Min(4096, 0x2000 - nextFrame - 8)) throw new NotSupportedException("Pile matÃ©rielle insuffisante.");
+        if (StackBytes(main) > Math.Min(4096, 0x2000 - nextFrame - 8)) throw new NotSupportedException("Pile matérielle insuffisante.");
     }
     static FieldInfo[] Fields(Type t)
     {
@@ -654,8 +656,8 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                     default: throw new NotSupportedException("Instruction hors profil");
                 }
             }
-            catch (NotSupportedException error)
-            { throw new NotSupportedException($"{m.DeclaringType}.{m.Name}, IL_{offset:X4} ({n}) : {error.Message}"); }
+            catch (NotSupportedException error) when (error is not SourceException)
+            { throw new SourceException(error.Message, m, (int)offset, n, error); }
         }
     }
     void NegateAt(int address)
@@ -746,7 +748,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         bool reverse = test is "bgt" or "ble";
         int a = reverse ? 0 : 8, b = 8-a;
         string sign = Fresh();
-        // La comparaison basse prÃ©pare la retenue. N xor V donne le signe mathÃ©matique.
+        // La comparaison basse prépare la retenue. N xor V donne le signe mathématique.
         Code($"lda {Hex(a)}|cmp {Hex(b)}|lda {Hex(a+2)}|sbc {Hex(b+2)}|bvc {sign}|eor #$8000|{sign}:");
         Require(test is "blt" or "bgt" ? "bpl" : "bmi", target);
     }
@@ -938,7 +940,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (native != null)
         {
             if (!target.IsStatic || target.GetParameters().Length != 0 || Result(target))
-                throw new NotSupportedException("Routine65816 attend une mÃ©thode static void sans paramÃ¨tre.");
+                throw new NotSupportedException("Routine65816 attend une méthode static void sans paramètre.");
             string label = (string)native.ConstructorArguments[0].Value!;
             if (!System.Text.RegularExpressions.Regex.IsMatch(label, @"^[A-Za-z_][A-Za-z_0-9]*$"))
                 throw new NotSupportedException("Nom de routine assembleur invalide.");
@@ -1035,7 +1037,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                 Code("lda $0000|cmp #$0002"); Require("bcc");
                 Code("asl|tax|lda #$0000|pha|lda $4218,x|pha"); break;
             case ("SetSpritePosition", 3, "Void"):
-                Store(0); Store(8); Store(12); // y, x, numÃ©ro
+                Store(0); Store(8); Store(12); // y, x, numéro
                 Code("lda $000e"); Require("beq");
                 Code("lda $000c|cmp #$0080"); Require("bcc");
                 Code("asl|asl|tax|sep #$20|lda $0008|sta $0200,x|lda $0000|sta $0201,x");
