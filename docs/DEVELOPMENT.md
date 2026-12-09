@@ -78,6 +78,28 @@ On Windows, with Mesen 2 installed, run these commands from the root of the repo
 
 `test` checks the SDK and the compiler diagnostics. `suite` checks the encoding of the 256 opcodes of the 65816, then runs the examples and the cartridge tests. To include the Snes9x runs, install 64-bit Python, make the `python` command available and set `SNESCS_SNES9X` to the path of the 64-bit Snes9x libretro core before running `suite`. [Results and scope of the runs](HARDWARE-COVERAGE.md)
 
+## Measure the generated code
+
+Before and after a change to the compiler or the SDK, measure its cost with the bench. From the root of the repository:
+
+```powershell
+.\Scripts\Run.cmd bench
+.\Scripts\Run.cmd bench "..\Mushroom Quest"
+```
+
+The bench builds two kinds of projects with the local sources and runs them in Mesen:
+
+- `Bench/Patterns` runs common shapes of game code once each: an `int` loop, `byte` and `ushort` arrays, object fields, static and virtual calls, multiplications and divisions, comparisons, sprites. For each one, it gives the CPU cycles and the code bytes.
+- The Crossing, plus the game folders given after `bench` and separated by `;`, play by themselves for 600 frames: Start every 150 frames, right held and a jump every 40 frames. For each game, the bench gives the average and the worst CPU time per frame spent outside `WaitForFrame`, the length of a frame, the number of frames that took longer than a frame, the code bytes and the static variable bytes.
+
+Each line is compared with `Bench/baseline.json`. The measurements are deterministic: an unchanged ROM gives a 0.0 % change. After a change you keep, save the new baseline and commit it with the change:
+
+```powershell
+.\Scripts\Run.cmd bench "..\Mushroom Quest" -Save
+```
+
+A game that the bench does not cover (Mushroom Quest is outside this repository) keeps its last saved values. The frame measurement looks for the SDK wait routine in the first 32 KB of the ROM, so it works with LoROM games.
+
 ## Build the NuGet packages
 
 ```sh

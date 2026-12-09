@@ -43,6 +43,8 @@ sealed class LoRom(bool multiBank = false)
         Emit("sep #$20\nlda #$01\nsta $420d\nrep #$20\njml fastrom_entry");
     }
     public void Label(string name) => labels.Add(name, bytes.Count + 0x8000);
+    /// <summary>Bytes emitted so far in this section.</summary>
+    public int Position => bytes.Count;
     public void Data(byte[] data) => bytes.AddRange(data);
     public void Emit(string source)
     {

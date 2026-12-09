@@ -3,6 +3,7 @@ setlocal
 pushd "%~dp0.." || exit /b 1
 if /i "%~1"=="test" goto tests
 if /i "%~1"=="suite" goto suite
+if /i "%~1"=="bench" goto bench
 if /i "%~1"=="project" goto project
 set "game=%CD%\Templates\Game"
 set "assembly=SnesGame"
@@ -22,6 +23,12 @@ goto done
 call :mesen
 if errorlevel 1 goto failed
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%CD%\Tests\TestSdk.ps1" -Mesen "%emu%"
+if errorlevel 1 goto failed
+goto done
+:bench
+call :mesen
+if errorlevel 1 goto failed
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%CD%\Bench\Bench.ps1" -Mesen "%emu%" -Game "%~2" %3
 if errorlevel 1 goto failed
 goto done
 :suite

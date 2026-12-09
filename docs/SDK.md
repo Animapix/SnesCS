@@ -979,6 +979,8 @@ After each successful build, the compiler writes `snes-budget.json` in the proje
 | `stack` | Hardware stack of the deepest call chain from `Main`, and its limit |
 | `audio` | Audio RAM of the fullest bank out of 65,536 bytes, and number of banks. Missing without an audio driver |
 
+The compiler also writes `snes-code.json` in the same folder. It lists each translated method, the bytes of its code and the bytes of its static variables (parameters and locals), largest code first. Use it to find the methods to simplify when the code takes too much ROM.
+
 The object heap and video memory depend on what the game loads during play: the report does not measure them. The SnesCS extension for VS Code shows this report as gauges.
 
 Objects and arrays are allocated on the WRAM heap from `$7E2000`, without a garbage collector. A capacity overflow or an out-of-range index triggers the runtime's safety stop. The OAM copy takes addresses `$0200` to `$041F` of low WRAM. The DMA channels used by the SDK are 0 for OAM, 1 for video and 3 for S-DD1. [Supported C# and compilation errors](#compilation-errors)

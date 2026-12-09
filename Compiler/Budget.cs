@@ -36,4 +36,12 @@ static class Budget
         };
         File.WriteAllText(file, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
     }
+
+    /// <summary>Writes the code and variable bytes of each method, largest code first.</summary>
+    public static void WriteMethods(string file, List<(string Method, int Code, int Variables)> sizes)
+    {
+        var methods = sizes.OrderByDescending(s => s.Code).ThenBy(s => s.Method)
+            .Select(s => new { method = s.Method, code = s.Code, variables = s.Variables });
+        File.WriteAllText(file, JsonSerializer.Serialize(new { version = 1, methods }, new JsonSerializerOptions { WriteIndented = true }));
+    }
 }

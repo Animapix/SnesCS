@@ -11,6 +11,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         .Where(f => f.FieldType == typeof(OpCode)).Select(f => (OpCode)f.GetValue(null)!)
         .ToDictionary(op => (ushort)op.Value);
     record Frame(int Base, int Args, MethodBody Body);
+    readonly Dictionary<MethodBase, int> frameBytes = [];
     readonly Dictionary<MethodBase, Frame> frames = [];
     readonly Dictionary<MethodBase, HashSet<MethodBase>> calls = [];
     readonly Queue<MethodBase> pending = [];
@@ -40,6 +41,8 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     public (int Used, int Limit) Variables => (nextFrame - FrameStart, FrameLimit - FrameStart);
     /// <summary>Deepest hardware stack use from Main, and its limit.</summary>
     public (int Used, int Limit) Stack { get; private set; }
+    /// <summary>Code bytes and static frame bytes of each translated method, for snes-code.json.</summary>
+    public List<(string Method, int Code, int Variables)> MethodSizes { get; } = [];
     int StaticAddress(FieldInfo field)
     {
         if (!staticFields.TryGetValue(field, out int address))
@@ -129,6 +132,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             nextFrame += 4 * (args + locals);
         }
         if (nextFrame > FrameLimit) throw new NotSupportedException("Out of memory for method frames.");
+        frameBytes.Add(m, nextFrame - frame.Base);
         frames.Add(m, frame);
         calls[m] = [];
         pending.Enqueue(m);
@@ -155,7 +159,9 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             {
                 if (method == read) { readPending = true; continue; }
                 rom = parent.SectionMethode();
+                int start = rom.Position;
                 Emit(method);
+                RecordSize(method, rom.Position - start);
             }
             else
             {
@@ -163,7 +169,9 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                 var sample = controller!.GetMethod("Sample", BindingFlags.NonPublic | BindingFlags.Instance);
                 bool repeats = frames.Keys.Any(m => m.DeclaringType == controller && m.Name == "IsButtonRepeated");
                 rom = parent.SectionMethode();
+                int start = rom.Position;
                 Emit(read!, repeats ? null : sample?.GetMethodBody());
+                RecordSize(read!, rom.Position - start);
             }
         }
         if (frames.Keys.Any(method => method.DeclaringType?.FullName == "SuperNes.Graphics" && method.Name == "LoadBackdrop"))
@@ -518,6 +526,11 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             Code($"bvc {sign}|eor #$8000|{sign}:");
             Require(less ? "bpl" : "bmi", target);
         }
+    }
+
+    void RecordSize(MethodBase m, int code)
+    {
+        MethodSizes.Add(($"{m.DeclaringType?.FullName}.{m.Name}", code, frameBytes[m]));
     }
 
     void Emit(MethodBase m, MethodBody alternateBody = null)

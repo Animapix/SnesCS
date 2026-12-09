@@ -126,6 +126,7 @@ try
     if (audioBudget != null) Console.WriteLine(audioBudget);
     Budget.Write(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[3]))!, "snes-budget.json"),
         image.Length, builtCart!.Limit, built!.CodeBytes, builtAssets!.BytesByKind, builtCode!.Variables, builtCode.Stack, audioBudget, settings[1], settings[0]);
+    Budget.WriteMethods(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[3]))!, "snes-code.json"), builtCode.MethodSizes);
     Console.WriteLine($"Super NES ROM: {output} ({image.Length} bytes)");
     return 0;
 }
