@@ -3,7 +3,7 @@ using System.Reflection;
 
 try
 {
-    if(args.Length==2 && args[0]=="--verifier-65816")
+    if(args.Length==2 && args[0] is "--verify-65816" or "--verifier-65816")
     {
         var test=new LoRom();
         test.Label("reset"); test.Label("interrupt");
@@ -15,24 +15,25 @@ try
             byte[] pattern=Convert.FromHexString(fields[0]);
             expected.AddRange(pattern); seen.Add(pattern[0]); test.Emit(fields[1]);
         }
-        byte[] binary=test.Finish(Cartridge.Profil("Standard"),"TEST",false,[],"");
+        byte[] binary=test.Finish(Cartridge.Profile("Standard"),"TEST",false,[],"");
         if(seen.Count!=256 || !binary.AsSpan(0,expected.Count).SequenceEqual(expected.ToArray()))
-            throw new InvalidDataException("Encodage 65816 incorrect.");
-        Console.WriteLine("256 opcodes 65816 vérifiés, opérandes compris.");
+            throw new InvalidDataException("Wrong 65816 encoding.");
+        Console.WriteLine("256 65816 opcodes verified, operands included.");
         return 0;
     }
     string[] settings=File.ReadAllLines(args[3]);
-    if(settings.Length is <3 or >4) throw new InvalidDataException("Paramètres de cartouche invalides.");
-    if(settings.Length==4 && settings[3]!="MultiBanque") throw new InvalidDataException("SnesCode accepte MultiBanque ou une valeur vide.");
+    if(settings.Length is <3 or >4) throw new InvalidDataException("Invalid cartridge settings.");
+    // "MultiBanque" is the former French spelling, still accepted.
+    if(settings.Length==4 && settings[3] is not ("MultiBank" or "MultiBanque")) throw new InvalidDataException("SnesCode accepts MultiBank or an empty value.");
     var assembly = Assembly.LoadFile(Path.GetFullPath(args[0]));
     string native = Path.Combine(args[1], "Native");
     string audioBudget = null;
     LoRom built = null; Resources builtAssets = null; Translator builtCode = null; Cartridge builtCart = null;
-    byte[] Construire(bool multiBanque)
+    byte[] Build(bool multiBank)
     {
-        var rom = new LoRom(multiBanque);
+        var rom = new LoRom(multiBank);
         rom.Emit(File.ReadAllText(Path.Combine(native, "console.asm")));
-        var cart = Cartridge.Profil(settings[0]);
+        var cart = Cartridge.Profile(settings[0]);
         int effectVoices = (int?)assembly.GetType("SuperNes.SoundEffects")?.GetField("VoiceCount")?.GetRawConstantValue() ?? 1;
         var assets = new Resources(args[2],cart,settings[1]=="PAL", args.Length > 4 ? args[4] : null, 8 - effectVoices);
         var translator = new Translator(assembly, rom, assets);
@@ -69,7 +70,7 @@ try
                 byte[] audio;
                 try
                 {
-                    audio = AudioCompiler.Construire(project, args[1], assets.WaveFiles, mixer, switchable, ids, out string budget);
+                    audio = AudioCompiler.Build(project, args[1], assets.WaveFiles, mixer, switchable, ids, out string budget);
                     budgets.Add(name == null ? budget : $"{name}: {budget}");
                 }
                 catch (InvalidDataException ex) when (name != null)
@@ -98,16 +99,16 @@ try
         foreach (var file in ProjectFiles.FilesIn(project, "*.asm", "Assembly", "Assembleur"))
         {
             try { rom.Emit(File.ReadAllText(file)); }
-            catch(Exception e) { throw new InvalidDataException($"{file} : {e.Message}",e); }
+            catch(Exception e) { throw new InvalidDataException($"{file}: {e.Message}",e); }
         }
         foreach (var file in ProjectFiles.FilesIn(project, "*.asm", "Programs", "Programmes"))
         {
             rom.Label(Path.GetFileNameWithoutExtension(file));
             rom.Data(Asar.Assembler(args[1],file));
         }
-        if (settings[1] is not ("PAL" or "NTSC")) throw new InvalidDataException($"Région inconnue : {settings[1]}");
+        if (settings[1] is not ("PAL" or "NTSC")) throw new InvalidDataException($"Unknown region: {settings[1]}");
         string chipFile = ProjectFiles.FirstFile(project, "ChipData.bin", "DonneesPuce.bin");
-        if (cart.DonneesSPC7110 && chipFile == null)
+        if (cart.Spc7110Data && chipFile == null)
             chipFile = ProjectFiles.FirstFile(project, "Cartridges/SPC7110.bin", "Cartouches/SPC7110.bin");
         if (settings[0] == "LoROM-FastROM")
             rom.EnableFastLoRom();
@@ -115,16 +116,16 @@ try
     }
     byte[] image;
     bool force=settings.Length==4;
-    try { image=Construire(force); }
-    catch(BanquePleineException) when(!force) { image=Construire(true); }
+    try { image=Build(force); }
+    catch(BankFullException) when(!force) { image=Build(true); }
     string output = Path.ChangeExtension(args[0], ".sfc");
     string temporary = output + "." + Guid.NewGuid() + ".tmp";
     try { File.WriteAllBytes(temporary, image); File.Move(temporary, output, true); }
     finally { File.Delete(temporary); }
     if (audioBudget != null) Console.WriteLine(audioBudget);
     Budget.Write(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[3]))!, "snes-budget.json"),
-        image.Length, builtCart!.Limite, built!.CodeBytes, builtAssets!.BytesByKind, builtCode!.Variables, builtCode.Stack, audioBudget, settings[1], settings[0]);
-    Console.WriteLine($"ROM Super NES : {output} ({image.Length} octets)");
+        image.Length, builtCart!.Limit, built!.CodeBytes, builtAssets!.BytesByKind, builtCode!.Variables, builtCode.Stack, audioBudget, settings[1], settings[0]);
+    Console.WriteLine($"Super NES ROM: {output} ({image.Length} bytes)");
     return 0;
 }
 catch (Exception error)

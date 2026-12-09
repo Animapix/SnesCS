@@ -40,8 +40,8 @@ static class Game
         if (!Graphics.LoadSprite("mushroom.png")) return;
         Audio.Initialize();
         Graphics.LoadBackground("letters.png", 0x2000, 0);
-        Bus.Write8(0x2107, 0x40); // Carte BG1 en VRAM au mot $4000.
-        Bus.Write8(0x210b, 2);    // Tuiles BG1 au mot $2000.
+        Bus.Write8(0x2107, 0x40); // BG1 map in VRAM at word $4000.
+        Bus.Write8(0x210b, 2);    // BG1 tiles at word $2000.
         Ppu.SetMainScreenLayers(Layer.BG1 | Layer.Sprites);
         Video.SetBg1Scroll(0, 0);
         Video.LoadPalette(ObstaclePalette(), 144, 32);

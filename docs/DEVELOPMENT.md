@@ -1,19 +1,19 @@
-# Travailler depuis les sources
+# Developing from the sources
 
-Installe le SDK .NET 10 et ouvre un terminal à la racine du dépôt `SnesCS`. [Installer .NET](../NuGet/README.md#installer-net)
+Install the .NET 10 SDK and open a terminal at the root of the `SnesCS` repository. [Install .NET](../NuGet/README.md#install-net)
 
-## Compiler la démo
+## Build the demo
 
 ```sh
 dotnet build Templates/Game/SnesGame.csproj
 ```
 
-Ouvre `Templates/Game/bin/Debug/net10.0/SnesGame.sfc` dans ton émulateur Super NES. La démo utilise les sources du SDK de la branche courante.
+Open `Templates/Game/bin/Debug/net10.0/SnesGame.sfc` in your Super NES emulator. The demo uses the SDK sources of the current branch.
 
-## Créer un jeu avec les sources locales
+## Create a game with the local sources
 
-1. Crée un dossier pour ton jeu. Par exemple, place `Mon jeu` à côté du dépôt `SnesCS`.
-2. Dans ce dossier, crée `MonJeu.csproj` avec le contenu suivant. Si tu ranges ton jeu ailleurs, adapte le chemin dans `Import`.
+1. Create a folder for your game. For example, put `MyGame` next to the `SnesCS` repository.
+2. In this folder, create `MyGame.csproj` with the following content. If you keep your game somewhere else, adjust the path in `Import`.
 
    ```xml
    <Project Sdk="Microsoft.NET.Sdk">
@@ -21,68 +21,68 @@ Ouvre `Templates/Game/bin/Debug/net10.0/SnesGame.sfc` dans ton émulateur Super 
    </Project>
    ```
 
-3. À côté du `.csproj`, crée `Game.cs` avec un point d’entrée `static void Main()`. Pour un premier essai, copie le bloc de code C# du [guide de démarrage](../NuGet/README.md#ajouter-snescs-à-ton-projet).
-4. Depuis le dossier du jeu, lance `dotnet build`, puis ouvre `bin/Debug/net10.0/MonJeu.sfc`. Relance la compilation après chaque modification du jeu ou du SDK.
+3. Next to the `.csproj`, create `Game.cs` with a `static void Main()` entry point. For a first try, copy the C# code block from the [getting started guide](../NuGet/README.md#add-snescs-to-your-project).
+4. From the game's folder, run `dotnet build`, then open `bin/Debug/net10.0/MyGame.sfc`. Build again after each change to the game or the SDK.
 
-Pour choisir la région, le titre ou le type de cartouche, règle les propriétés dans le `.csproj`. [Options de compilation](SDK.md#compilation)
+To choose the region, the title or the cartridge type, set the properties in the `.csproj`. [Build options](SDK.md#compilation)
 
-Si tu préfères partir de la démo à deux joueurs avec le paquet NuGet, suis le [guide du modèle](../Templates/README.md).
+If you would rather start from the two-player demo with the NuGet package, follow the [template guide](../Templates/README.md).
 
-## Essayer La Traversée
+## Try The Crossing
 
-Depuis la racine du dépôt, compile l’exemple.
+From the root of the repository, build the example.
 
 ```sh
 dotnet build Examples/TheCrossing/TheCrossing.csproj
 ```
 
-Ouvre `Examples/TheCrossing/bin/Debug/net10.0/TheCrossing.sfc`. Appuie sur **Start**, puis utilise la croix pour atteindre le bord droit en évitant les obstacles.
+Open `Examples/TheCrossing/bin/Debug/net10.0/TheCrossing.sfc`. Press **Start**, then use the D-pad to reach the right edge while avoiding the obstacles.
 
-Pour essayer **TheCrossing** ou **VideoModes** en dehors du dépôt, copie le dossier complet de l’exemple avec ses ressources. Ouvre un terminal dans ce dossier et lance `dotnet build`. Le projet utilise les sources du SDK dans le dépôt et restaure le paquet NuGet SnesCS quand il est copié seul.
+To try **TheCrossing** or **VideoModes** outside the repository, copy the whole example folder with its resources. Open a terminal in this folder and run `dotnet build`. The project uses the SDK sources in the repository, and restores the SnesCS NuGet package when it is copied on its own.
 
-![La Traversée en émulation](images/TheCrossing.png)
+![The Crossing running in an emulator](images/TheCrossing.png)
 
-## Lancer un jeu dans Mesen sous Windows
+## Run a game in Mesen on Windows
 
-Depuis la racine du dépôt, choisis la commande qui correspond au jeu. Chacune compile le projet puis ouvre la ROM dans Mesen 2.
+From the root of the repository, pick the command that matches the game. Each one builds the project, then opens the ROM in Mesen 2.
 
-| Jeu | Commande PowerShell |
+| Game | PowerShell command |
 |---|---|
-| Démo à deux joueurs | `.\Scripts\Run.cmd` |
-| Projet voisin du dépôt | `.\Scripts\Run.cmd project "..\Mon jeu"` |
-| La Traversée | `.\Examples\TheCrossing\Run.cmd` |
+| Two-player demo | `.\Scripts\Run.cmd` |
+| Project next to the repository | `.\Scripts\Run.cmd project "..\MyGame"` |
+| The Crossing | `.\Examples\TheCrossing\Run.cmd` |
 
-Si le lanceur ne trouve pas Mesen, indique le chemin complet de `Mesen.exe` dans la variable d’environnement `MESEN_EXE`.
+If the launcher cannot find Mesen, set the full path of `Mesen.exe` in the `MESEN_EXE` environment variable.
 
-## Consulter la référence du SDK
+## Browse the SDK reference
 
-- Afficher et déplacer un sprite à la manette. [Graphismes](SDK.md#graphics) · [Manettes](SDK.md#controller)
-- Construire le décor ou charger un niveau. [Tilemap](SDK.md#tilemap) · [Import LDtk](SDK.md#import-ldtk)
-- Préparer les fichiers du jeu et jouer des sons. [Formats des ressources](SDK.md#ressources) · [Bruitages](SDK.md#audio) · [Musique](SDK.md#music)
-- Accéder aux registres, appeler une routine assembleur ou gérer la RAM. [Registres](SDK.md#registers) · [Attributs](SDK.md#attributs) · [Mémoire](SDK.md#mémoire)
+- Show a sprite and move it with the controller. [Graphics](SDK.md#graphics) · [Controllers](SDK.md#controller)
+- Build the scenery or load a level. [Tilemap](SDK.md#tilemap) · [LDtk import](SDK.md#ldtk-import)
+- Prepare the game's files and play sounds. [Resource formats](SDK.md#resources) · [Sound effects](SDK.md#audio) · [Music](SDK.md#music)
+- Access the registers, call an assembly routine or manage RAM. [Registers](SDK.md#registers) · [Attributes](SDK.md#attributes) · [Memory](SDK.md#memory)
 
-## Diagnostiquer les sprites dans Mesen
+## Check sprites in Mesen
 
-1. Ouvrir la ROM dans Mesen 2.
-2. Dans la fenêtre de scripts du débogueur, ouvrir et exécuter `Tools/Mesen/SpriteLoad.lua` depuis le dépôt. Dans un paquet construit avec V5, le fichier se trouve sous `tools/Mesen/SpriteLoad.lua`.
-3. Rejouer le passage concerné. Surveiller `Range` et `Time` pour les limites de la PPU, et l’évolution de `No SDK update` pour la cadence des transferts de sprites. [Lecture des indicateurs](SDK.md#moniteur-de-charge-des-sprites)
+1. Open the ROM in Mesen 2.
+2. In the debugger's script window, open and run `Tools/Mesen/SpriteLoad.lua` from the repository. In a package built with V5, the file is under `tools/Mesen/SpriteLoad.lua`.
+3. Play the section again. Watch `Range` and `Time` for the PPU limits, and how `No SDK update` changes for the pace of sprite transfers. [Reading the indicators](SDK.md#sprite-load-monitor)
 
-## Reproduire les tests
+## Run the tests
 
-Sous Windows, avec Mesen 2 installé, lance ces commandes depuis la racine du dépôt.
+On Windows, with Mesen 2 installed, run these commands from the root of the repository.
 
 ```powershell
 .\Scripts\Run.cmd test
 .\Scripts\Run.cmd suite
 ```
 
-`test` vérifie le SDK et les diagnostics du compilateur. `suite` vérifie l’encodage des 256 opcodes du 65816, puis exécute les exemples et les tests de cartouches. Pour inclure les essais Snes9x, installe Python 64 bits, rends la commande `python` accessible et règle `SNESCS_SNES9X` sur le chemin du cœur libretro Snes9x 64 bits avant de lancer `suite`. [Résultats et portée des essais](HARDWARE-COVERAGE.md)
+`test` checks the SDK and the compiler diagnostics. `suite` checks the encoding of the 256 opcodes of the 65816, then runs the examples and the cartridge tests. To include the Snes9x runs, install 64-bit Python, make the `python` command available and set `SNESCS_SNES9X` to the path of the 64-bit Snes9x libretro core before running `suite`. [Results and scope of the runs](HARDWARE-COVERAGE.md)
 
-## Construire les paquets NuGet
+## Build the NuGet packages
 
 ```sh
 dotnet pack NuGet/SnesCS.csproj -c Release -o dist
 dotnet pack Templates/SnesCS.Templates.csproj -c Release -o dist
 ```
 
-Tu trouveras les deux fichiers `.nupkg` dans `dist/`, l’un pour le SDK et l’autre pour le modèle. Le SDK inclut l’assembleur Asar. [Sources et licences d’Asar](../Tools/Asar)
+You will find the two `.nupkg` files in `dist/`, one for the SDK and the other for the template. The SDK includes the Asar assembler. [Asar sources and licenses](../Tools/Asar)

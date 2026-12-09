@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <OutputType>Exe</OutputType>
-    <SnesCode>MultiBanque</SnesCode>
+    <SnesCode>MultiBank</SnesCode>
     <SnesTitle>LA TRAVERSEE</SnesTitle>
     <LocalSdkTargets>$(MSBuildThisFileDirectory)../../SDK/SnesCS.targets</LocalSdkTargets>
   </PropertyGroup>

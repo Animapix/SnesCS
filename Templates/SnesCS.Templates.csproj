@@ -4,9 +4,9 @@
     <PackageType>Template</PackageType>
     <PackageId>SnesCS.Templates</PackageId>
     <Version>0.4.1</Version>
-    <PackageReleaseNotes>Le modèle dotnet new snes utilise SnesCS 0.4.1 et place le sprite de la démo dans Resources/mushroom.png.</PackageReleaseNotes>
+    <PackageReleaseNotes>The dotnet new snes template uses SnesCS 0.4.1 and keeps the demo sprite in Resources/mushroom.png.</PackageReleaseNotes>
     <Authors>Animapix</Authors>
-    <Description>Modèle de jeu Super NES en C# pour dotnet new snes.</Description>
+    <Description>Super NES game template in C# for dotnet new snes.</Description>
     <PackageTags>dotnet-new;templates;snes;game</PackageTags>
     <RepositoryUrl>https://github.com/Animapix/SnesCS</RepositoryUrl>
     <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>

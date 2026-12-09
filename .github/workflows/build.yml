@@ -1,4 +1,4 @@
-name: Compiler le SDK
+name: Build the SDK
 on: [push, pull_request]
 permissions:
   contents: read
@@ -13,7 +13,7 @@ jobs:
       - run: dotnet build Examples/TheCrossing/TheCrossing.csproj -c Release
       - run: dotnet pack NuGet/SnesCS.csproj -c Release -o dist
       - run: dotnet pack Templates/SnesCS.Templates.csproj -c Release -o dist
-      - name: Compiler la démo du dépôt et le projet créé avec dotnet new
+      - name: Build the repository demo and the project created with dotnet new
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -29,7 +29,7 @@ jobs:
           dotnet build "$project/TemplateGame.csproj" -c Release --no-restore -p:Nullable=enable -p:WarningsAsErrors=nullable
           $sourceRom = Get-FileHash Templates/Game/bin/Release/net10.0/SnesGame.sfc
           $packageRom = Get-FileHash "$project/bin/Release/net10.0/TemplateGame.sfc"
-          if ($sourceRom.Hash -ne $packageRom.Hash) { throw 'La ROM du modèle diffère de celle des sources.' }
+          if ($sourceRom.Hash -ne $packageRom.Hash) { throw 'The template ROM differs from the one built from the sources.' }
       - shell: pwsh
         run: (Get-FileHash Examples/TheCrossing/bin/Release/net10.0/TheCrossing.sfc).Hash | Set-Content dist/rom.sha256
       - uses: actions/upload-artifact@v4
@@ -52,7 +52,7 @@ jobs:
         with:
           name: distribution
           path: dist
-      - name: Compiler un jeu sonore avec le NuGet et comparer sa ROM
+      - name: Build a game with sound from the NuGet package and compare its ROM
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -65,5 +65,5 @@ jobs:
           dotnet restore --source $feed
           dotnet build -c Release --no-restore
           $actual=(Get-FileHash bin/Release/net10.0/TheCrossing.sfc).Hash
-          if ($actual -ne (Get-Content "$feed/rom.sha256")) { throw "ROM différente : $actual" }
+          if ($actual -ne (Get-Content "$feed/rom.sha256")) { throw "Different ROM: $actual" }
           Write-Host "ROM audio identique : $actual"

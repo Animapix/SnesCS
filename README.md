@@ -1,20 +1,20 @@
 # SnesCS
 
-SnesCS compile un jeu écrit en C# et ses ressources en une ROM Super NES (`.sfc`). Le SDK prend en charge un sous-ensemble de C# et fonctionne avec .NET 10 sous Windows, macOS et Linux.
+SnesCS compiles a game written in C# and its resources into a Super NES ROM (`.sfc`). The SDK supports a subset of C# and works with .NET 10 on Windows, macOS and Linux.
 
-## Utiliser le SDK
+## Use the SDK
 
-Dans un projet console .NET 10, installe le paquet de base.
+In a .NET 10 console project, install the base package.
 
 ```sh
 dotnet add package SnesCS
 ```
 
-Écris le point d’entrée de ton jeu, puis lance `dotnet build`. En configuration Debug, la ROM porte le nom de ton projet et se trouve dans `bin/Debug/net10.0/`. [Premier programme et installation de .NET](NuGet/README.md)
+Write your game's entry point, then run `dotnet build`. In the Debug configuration, the ROM is named after your project and is in `bin/Debug/net10.0/`. [First program and .NET installation](NuGet/README.md)
 
-## Essayer la démo
+## Try the demo
 
-Le modèle facultatif crée un jeu à deux joueurs avec son code et son sprite.
+The optional template creates a two-player game with its code and its sprite.
 
 ```sh
 dotnet new install SnesCS.Templates
@@ -23,13 +23,13 @@ cd MyGame
 dotnet build
 ```
 
-Ouvre `bin/Debug/net10.0/MyGame.sfc` dans ton émulateur. [Fichiers et commandes de la démo](Templates/Game/README.md)
+Open `bin/Debug/net10.0/MyGame.sfc` in your emulator. [Demo files and commands](Templates/Game/README.md)
 
 ## Documentation
 
-- [Référence du SDK](docs/SDK.md), fonctions, paramètres et formats de ressources.
-- [Couverture matérielle](docs/HARDWARE-COVERAGE.md), fonctions SNES et cartouches testées.
-- [Développer depuis les sources](docs/DEVELOPMENT.md), projet local, exemples, Mesen et fabrication des paquets.
-- [Contribuer](CONTRIBUTING.md), signaler un problème ou proposer un changement sur `dev`.
+- [SDK reference](docs/SDK.md): functions, settings and resource formats.
+- [Hardware coverage](docs/HARDWARE-COVERAGE.md): SNES features and cartridges that are tested.
+- [Developing from the sources](docs/DEVELOPMENT.md): local project, examples, Mesen and package builds.
+- [Contributing](CONTRIBUTING.md): report a problem or propose a change on `dev`.
 
-Le code et les exemples d’Animapix sont distribués sous [MPL 2.0](LICENSE). Asar est fourni avec [ses propres licences](Tools/Asar/LICENSE).
+Animapix code and examples are distributed under the [MPL 2.0](LICENSE). Asar comes with [its own licenses](Tools/Asar/LICENSE).

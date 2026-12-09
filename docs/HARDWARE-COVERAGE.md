@@ -1,56 +1,55 @@
-# Couverture matérielle de SnesCS 0.4.0
+# SnesCS 0.4.0 hardware coverage
 
-État des essais au 4 décembre 2026. **Mesen** désigne Mesen 2 sous Windows. **Snes9x** désigne le cœur libretro Snes9x 1.63 révision 204ea1c. Les résultats portent sur les opérations précisées dans les tableaux.
+Test status as of December 4, 2026. **Mesen** means Mesen 2 on Windows. **Snes9x** means the Snes9x 1.63 libretro core, revision 204ea1c. The results cover the operations given in the tables.
 
-## Console standard
+## Standard console
 
-| Domaine | Fonction disponible | Preuve et portée |
+| Area | Available feature | Evidence and scope |
 |---|---|---|
-| BG1 et défilement LDtk | Calque LDtk jusqu’à 8 192 pixels par axe selon la capacité de la cartouche. Transfert des rangées et colonnes entrantes et rechargement de la vue après un saut de caméra. | Sur un parcours PAL de 32 écrans avec tuiles de 16 pixels, Mesen a mesuré 2 960 mises à jour consécutives sans rafraîchissement manqué, demi-tours et réapparition compris. Le test NTSC en tuiles de 8 pixels contrôle aussi les entrées de VRAM et la fin des transferts pendant le VBlank. Sur deux cartes de 200 × 200 tuiles (8 × 8 et 16 × 16), le test Mesen contrôle les cases visibles et les registres de défilement pendant 1 000 déplacements par carte, puis vérifie la restauration de la carte. |
-| CPU 5A22 / 65816 | 256 opcodes, modes d'adressage, branchements courts et longs, appels entre banques | 256 vecteurs d'encodage avec leurs opérandes. Les ROM exercent un sous-ensemble des instructions. Les timings de chaque opcode, les états M/X et les différences de révision demandent une campagne distincte. |
-| Bus et mémoire | Accès C# huit bits à une adresse 24 bits, deux banques de WRAM accessibles, allocation d'objets, accès registre sans cache | Les tests échangent des données entre le C#, la WRAM, la PPU et les puces de cartouche. La WRAM basse est partagée avec l'allocateur et la pile. |
-| Interruptions | Vecteurs natifs et d'émulation configurables, routines assembleur | Le banc PAL observe une IRQ verticale et un NMI répétés. Les autres vecteurs sont construits mais ne disposent pas tous d'un test d'exécution. |
-| PPU | Modes 0 à 7, accès VRAM/CGRAM/OAM, sprites, matrices Mode 7, tuiles, scrolling, mosaïque, fenêtres et accès aux registres de mélange | **VideoModes** change réellement de mode avec R. Le test vérifie les huit valeurs, un motif rendu et deux bandes de luminosité distinctes dans chaque mode. **TheCrossing** utilise BG1 et OBJ ensemble. Les combinaisons de priorités, de fenêtres, de color math, d'entrelacement et de tailles OBJ ne sont pas toutes couvertes. |
-| DMA et HDMA | Configuration des huit canaux, sélection du port B, sens, mode d'adressage et banque indirecte | DMA vers VRAM, CGRAM et OAM. HDMA direct sur la luminosité avec mesure de pixels. Les timings limites et les conflits de canaux restent à caractériser. |
-| Audio | Chargement sur SPC700, source assembleur modifiable, communication, écriture des registres du S-DSP, huit voix adressables, import WAV en BRR, séquenceur MIDI 0/1 avec tempo, hauteurs et volumes | **TheCrossing** programme deux voix. Mesen observe les commandes KEY ON de la musique et de l'effet. Snes9x mesure une sortie PCM non silencieuse. Les réglages d'écho et tous les profils d'enveloppe ne disposent pas de tests acoustiques dédiés. |
-| Manettes | 12 boutons, deux ports, quatre registres automatiques, strobe et lignes série brutes | Déplacements séparés, Start et R injectés dans Mesen. La lecture série est disponible pour écrire les protocoles d'accessoires. Les parcours souris, multitap, Super Scope et Justifier restent à valider avec leurs périphériques. |
-| Régions | En-têtes NTSC et PAL, attente du rafraîchissement matériel | Le jeu fonctionne en NTSC. **VideoModes** fonctionne avec son en-tête PAL. Une durée exprimée en images varie avec la région. |
-| ROM / SRAM | LoROM, HiROM, ExHiROM, ressources réparties en banques, appels longs, SRAM des profils concernés | Jeu sur plusieurs banques exécuté. Un projet de 55 méthodes a déclenché automatiquement le placement multibanque et renvoyé la valeur attendue dans Mesen. Bancs de lecture après écriture par deux miroirs SRAM LoROM et HiROM. En-tête étendu utilisé dans la sonde S-RTC. La persistance sur batterie réelle reste à vérifier. |
-| Jeu complet | Titre, ennemis, collisions, son, victoire, défaite et redémarrage | Test automatisé de 1 800 images et mesure du tas. Les objets sont réutilisés entre deux parties. |
+| BG1 and LDtk scrolling | LDtk layer up to 8,192 pixels per axis, within the cartridge capacity. Transfer of incoming rows and columns, and reload of the view after a camera jump. | On a 32-screen PAL path with 16-pixel tiles, Mesen measured 2,960 consecutive updates without a missed refresh, U-turns and respawn included. The NTSC test with 8-pixel tiles also checks the VRAM entries and the end of the transfers during VBlank. On two maps of 200 × 200 tiles (8 × 8 and 16 × 16), the Mesen test checks the visible cells and the scroll registers over 1,000 moves per map, then checks that the map is restored. |
+| 5A22 / 65816 CPU | 256 opcodes, addressing modes, short and long branches, calls across banks | 256 encoding vectors with their operands. The ROMs exercise a subset of the instructions. The timings of each opcode, the M/X states and the revision differences need a separate campaign. |
+| Bus and memory | Eight-bit C# access to a 24-bit address, two accessible WRAM banks, object allocation, uncached register access | The tests exchange data between C#, WRAM, the PPU and the cartridge chips. Low WRAM is shared with the allocator and the stack. |
+| Interrupts | Configurable native and emulation vectors, assembly routines | The PAL bench observes a repeated vertical IRQ and NMI. The other vectors are built but not all of them have a run test. |
+| PPU | Modes 0 to 7, VRAM/CGRAM/OAM access, sprites, Mode 7 matrices, tiles, scrolling, mosaic, windows and access to the blending registers | **VideoModes** really changes mode with R. The test checks the eight values, a rendered pattern and two distinct brightness bands in each mode. **TheCrossing** uses BG1 and OBJ together. The combinations of priorities, windows, color math, interlace and OBJ sizes are not all covered. |
+| DMA and HDMA | Configuration of the eight channels, B-bus port selection, direction, addressing mode and indirect bank | DMA to VRAM, CGRAM and OAM. Direct HDMA on brightness with pixel measurement. Edge-case timings and channel conflicts are still to be characterized. |
+| Audio | Loading on the SPC700, editable assembly source, communication, S-DSP register writes, eight addressable voices, WAV import to BRR, MIDI 0/1 sequencer with tempo, pitches and volumes | **TheCrossing** programs two voices. Mesen observes the KEY ON commands of the music and the sound effect. Snes9x measures non-silent PCM output. Echo settings and all envelope profiles do not have dedicated acoustic tests. |
+| Controllers | 12 buttons, two ports, four automatic registers, strobe and raw serial lines | Separate moves, Start and R injected in Mesen. Serial reading is available to write accessory protocols. The mouse, multitap, Super Scope and Justifier paths are still to be validated with their devices. |
+| Regions | NTSC and PAL headers, wait for the hardware refresh | The game runs in NTSC. **VideoModes** runs with its PAL header. A duration expressed in frames varies with the region. |
+| ROM / SRAM | LoROM, HiROM, ExHiROM, resources spread over banks, long calls, SRAM of the relevant profiles | Multi-bank game run. A project with 55 methods automatically triggered multi-bank placement and returned the expected value in Mesen. Read-after-write benches through two LoROM and HiROM SRAM mirrors. Extended header used in the S-RTC probe. Persistence on a real battery is still to be checked. |
+| Full game | Title, enemies, collisions, sound, victory, defeat and restart | Automated 1,800-frame test and heap measurement. Objects are reused between two rounds. |
 
-## Puces de cartouche
+## Cartridge chips
 
-Le nom de la colonne **Profil** s'utilise comme valeur de la propriété MSBuild **SnesCartridge**. Les puces présentes dans le circuit d'une cartouche ont leurs propres protocoles. Les titres, cartes mémoire et micrologiciels reconnus varient entre émulateurs. Les sondes Snes9x utilisent son émulation haut niveau et le kit ne fournit aucun micrologiciel commercial.
+The name in the **Profile** column is used as the value of the **SnesCartridge** MSBuild property. The chips on a cartridge board have their own protocols. The recognized titles, memory maps and firmware vary between emulators. The Snes9x probes use its high-level emulation, and the kit provides no commercial firmware.
 
-| Profil | Vérification réalisée | Émulateur |
+| Profile | Check performed | Emulator |
 |---|---|---|
-| SA1 | Le S-CPU installe le vecteur de reset, libère le SA-1 et lit le message 7 écrit par le second processeur. Le résultat fixe la position du sprite. | Mesen |
-| SuperFX | Un programme assemblé pour le GSU charge 42 dans R0 et s'arrête. Le S-CPU attend en WRAM, récupère R0 et affiche le sprite à X = 106. | Mesen |
-| OBC1 | Écriture dans l'objet 7 via le port OBC1, puis lecture à l'adresse calculée par la puce. | Mesen |
-| CX4 | Écriture dans un registre du Cx4 et relecture via son miroir. La sonde porte sur l'interface registre. | Mesen |
-| SDD1 | Sélection de banque et décompression par DMA vers la WRAM. Les 16 octets obtenus sont comparés entre Mesen et Snes9x. | Mesen |
-| SPC7110, SPC7110-RTC | La puce calcule 6 × 7 et décompresse un bloc en mode 0. La ROM contrôle les 16 octets du résultat. Le second profil déclare aussi la RTC-4513. Les commandes de l'horloge et les autres modes de décompression restent à tester. | Mesen |
-| DSP1 | Multiplication fractionnaire donnant 42. | Snes9x |
-| DSP2 | Multiplication de deux mots. | Snes9x |
-| DSP3 | Conversion d'une coordonnée 2D en index linéaire après réglage des dimensions. | Snes9x |
-| DSP4 | Multiplication par le protocole de commande sur deux octets. | Snes9x |
-| ST010 | Commande de multiplication et lecture du résultat en RAM partagée. | Snes9x |
-| ST011 | Réaction de la RAM de réponse à la commande 4 dans le modèle haut niveau de Snes9x. | Snes9x |
-| ST018 | Réponse $81 à une séquence de commande. Le modèle haut niveau de Snes9x peut également renvoyer $81 au repos. Cet essai ne prouve pas l'exécution du micrologiciel ARM. | Snes9x |
-| SRTC | Protocole de lecture de l'horloge, délimiteur et chiffre des secondes. | Snes9x |
+| SA1 | The S-CPU installs the reset vector, releases the SA-1 and reads the message 7 written by the second processor. The result sets the sprite position. | Mesen |
+| SuperFX | A program assembled for the GSU loads 42 into R0 and stops. The S-CPU waits in WRAM, gets R0 and shows the sprite at X = 106. | Mesen |
+| OBC1 | Write to object 7 through the OBC1 port, then read at the address computed by the chip. | Mesen |
+| CX4 | Write to a Cx4 register and read back through its mirror. The probe covers the register interface. | Mesen |
+| SDD1 | Bank selection and decompression by DMA to WRAM. The 16 bytes obtained are compared between Mesen and Snes9x. | Mesen |
+| SPC7110, SPC7110-RTC | The chip computes 6 × 7 and decompresses a block in mode 0. The ROM checks the 16 bytes of the result. The second profile also declares the RTC-4513. The clock commands and the other decompression modes are still to be tested. | Mesen |
+| DSP1 | Fractional multiplication giving 42. | Snes9x |
+| DSP2 | Multiplication of two words. | Snes9x |
+| DSP3 | Conversion of a 2D coordinate to a linear index after setting the dimensions. | Snes9x |
+| DSP4 | Multiplication through the two-byte command protocol. | Snes9x |
+| ST010 | Multiplication command and reading of the result in shared RAM. | Snes9x |
+| ST011 | Reaction of the response RAM to command 4 in the Snes9x high-level model. | Snes9x |
+| ST018 | Response $81 to a command sequence. The Snes9x high-level model can also return $81 when idle. This run does not prove that the ARM firmware runs. | Snes9x |
+| SRTC | Clock read protocol, delimiter and seconds digit. | Snes9x |
 
-Le profil **Standard** désigne la LoROM de base. Le profil facultatif **LoROM-FastROM** active les accès ROM rapides. Le test SDK vérifie l’en-tête et exécute la ROM dans Mesen. Voir [le réglage FastROM et le matériel compatible](SDK.md#choisir-entre-standard-et-fastrom). Les autres profils sans coprocesseur sont **HiROM**, **ExHiROM**, **LoROM-SRAM** et **HiROM-SRAM**. Le kit sait produire les en-têtes et appeler les interfaces ci-dessus. Il reste à écrire des tests par commande et des exemples plus poussés, notamment le tracé de polygones du Super FX, les opérations du Cx4, les transferts SA-1, les autres flux de décompression S-DD1/SPC7110 et les variantes des DSP. Les systèmes Super Game Boy, Satellaview, les accessoires spécialisés et les cartes non officielles n'ont pas de chaîne de validation dans cette version.
+The **Standard** profile is the base LoROM. The optional **LoROM-FastROM** profile enables fast ROM accesses. The SDK test checks the header and runs the ROM in Mesen. See [the FastROM setting and compatible hardware](SDK.md#choosing-between-standard-and-fastrom). The other profiles without a coprocessor are **HiROM**, **ExHiROM**, **LoROM-SRAM** and **HiROM-SRAM**. The kit can produce the headers and call the interfaces above. Per-command tests and more advanced examples are still to be written, in particular Super FX polygon drawing, Cx4 operations, SA-1 transfers, the other S-DD1/SPC7110 decompression streams and the DSP variants. Super Game Boy, Satellaview, specialized accessories and unofficial boards have no validation chain in this version.
 
-## Refaire une mesure
+## Repeat a measurement
 
-Pour le SA-1, compile [Tests/Hardware/SA1Cartridge](../Tests/Hardware/SA1Cartridge) et passe la ROM et **verify.lua** à Mesen, ou utilise `Scripts\Run.cmd suite` depuis la racine du dépôt. Pour le jeu, la même suite vérifie le contenu de la VRAM, l'OAM, les écritures audio du SPC700 et la stabilité du tas. Dans [Tests/Hardware/CartridgeTests](../Tests/Hardware/CartridgeTests), le résultat brut de la sonde est écrit à $7F2004 et sa signature à $7F2005. La valeur attendue est 42 suivie de $A7. Les profils testés dans Mesen vérifient également la position résultante du sprite.
+For the SA-1, build [Tests/Hardware/SA1Cartridge](../Tests/Hardware/SA1Cartridge) and pass the ROM and **verify.lua** to Mesen, or use `Scripts\Run.cmd suite` from the root of the repository. For the game, the same suite checks the content of VRAM, the OAM, the SPC700 audio writes and the stability of the heap. In [Tests/Hardware/CartridgeTests](../Tests/Hardware/CartridgeTests), the raw result of the probe is written at $7F2004 and its signature at $7F2005. The expected value is 42 followed by $A7. The profiles tested in Mesen also check the resulting sprite position.
 
-Pour refaire une sonde dans Snes9x sous PowerShell :
+To repeat a probe in Snes9x from PowerShell:
 
 ```powershell
 dotnet build Tests/Hardware/CartridgeTests -p:SnesCartridge=DSP3
 python Tests/Libretro.py $env:SNESCS_SNES9X Tests/Hardware/CartridgeTests/bin/Debug/net10.0/Cartridge-DSP3.sfc
 ```
 
-La référence pour les registres, les cartes mémoire et les protocoles est [Fullsnes](https://problemkaputt.de/fullsnes.htm). Les vecteurs d'encodage ont été recoupés avec [la table 65816 de bass](https://github.com/ARM9/bass/blob/master/bass/data/architectures/wdc65816.arch). Les différences de détection et d'émulation des cartouches sont consultables dans les projets [Mesen](https://github.com/SourMesen/Mesen2) et [Snes9x](https://github.com/snes9xgit/snes9x).
-
+The reference for registers, memory maps and protocols is [Fullsnes](https://problemkaputt.de/fullsnes.htm). The encoding vectors were cross-checked with [the bass 65816 table](https://github.com/ARM9/bass/blob/master/bass/data/architectures/wdc65816.arch). The differences in cartridge detection and emulation can be looked up in the [Mesen](https://github.com/SourMesen/Mesen2) and [Snes9x](https://github.com/snes9xgit/snes9x) projects.

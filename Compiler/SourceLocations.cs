@@ -43,10 +43,10 @@ static class ProfileCodes
     public static (string Code, string Description) ForType(Type t)
     {
         if (t.FullName == "System.Runtime.CompilerServices.DefaultInterpolatedStringHandler")
-            return (Text, "texte interpolé $\"...\"");
+            return (Text, "interpolated string $\"...\"");
         if (System.Type.GetTypeCode(t) is TypeCode.Single or TypeCode.Double or TypeCode.Decimal or TypeCode.Int64 or TypeCode.UInt64)
             return (Number, Friendly(t));
-        if (typeof(System.Delegate).IsAssignableFrom(t)) return (Delegate, "délégué " + Friendly(t));
+        if (typeof(System.Delegate).IsAssignableFrom(t)) return (Delegate, "delegate " + Friendly(t));
         if (t.IsInterface) return (Type, "interface " + Friendly(t));
         if (t.IsValueType && !t.IsPrimitive && !t.IsEnum) return (Type, "struct " + Friendly(t));
         return (Type, Friendly(t));
@@ -55,8 +55,8 @@ static class ProfileCodes
     public static ProfileException TypeError(Type t)
     {
         var (code, description) = ForType(t);
-        return code == Text ? new(code, $"Texte construit pendant le jeu non disponible sur Super NES : {description}")
-            : new(code, $"Type non disponible sur Super NES : {description}");
+        return code == Text ? new(code, $"Text built while the game runs is not available on the Super NES: {description}")
+            : new(code, $"Type not available on the Super NES: {description}");
     }
 
     /// <summary>Calls that build text while the game runs: ToString, string.Concat, $"...".</summary>
@@ -68,18 +68,18 @@ static class ProfileCodes
     {
         string name = $"{Friendly(target.DeclaringType!)}.{(target.IsConstructor ? "new" : target.Name)}";
         return BuildsText(target)
-            ? new(Text, $"Texte construit pendant le jeu non disponible sur Super NES : {name}")
-            : new(Library, $"Fonction .NET non disponible sur Super NES : {name}");
+            ? new(Text, $"Text built while the game runs is not available on the Super NES: {name}")
+            : new(Library, $".NET function not available on the Super NES: {name}");
     }
 
     /// <summary>Explains an IL instruction without SNES code from the instruction and the calls just after it.</summary>
     public static ProfileException InstructionError(string opcode, MethodBase method, byte[] il, int offset)
     {
         if (SourceLocations.NextCalls(method, il, offset).Any(BuildsText))
-            return new(Text, "Texte construit pendant le jeu non disponible sur Super NES");
+            return new(Text, "Text built while the game runs is not available on the Super NES");
         if (opcode.StartsWith("ldc.r") || opcode.StartsWith("conv.r") || opcode.Contains("i8") || opcode.Contains("u8"))
-            return new(Number, "Nombre à virgule ou entier 64 bits non disponible sur Super NES");
-        return new(Instruction, "Opération C# non disponible sur Super NES");
+            return new(Number, "Decimal numbers and 64-bit integers are not available on the Super NES");
+        return new(Instruction, "C# operation not available on the Super NES");
     }
 }
 

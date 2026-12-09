@@ -1,22 +1,22 @@
 # SnesCS
 
-**Ton premier jeu Super NES ?** Commence par [SnesCS.Templates](https://www.nuget.org/packages/SnesCS.Templates). Le modèle crée un projet jouable avec deux champignons et un guide pour le modifier.
+**Your first Super NES game?** Start with [SnesCS.Templates](https://www.nuget.org/packages/SnesCS.Templates). The template creates a playable project with two mushrooms and a guide to change it.
 
-## Installer .NET
+## Install .NET
 
-Installe le **SDK .NET 10** pour ton système. Sur Mac, choisis **Arm64** pour un Mac Apple Silicon (M1, M2 ou ultérieur) ou **x64** pour un Mac Intel. Sur Linux x64 ou ARM64, suis les instructions de ta distribution. SnesCS fonctionne aussi sous Windows. [Télécharger le SDK](https://dotnet.microsoft.com/download/dotnet/10.0) · [Installer .NET sur Linux](https://learn.microsoft.com/fr-fr/dotnet/core/install/linux)
+Install the **.NET 10 SDK** for your system. On a Mac, choose **Arm64** for an Apple Silicon Mac (M1, M2 or later) or **x64** for an Intel Mac. On Linux x64 or ARM64, follow the instructions for your distribution. SnesCS also works on Windows. [Download the SDK](https://dotnet.microsoft.com/download/dotnet/10.0) · [Install .NET on Linux](https://learn.microsoft.com/dotnet/core/install/linux)
 
-Ouvre l’application **Terminal** sur Mac ou un terminal sur Linux. Tape `dotnet --list-sdks` et vérifie qu’une ligne commence par `10.`.
+Open the **Terminal** application on a Mac, or a terminal on Linux. Type `dotnet --list-sdks` and check that one line starts with `10.`.
 
-## Ajouter SnesCS à ton projet
+## Add SnesCS to your project
 
-Dans le dossier de ton projet console .NET 10, lance :
+In the folder of your .NET 10 console project, run:
 
 ```sh
 dotnet add package SnesCS
 ```
 
-Remplace le contenu de `Program.cs` par cet exemple. Le fond clignote en rouge.
+Replace the content of `Program.cs` with this example. The background flashes red.
 
 ```csharp
 using SuperNes;
@@ -39,12 +39,12 @@ static class Game
 }
 ```
 
-Lance `dotnet build`, puis ouvre la ROM du dossier `bin/Debug/net10.0` dans Mesen. Le compilateur Super NES accepte un sous-ensemble de C#. Utilise un point d’entrée explicite `static void Main()`. Range les PNG, WAV, MIDI et projets LDtk dans les dossiers de ton choix et référence-les par leur chemin relatif au projet.
+Run `dotnet build`, then open the ROM from the `bin/Debug/net10.0` folder in Mesen. The Super NES compiler accepts a subset of C#. Use an explicit `static void Main()` entry point. Put your PNG, WAV, MIDI and LDtk files in the folders of your choice and reference them by their path relative to the project.
 
-## Niveaux et objets
+## Levels and objects
 
-Un calque de tuiles LDtk peut mesurer jusqu’à 8 192 × 256 pixels. Au-delà de 4 096 pixels de large, `LdtkLayer.Map.SetCamera(x)` charge les colonnes qui entrent à l’écran. `ActiveArea` sélectionne les objets présents dans une zone, `CollisionGroup` recherche les contacts entre rectangles et `FrameCadence` permet d’espacer certaines mises à jour. [Référence technique du SDK](https://github.com/Animapix/SnesCS/blob/main/docs/SDK.md)
+An LDtk tile layer can be up to 8,192 × 256 pixels. Beyond 4,096 pixels wide, `LdtkLayer.Map.SetCamera(x)` loads the columns that come into view. `ActiveArea` selects the objects inside an area, `CollisionGroup` finds contacts between rectangles and `FrameCadence` spreads some updates over several frames. [SDK technical reference](https://github.com/Animapix/SnesCS/blob/main/docs/SDK.md)
 
-## Licence et sources
+## License and sources
 
-[Sources du SDK et contributions](https://github.com/Animapix/SnesCS). Les fichiers Animapix sont sous MPL 2.0. Les notices d’Asar sont incluses sous `tools/Tools/Asar`.
+[SDK sources and contributions](https://github.com/Animapix/SnesCS). Animapix files are under the MPL 2.0. The Asar notices are included under `tools/Tools/Asar`.

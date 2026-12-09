@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 using System.Text.RegularExpressions;
 
-// Table indexée directement par l'octet machine. b/w/l désignent 1/2/3 octets.
-// i suit la largeur explicite de l'immédiat, r et R sont relatifs à la fin de l'instruction.
+// Table indexed directly by the opcode byte. b/w/l stand for 1/2/3 bytes.
+// i follows the explicit width of the immediate; r and R are relative to the end of the instruction.
 static partial class Cpu65816
 {
     const string Table = """
@@ -42,7 +42,7 @@ static partial class Cpu65816
             string token = match.Value;
             if (match.Index > 0 && arg[match.Index-1]==',' && token.ToLowerInvariant() is "x" or "y" or "s")
                 return token.ToLowerInvariant();
-            int size = token.StartsWith('$') ? (token.Length-1) switch {2=>1,4=>2,6=>3,_=>throw new FormatException("Utiliser 2, 4 ou 6 chiffres hexadécimaux.")} :
+            int size = token.StartsWith('$') ? (token.Length-1) switch {2=>1,4=>2,6=>3,_=>throw new FormatException("Use 2, 4 or 6 hexadecimal digits.")} :
                 shortBranch ? 1 : forceLong || ((name is "jml" or "jsl") && !arg.Contains('[')) ? 3 : 2;
             operands.Add((token,size));
             return size switch {1=>"b",2=>"w",_=>"l"};
@@ -52,9 +52,9 @@ static partial class Cpu65816
         string key = form=="" ? name : name+":"+form;
         if ((form is "#b" or "#w") && Codes.ContainsKey(name+":i")) key=name+":i";
         if (!Codes.TryGetValue(key,out byte opcode) || (forceLong && !form.StartsWith("l")))
-            throw new InvalidDataException($"Instruction ou adressage invalide : {line}");
+            throw new InvalidDataException($"Invalid instruction or addressing mode: {line}");
         rom.Data([opcode]);
-        if (name is "mvn" or "mvp") operands.Reverse(); // source,destination dans le source
+        if (name is "mvn" or "mvp") operands.Reverse(); // source,destination order in the source
         foreach (var (token,size) in operands)
         {
             if (token.StartsWith('$'))

@@ -15,7 +15,7 @@ static class Asar
             (true, _, Architecture.X64 or Architecture.Arm64) => "osx-universal",
             (_, true, Architecture.X64) => "linux-x64",
             (_, true, Architecture.Arm64) => "linux-arm64",
-            _ => throw new PlatformNotSupportedException($"Asar indisponible sur {RuntimeInformation.RuntimeIdentifier}.")
+            _ => throw new PlatformNotSupportedException($"Asar is not available on {RuntimeInformation.RuntimeIdentifier}.")
         };
         return Path.Combine(directory, platform, "asar");
     }
@@ -26,7 +26,7 @@ static class Asar
         string output=Path.Combine(Path.GetTempPath(),$"SnesCS-{Guid.NewGuid():N}.bin");
         try
         {
-            // Certains extracteurs NuGet ne préservent pas le droit d’exécution.
+            // Some NuGet extractors do not keep the execute permission.
             if (!OperatingSystem.IsWindows() && (File.GetUnixFileMode(exe) & UnixFileMode.UserExecute) == 0)
                 File.SetUnixFileMode(exe, File.GetUnixFileMode(exe) | UnixFileMode.UserExecute);
             File.WriteAllBytes(output,[]);
@@ -35,7 +35,7 @@ static class Asar
                 start.ArgumentList.Add(argument);
             using var process=Process.Start(start)!;
             process.WaitForExit();
-            if(process.ExitCode!=0) throw new InvalidDataException($"Assemblage impossible : {source}");
+            if(process.ExitCode!=0) throw new InvalidDataException($"Cannot assemble {source}");
             return File.ReadAllBytes(output);
         }
         finally { File.Delete(output); }

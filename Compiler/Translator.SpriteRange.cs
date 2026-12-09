@@ -30,7 +30,7 @@ sealed partial class Translator
             "$" + (0x7e0000 + 4 * Array.FindIndex(fields, field => field.Name == name)).ToString("x6") + ",x";
         // Call() leaves the seven Int32 values on the stack. Only the return address
         // differs between JSR (single bank) and JSL (multi-bank).
-        int returnBytes = parent.MultiBanque ? 3 : 2;
+        int returnBytes = parent.MultiBank ? 3 : 2;
         string Arg(int i, int extra = 0) => "$" + (returnBytes + 1 + (6 - i) * 4 + extra).ToString("x2") + ",s";
         string miss = Fresh();
         Code($"lda {Arg(0)}|tax"); Require("bne");

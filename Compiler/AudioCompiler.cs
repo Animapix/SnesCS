@@ -2,21 +2,21 @@
 using System.Buffers.Binary;
 using System.Text;
 
-// Image ARAM chargée à $0200. Pilote SPC700, répertoire DSP à $0300, données à $0700.
+// ARAM image loaded at $0200. SPC700 driver, DSP directory at $0300, data at $0700.
 static class AudioCompiler
 {
-    public static byte[] Construire(string project, string sdk, IReadOnlyList<string> files, bool groupMixer, bool switchable, HashSet<int> samplesInBank, out string budget)
+    public static byte[] Build(string project, string sdk, IReadOnlyList<string> files, bool groupMixer, bool switchable, HashSet<int> samplesInBank, out string budget)
     {
         byte[] image=new byte[0x500];
         string source = ProjectFiles.CustomAudioDriver(project) ?? Path.Combine(sdk, "Native", switchable ? (groupMixer ? "driver-banks-mixer.spc" : "driver-banks.spc") : groupMixer ? "driver-mixer.spc" : "driver.spc");
         byte[] driver=Asar.Assembler(sdk,source);
-        if(driver.Length == 0 || (!groupMixer && !switchable && driver.Length > 256)) throw new InvalidDataException($"{source} : le pilote doit tenir dans $0200-$02FF.");
+        if(driver.Length == 0 || (!groupMixer && !switchable && driver.Length > 256)) throw new InvalidDataException($"{source}: the driver must fit in $0200-$02FF.");
         if (groupMixer || switchable) Array.Resize(ref image, Math.Max(image.Length, driver.Length));
         driver.CopyTo(image,0);
         using var output=new MemoryStream();
         output.Write(image);
-        if(files.Count>255) throw new InvalidDataException("255 échantillons WAV maximum.");
-        // Instrument synthétique bouclé, index 0. Un cycle de 16 échantillons.
+        if(files.Count>255) throw new InvalidDataException("255 WAV samples at most.");
+        // Looped synthetic instrument, index 0. One cycle of 16 samples.
         Append(0,[0xb3,0x23,0x56,0x76,0x53,0xfe,0xba,0x9a,0xbd]);
         if (switchable)
         {
@@ -60,7 +60,7 @@ static class AudioCompiler
         int sourceCount = pcm.Length / 2;
         long outputCount = Math.Max(1L, ((long)sourceCount * outputRate + sourceRate / 2) / sourceRate);
         if ((outputCount + 15) / 16 * 9 > 0x10000)
-            throw new InvalidDataException("Échantillon trop grand pour la RAM audio.");
+            throw new InvalidDataException("Sample too large for the audio RAM.");
 
         var result = new byte[2 * (int)outputCount];
         double cutoff = Math.Min(1.0, (double)outputRate / sourceRate);
@@ -91,9 +91,9 @@ static class AudioCompiler
     {
         using var r=new BinaryReader(File.OpenRead(path));
         string Tag()=>Encoding.ASCII.GetString(r.ReadBytes(4));
-        if(Tag()!="RIFF") throw new InvalidDataException("En-tête RIFF attendu.");
+        if(Tag()!="RIFF") throw new InvalidDataException("Expected a RIFF header.");
         r.ReadUInt32();
-        if(Tag()!="WAVE") throw new InvalidDataException("Format WAV attendu.");
+        if(Tag()!="WAVE") throw new InvalidDataException("Expected the WAV format.");
         int rate = 0;
         bool valid=false;
         byte[] data=[];
@@ -101,7 +101,7 @@ static class AudioCompiler
         while(r.BaseStream.Position+8<=r.BaseStream.Length)
         {
             string tag=Tag(); int len=r.ReadInt32();
-            if(len<0 || len>r.BaseStream.Length-r.BaseStream.Position) throw new InvalidDataException("Bloc WAV tronqué.");
+            if(len<0 || len>r.BaseStream.Length-r.BaseStream.Position) throw new InvalidDataException("Truncated WAV chunk.");
             long next=r.BaseStream.Position+len+(len&1);
             if(tag=="fmt " && len>=16)
             {
@@ -117,17 +117,17 @@ static class AudioCompiler
                 uint loops=r.ReadUInt32();
                 if(loops!=0)
                 {
-                    if(loops!=1 || len<60) throw new InvalidDataException("Une seule boucle WAV continue est prise en charge.");
+                    if(loops!=1 || len<60) throw new InvalidDataException("Only one continuous WAV loop is supported.");
                     r.BaseStream.Position+=8;
-                    if(r.ReadUInt32()!=0) throw new InvalidDataException("La boucle WAV doit être en lecture avant.");
+                    if(r.ReadUInt32()!=0) throw new InvalidDataException("The WAV loop must play forward.");
                     loopStart=r.ReadUInt32();
                     loopEnd=(long)r.ReadUInt32()+1;
-                    if(r.ReadUInt32()!=0 || r.ReadUInt32()!=0) throw new InvalidDataException("La boucle WAV doit être entière et infinie.");
+                    if(r.ReadUInt32()!=0 || r.ReadUInt32()!=0) throw new InvalidDataException("The WAV loop must be whole and infinite.");
                 }
             }
             r.BaseStream.Position=next;
         }
-        if(!valid || data.Length<2 || data.Length%2!=0) throw new InvalidDataException("Exporter en PCM mono 16 bits à 22 050, 32 000 ou 44 100 Hz.");
+        if(!valid || data.Length<2 || data.Length%2!=0) throw new InvalidDataException("Export as 16-bit mono PCM at 22,050, 32,000 or 44,100 Hz.");
         if (loopStart >= 0 && (loopStart >= loopEnd || loopEnd > data.Length / 2))
             throw new InvalidDataException($"WAV loop [{loopStart}, {loopEnd - 1}] (inclusive) is outside the valid ordered range 0..{data.Length / 2 - 1} at {rate} Hz.");
         if (rate != 32000) data = ResampleTo32000(data, rate);

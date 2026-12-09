@@ -1,4 +1,4 @@
-"""Contrôle facultatif avec Python 64 bits et un cœur Snes9x libretro fourni séparément."""
+"""Optional check with 64-bit Python and a Snes9x libretro core supplied separately."""
 import ctypes as c
 import os
 from pathlib import Path
@@ -17,10 +17,10 @@ def callback(name, result, arguments, function):
     getattr(core, "retro_set_" + name)(wrapped)
 
 def environment(command, data):
-    if command in (9, 31): # répertoires système / sauvegarde
+    if command in (9, 31): # system / save directories
         c.cast(data, c.POINTER(c.c_char_p))[0] = directories
         return True
-    if command in (10, 11, 16, 18): # format vidéo, entrées et options
+    if command in (10, 11, 16, 18): # video format, inputs and options
         return True
     if command == 3:
         c.cast(data,c.POINTER(c.c_bool))[0] = True
@@ -64,11 +64,11 @@ try:
     if size<0x12008:
         raise RuntimeError("WRAM indisponible")
     wram=(c.c_ubyte*size).from_address(core.retro_get_memory_data(2))
-    print(info.name.decode(),info.version.decode(),rom.stem,"résultat",wram[0x12004],"signature",wram[0x12005],"pic PCM",peak)
+    print(info.name.decode(),info.version.decode(),rom.stem,"result",wram[0x12004],"signature",wram[0x12005],"pic PCM",peak)
     if rom.stem=="TheCrossing":
         if peak<100: raise RuntimeError("Sortie PCM silencieuse")
     elif tuple(wram[0x12004:0x12006])!=(42,0xa7):
-        raise RuntimeError("Résultat de cartouche incorrect")
+        raise RuntimeError("Wrong cartridge result")
 finally:
     core.retro_unload_game()
     core.retro_deinit()

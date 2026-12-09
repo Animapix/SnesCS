@@ -1,4 +1,4 @@
-; Pendant que le GSU utilise la ROM, le S-CPU exécute la boucle en WRAM.
+; While the GSU uses the ROM, the S-CPU runs the loop in WRAM.
 demarrer_puce:
  sep #$20
  stz $3034

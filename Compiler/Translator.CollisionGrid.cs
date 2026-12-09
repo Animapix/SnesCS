@@ -34,7 +34,7 @@ sealed partial class Translator
             "$" + (0x7e0000 + 4 * Array.FindIndex(layout, f => f.Name == name) + extra).ToString("x6") + ",x";
         // At entry JSR or JSL leaves its return address above the IL arguments.
         string Arg(int i, int extra = 0) => oneWay
-            ? $"${(parent.MultiBanque ? 4 : 3) + 4 * (6 - i) + extra:x2},s"
+            ? $"${(parent.MultiBank ? 4 : 3) + 4 * (6 - i) + extra:x2},s"
             : Hex(frame.Base + i * 4 + extra);
         bool horizontal = method.Name == "MoveX";
         string origin = Arg(horizontal ? 1 : 2), across = Arg(horizontal ? 2 : 1);

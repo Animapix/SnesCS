@@ -14,8 +14,8 @@ emu.addEventCallback(function()
     if frame == 40 then
         local pixels = emu.getScreenBuffer()
         local width = emu.getScreenSize().width
-        -- Les bandes de bordure diffèrent du fond même si les sprites sont vides.
-        -- Chaque champignon doit apporter plusieurs couleurs dans sa moitié.
+        -- The border strips differ from the background even when the sprites are empty.
+        -- Each mushroom must bring several colors to its half of the screen.
         local colors = {{}, {}}
         local count = {0, 0}
         for i = 1, #pixels do

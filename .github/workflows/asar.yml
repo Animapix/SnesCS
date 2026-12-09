@@ -1,4 +1,4 @@
-name: Construire Asar
+name: Build Asar
 on:
   workflow_dispatch:
   push:
@@ -18,7 +18,7 @@ jobs:
     runs-on: ${{ matrix.host }}
     steps:
       - uses: actions/checkout@v4
-      - name: Compiler Asar 1.91 depuis les sources distribuées
+      - name: Build Asar 1.91 from the distributed sources
         shell: bash
         run: |
           cd "$RUNNER_TEMP"

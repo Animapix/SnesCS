@@ -18,11 +18,11 @@ static class Game
         Bus.Write8(0x7ff5,1);
         Bus.Write8(0x7ff6,7);
         Bus.Write8(0x7ff0,42);
-        return Bus.Read8(0x781c); // Base $7800 + 4 * objet 7.
+        return Bus.Read8(0x781c); // Base $7800 + 4 * object 7.
 #elif CX4
         Bus.Write8(0x7f80,42);
         Bus.Write8(0x7f81,12);
-        return Bus.Read8(0x7fc0); // Miroir du premier registre du Cx4.
+        return Bus.Read8(0x7fc0); // Mirror of the first Cx4 register.
 #elif SDD1
         Sdd1.Decompress(StreamData(),0x12100,16);
         if(!MatchesStream(-1016899324,243049766,2044923432,-600104839)) return 1;
@@ -37,7 +37,7 @@ static class Game
         Bus.Write8(0x4820,6); Bus.Write8(0x4821,0);
         Bus.Write8(0x4824,7); Bus.Write8(0x4825,0);
         while ((Bus.Read8(0x482f)&128)!=0) { }
-        return Bus.Read8(0x4828); // Multiplication dans la puce.
+        return Bus.Read8(0x4828); // Multiplication in the chip.
 #elif DSP1
         Bus.Write8(0x208000,0);
         WriteWord(0x208000,84); WriteWord(0x208000,0x4000);
@@ -79,7 +79,7 @@ static class Game
         Bus.Write8(0x700123,42);
         return Bus.Read8(0xf00123);
 #else
-#error Profil sans mesure dans cet exemple.
+#error Profile without a measurement in this example.
 #endif
     }
     static void Main()
@@ -87,12 +87,12 @@ static class Game
         SnesConsole.InitializeBlank();
         if (!Graphics.LoadSprite("mushroom.png")) return;
         Video.SetBrightness(15);
-        int mesure=Measure();
-        Bus.Write8(0x7f2004,mesure); Bus.Write8(0x7f2005,0xa7);
+        int result=Measure();
+        Bus.Write8(0x7f2004,result); Bus.Write8(0x7f2005,0xa7);
         while(true)
         {
             SnesConsole.WaitForFrame();
-            Graphics.DrawSprite(0,mesure+64,96);
+            Graphics.DrawSprite(0,result+64,96);
         }
     }
 }

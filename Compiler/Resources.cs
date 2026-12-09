@@ -14,7 +14,7 @@ sealed partial class Resources
         if (Starts("$audio/", "$audiofile/", "$audioname/", "$sceneaudio/", "$scene/", "$sequence/")
             || n.EndsWith(".wav") || n.EndsWith(".mid") || n.EndsWith(".midi")) return "audio";
         if (Starts("$ldtk") || n.Contains(".ldtk")) return "levels";
-        if (Starts("$texte/", "$chaine/", "$glyphs/", "$messages", "$nom/") || n.Contains(".messages.json")) return "text";
+        if (Starts("$text/", "$string/", "$glyphs/", "$messages", "$name/") || n.Contains(".messages.json")) return "text";
         if (Starts("$backdrop", "$packed/") || n.EndsWith(".tiles") || n.EndsWith(".pal") || n.Contains(".obj") || n.EndsWith(".png")) return "graphics";
         return "other";
     }
@@ -72,14 +72,14 @@ sealed partial class Resources
         string path = Path.ChangeExtension(midi, ".bank.json");
         if (!File.Exists(path)) return null;
         var instruments = System.Text.Json.JsonSerializer.Deserialize<MidiInstrument[]>(File.ReadAllText(path));
-        if (instruments is not { Length: > 0 and <= 16 }) throw new InvalidDataException($"{path} : 1 à 16 instruments attendus.");
+        if (instruments is not { Length: > 0 and <= 16 }) throw new InvalidDataException($"{path}: expected 1 to 16 instruments.");
         return instruments.Select(i =>
         {
             if (i?.Root is not (>= 0 and <= 127) || string.IsNullOrWhiteSpace(i.Wave) || Path.IsPathRooted(i.Wave)
-                || !i.Wave.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException($"{path} : instrument MIDI invalide.");
+                || !i.Wave.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException($"{path}: invalid MIDI instrument.");
             string relative = Path.GetRelativePath(projectDirectory, Path.GetFullPath(i.Wave, Path.GetDirectoryName(midi)!));
             string wave = ProjectFile(projectDirectory, relative);
-            if (!File.Exists(wave)) throw new FileNotFoundException("Instrument WAV introuvable.", wave);
+            if (!File.Exists(wave)) throw new FileNotFoundException("WAV instrument not found.", wave);
             return (RegisterWave(wave), i.Root.Value);
         }).ToArray();
     }
@@ -92,7 +92,7 @@ sealed partial class Resources
         string key = "$audiofile/" + relative;
         if (addresses.TryGetValue(key, out int address)) return address;
 
-        if (!File.Exists(file)) throw new InvalidDataException($"Ressource audio introuvable : {path}");
+        if (!File.Exists(file)) throw new InvalidDataException($"Audio resource not found: {path}");
 
         int value, length = 0, kind;
         if (relative.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
@@ -115,7 +115,7 @@ sealed partial class Resources
         return Add(key, metadata.ToArray());
     }
 
-    public int Adresse(string name)
+    public int Address(string name)
     {
         string key = name.Replace('\\', '/');
         if (IsAudioFile(key)) return AudioAddress(key);
@@ -137,7 +137,7 @@ sealed partial class Resources
         if (key.Contains('/') && key.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
         {
             if (Path.IsPathRooted(key) || key.Split('/').Contains(".."))
-                throw new InvalidDataException($"Le chemin du PNG doit être relatif au projet : {name}");
+                throw new InvalidDataException($"The PNG path must be relative to the project: {name}");
 
             string file = Path.GetFullPath(Path.Combine(projectDirectory, key));
             key = Path.GetRelativePath(projectDirectory, file).Replace('\\', '/');
@@ -148,7 +148,7 @@ sealed partial class Resources
                 return address;
             }
         }
-        throw new InvalidDataException($"Ressource inconnue : {name}. Vérifier le nom et le chemin depuis le dossier du projet.");
+        throw new InvalidDataException($"Unknown resource: {name}. Check the name and the path from the project folder.");
     }
     int Add(string name,byte[] data)
     {
@@ -160,29 +160,29 @@ sealed partial class Resources
             throw new InvalidDataException($"{name}: {data.Length} bytes; maximum {bankSize} bytes per ROM resource (over by {excess} {(excess == 1 ? "byte" : "bytes")}).");
         }
         if (used + data.Length > bankSize) { Banks.Add(new byte[bankSize]); used = 0; }
-        addresses.Add(name,cart.AdresseRessource(Banks.Count,used));
+        addresses.Add(name,cart.ResourceAddress(Banks.Count,used));
         data.CopyTo(Banks[^1],used); used+=data.Length;
         string kind = Kind(name);
         BytesByKind[kind] = BytesByKind.GetValueOrDefault(kind) + data.Length;
         return addresses[name];
     }
-    readonly Dictionary<string,int> textes=new(StringComparer.Ordinal);
+    readonly Dictionary<string,int> texts=new(StringComparer.Ordinal);
     public int Literal(string value)
     {
         if (value.EndsWith(".audio.json", StringComparison.OrdinalIgnoreCase)) return ImportAudioBank(value);
         if (value.EndsWith(".messages.json", StringComparison.OrdinalIgnoreCase)) return ImportMessages(value);
         if (value.Contains(".ldtk#", StringComparison.OrdinalIgnoreCase)) return ImportLdtk(value);
-        if(value.EndsWith(".png",StringComparison.OrdinalIgnoreCase) || IsAudioFile(value)) return Adresse(value);
+        if(value.EndsWith(".png",StringComparison.OrdinalIgnoreCase) || IsAudioFile(value)) return Address(value);
         return TextLiteral(value);
     }
     int TextLiteral(string value)
     {
-        if(textes.TryGetValue(value,out int descriptor)) return descriptor;
+        if(texts.TryGetValue(value,out int descriptor)) return descriptor;
         byte[] bytes = System.Text.Encoding.UTF8.GetBytes(value+"\0");
-        int address=Add("$texte/"+textes.Count,bytes);
+        int address=Add("$text/"+texts.Count,bytes);
         byte[] data=new byte[28]; data[24]=3;
         var display = EncodeDisplayText(value);
-        int displayAddress = display.AsSpan().SequenceEqual(bytes) ? address : Add("$glyphs/"+textes.Count, display);
+        int displayAddress = display.AsSpan().SequenceEqual(bytes) ? address : Add("$glyphs/"+texts.Count, display);
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(8), displayAddress);
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(16), display.Length - 1);
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(20),address);
@@ -192,8 +192,8 @@ sealed partial class Resources
             int.TryParse(value.AsSpan(1), System.Globalization.NumberStyles.AllowHexSpecifier,
                 System.Globalization.CultureInfo.InvariantCulture, out int rgb))
             System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(data, rgb + 1);
-        descriptor=Add("$chaine/"+textes.Count,data);
-        textes.Add(value,descriptor);
+        descriptor=Add("$string/"+texts.Count,data);
+        texts.Add(value,descriptor);
         return descriptor;
     }
     public int ArrayLiteral(int token, int offset, ReadOnlySpan<byte> data)
@@ -243,12 +243,12 @@ sealed partial class Resources
     static byte[] PackFrames(byte[] tiles, int width, int height, int size, out int count)
     {
         if (width % size != 0 || height % size != 0)
-            throw new InvalidDataException($"Les dimensions {width} × {height} doivent être multiples de {size}.");
+            throw new InvalidDataException($"The dimensions {width} × {height} must be multiples of {size}.");
         int sourceColumns = width / size;
         count = sourceColumns * (height / size);
         int columns = 128 / size;
         if (count > columns * columns)
-            throw new InvalidDataException($"La page de sprites accepte au plus {columns * columns} poses de {size} × {size}.");
+            throw new InvalidDataException($"The sprite page holds at most {columns * columns} frames of {size} × {size}.");
         int tileRows = size / 8;
         int rowBytes = tileRows * 32;
         int packedRows = (count + columns - 1) / columns;
@@ -290,7 +290,7 @@ sealed partial class Resources
         using(var metadata=new MemoryStream())
         {
             using var writer=new BinaryWriter(metadata);
-            int textAddress=Add("$nom/"+name,System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(file)+"\0"));
+            int textAddress=Add("$name/"+name,System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(file)+"\0"));
             foreach(int value in new[]{tileAddress,tiles.Length,paletteAddress,objAddress,obj.Length,textAddress,1,frameCount,frameSize}) writer.Write(value);
             // The two explicit frame sizes use the same palette. Reuse an existing
             // tile layout whenever the source is already arranged for sprite VRAM.
@@ -336,10 +336,10 @@ sealed partial class Resources
             {
                 string[] fields = entry.Split('|');
                 if (fields.Length != 2 || !int.TryParse(fields[1], out int size) || size is not (32 or 64))
-                    throw new InvalidDataException($"SnesSpriteSheet : préciser FrameSize=32 ou 64 ({entry}).");
+                    throw new InvalidDataException($"SnesSpriteSheet: set FrameSize=32 or 64 ({entry}).");
                 string path = Path.GetFullPath(fields[0]);
                 if (!File.Exists(path) || !path.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException($"Planche PNG introuvable : {path}");
+                    throw new InvalidDataException($"PNG sheet not found: {path}");
                 sheetSizes.Add(path, size);
             }
         }
@@ -376,13 +376,13 @@ sealed partial class Resources
                     case ".txt":
                         var lines=File.ReadAllLines(file);
                         if(lines.Length>32 || lines.Any(l=>l.Length>32 || l.Any(c=>c<' ' || c>'~')))
-                            throw new InvalidDataException("Carte texte : maximum 32 lignes de 32 caractères ASCII.");
+                            throw new InvalidDataException("Text map: at most 32 lines of 32 ASCII characters.");
                         var map=new byte[2048];
                         for(int y=0;y<lines.Length;y++)
                             for(int x=0;x<lines[y].Length;x++) map[(y*32+x)*2]=(byte)(lines[y][x]-32);
                         Add(name+".map",map); break;
                     case ".bin": Add(Path.GetFileName(file),File.ReadAllBytes(file)); break;
-                    default: throw new InvalidDataException("Extensions acceptées : .png, .bin, .txt, .mid, .midi, .wav.");
+                    default: throw new InvalidDataException("Accepted extensions: .png, .bin, .txt, .mid, .midi, .wav.");
                 }
             }
             catch(Exception e) { throw new InvalidDataException($"{file} : {e.Message}",e); }

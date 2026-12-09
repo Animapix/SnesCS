@@ -1,11 +1,11 @@
 # SnesGame
 
-Dans ce dossier, lance `dotnet build`, puis ouvre `bin/Debug/net10.0/SnesGame.sfc` dans l’émulateur Super NES de ton choix. La croix déplace le premier champignon. Maintiens **B** pour déplacer le second.
+In this folder, run `dotnet build`, then open `bin/Debug/net10.0/SnesGame.sfc` in the Super NES emulator of your choice. The D-pad moves the first mushroom. Hold **B** to move the second one.
 
-| Fichier | Ce que tu peux modifier |
+| File | What you can change |
 | --- | --- |
-| [Game.cs](Game.cs) | Le démarrage du jeu et la boucle qui lit la manette à chaque image. |
-| [Player.cs](Player.cs) | La vitesse des champignons et les limites de leurs déplacements. |
-| [Resources/mushroom.png](Resources/mushroom.png) | Le dessin des champignons. Pour le remplacer, garde son nom, ses dimensions de 32 × 32 pixels, un fond transparent et jusqu’à 15 couleurs opaques. |
+| [Game.cs](Game.cs) | The game start-up and the loop that reads the controller every frame. |
+| [Player.cs](Player.cs) | The speed of the mushrooms and the limits of their movement. |
+| [Resources/mushroom.png](Resources/mushroom.png) | The mushroom drawing. To replace it, keep its name, its 32 × 32 pixel size, a transparent background and up to 15 opaque colors. |
 
-**Premier exercice.** Dans `Player.cs`, passe `Speed` de `2` à `4`. Enregistre, relance `dotnet build` et rouvre la ROM dans ton émulateur pour essayer le déplacement.
+**First exercise.** In `Player.cs`, change `Speed` from `2` to `4`. Save, run `dotnet build` again and reopen the ROM in your emulator to try the movement.

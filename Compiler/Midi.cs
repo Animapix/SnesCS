@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 using System.Buffers.Binary;
 
-// Séquence de démonstration SMF 0/1, sept voix musicales et une voix laissée aux effets.
-// Horodatage absolu en images. La conversion tient compte des changements de tempo.
+// SMF 0/1 sequence: seven music voices and one voice left for sound effects.
+// Absolute timestamps in frames. The conversion takes tempo changes into account.
 static class Midi
 {
     record Event(long Tick,int Order,int Status,int A,int B);
@@ -13,7 +13,7 @@ static class Midi
         int U32(){int v=BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(p));p+=4;return v;}
         void Tag(string name)
         {
-            if(!data.AsSpan(p).StartsWith(System.Text.Encoding.ASCII.GetBytes(name))) throw new InvalidDataException($"Bloc {name} attendu.");
+            if(!data.AsSpan(p).StartsWith(System.Text.Encoding.ASCII.GetBytes(name))) throw new InvalidDataException($"Expected a {name} chunk.");
             p+=4;
         }
         int Variable(int end)
@@ -24,18 +24,18 @@ static class Midi
                 int b=data[p++];v=(v<<7)|(b&127);
                 if(b<128) return v;
             }
-            throw new InvalidDataException("Durée MIDI invalide.");
+            throw new InvalidDataException("Invalid MIDI duration.");
         }
         Tag("MThd");
-        if(U32()!=6) throw new InvalidDataException("En-tête MIDI invalide.");
+        if(U32()!=6) throw new InvalidDataException("Invalid MIDI header.");
         int format=U16(),tracks=U16(),division=U16();
-        if(format>1 || tracks==0 || division is 0 or >=32768) throw new InvalidDataException("Exporter un MIDI 0 ou 1 en ticks par noire.");
+        if(format>1 || tracks==0 || division is 0 or >=32768) throw new InvalidDataException("Export a type 0 or 1 MIDI file in ticks per quarter note.");
         List<Event> events=[];
         long endTick=0;
         for(int track=0;track<tracks;track++)
         {
             Tag("MTrk");int length=U32(),end=checked(p+length);
-            if(length<0 || end>data.Length) throw new InvalidDataException("Piste MIDI tronquée.");
+            if(length<0 || end>data.Length) throw new InvalidDataException("Truncated MIDI track.");
             long tick=0;int running=0;
             while(p<end)
             {
@@ -45,21 +45,21 @@ static class Midi
                 if(status==0xff)
                 {
                     int meta=data[p++],count=Variable(end);
-                    if(count>end-p) throw new InvalidDataException("Événement MIDI tronqué.");
+                    if(count>end-p) throw new InvalidDataException("Truncated MIDI event.");
                     if(meta==0x51)
                     {
-                        if(count!=3) throw new InvalidDataException("Tempo MIDI invalide.");
+                        if(count!=3) throw new InvalidDataException("Invalid MIDI tempo.");
                         int tempo=(data[p]<<16)|(data[p+1]<<8)|data[p+2];
-                        if(tempo==0) throw new InvalidDataException("Tempo nul.");
+                        if(tempo==0) throw new InvalidDataException("Zero tempo.");
                         events.Add(new(tick,order++,0xff,tempo,0));
                     }
                     p+=count; continue;
                 }
                 int high=status>>4;
-                if(high is not (8 or 9 or 12)) throw new InvalidDataException($"Événement MIDI ${status:X2} hors profil. Exporter notes et tempo.");
+                if(high is not (8 or 9 or 12)) throw new InvalidDataException($"MIDI event ${status:X2} is not supported. Export notes and tempo only.");
                 int note=data[p++];int velocity=high==12?0:data[p++];
-                if(p>end || note>127 || velocity>127) throw new InvalidDataException("Note MIDI invalide.");
-                if(high==12 && note!=0) throw new InvalidDataException("Choisir le programme MIDI 0 ou retirer le changement d'instrument.");
+                if(p>end || note>127 || velocity>127) throw new InvalidDataException("Invalid MIDI note.");
+                if(high==12 && note!=0) throw new InvalidDataException("Use MIDI program 0 or remove the instrument change.");
                 if(high!=12) events.Add(new(tick,order++,status,note,velocity));
             }
             endTick=Math.Max(endTick,tick);
@@ -75,21 +75,21 @@ static class Midi
             if(e.Status==0xff){tempoNow=e.A;continue;}
             if(e.Status==0xfe)
             {
-                if(active.Count>0) throw new InvalidDataException("Terminer toutes les notes avant la fin du MIDI.");
+                if(active.Count>0) throw new InvalidDataException("End all notes before the end of the MIDI file.");
                 Write(frame,255,0,0);break;
             }
             var key=(e.Status&15,e.A);
             if(e.Status>>4==9 && e.B!=0)
             {
-                if(active.ContainsKey(key)) throw new InvalidDataException("Deux notes identiques se chevauchent sur le même canal.");
+                if(active.ContainsKey(key)) throw new InvalidDataException("Two identical notes overlap on the same channel.");
                 int voice=0;while(active.ContainsValue(voice)) voice++;
                 if(voice>=musicVoices) throw new InvalidDataException($"{path}: MIDI requires more than {musicVoices} simultaneous notes at frame {frame} ({8-musicVoices} sound effect voices reserved).");
                 int channel=e.Status&15;
-                if(bank!=null && channel>=bank.Length) throw new InvalidDataException($"Canal MIDI {channel+1} absent de la banque.");
+                if(bank!=null && channel>=bank.Length) throw new InvalidDataException($"MIDI channel {channel+1} is missing from the bank.");
                 var (sample,root)=bank==null ? (0,69) : bank[channel];
                 double basePitch=sample==0 ? 440*4096.0/2000 : 4096;
                 int pitch=(int)Math.Round(basePitch*Math.Pow(2,(e.A-root)/12.0));
-                if(pitch>16383) throw new InvalidDataException($"Note {e.A} trop aiguë pour cet instrument.");
+                if(pitch>16383) throw new InvalidDataException($"Note {e.A} is too high for this instrument.");
                 active[key]=voice;Write(frame,voice,pitch,e.B,sample);
             }
             else if(active.Remove(key,out int voice)) Write(frame,128+voice,0,0);

@@ -1,4 +1,4 @@
-; Le S-CPU choisit l'adresse de démarrage et relâche le reset.
+; The S-CPU sets the start address and releases the reset.
 demarrer_puce:
  lda #programme_sa1
  sta $2203
@@ -7,7 +7,7 @@ demarrer_puce:
  rep #$20
  rts
 
-; Exécuté par le SA-1. Le S-CPU lit le message dans $2300.
+; Run by the SA-1. The S-CPU reads the message at $2300.
 programme_sa1:
  sei
  sep #$20

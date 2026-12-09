@@ -2,7 +2,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 
-// PNG sans dépendance de bureau. Un index de palette SNES 0 est réservé au transparent.
+// PNG decoding without desktop dependencies. SNES palette index 0 is reserved for transparency.
 static class Images
 {
     static int Int(byte[] b,int at) => BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(at));
@@ -17,7 +17,7 @@ static class Images
     public static Pixels ReadPixels(string path, int maxPixels)
     {
         byte[] file=File.ReadAllBytes(path);
-        if (!file.AsSpan().StartsWith(new byte[]{137,80,78,71,13,10,26,10})) throw new InvalidDataException("Signature PNG invalide.");
+        if (!file.AsSpan().StartsWith(new byte[]{137,80,78,71,13,10,26,10})) throw new InvalidDataException("Invalid PNG signature.");
         int w=0,h=0,type=0,depth=0;
         byte[] colors=[], alpha=[];
         using var compressed=new MemoryStream();
@@ -33,14 +33,14 @@ static class Images
                 for(int bit=0;bit<8;bit++) crc=(crc>>1)^((crc&1)!=0?0xedb88320u:0);
             }
             if(~crc!=BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(p+8+length)))
-                throw new InvalidDataException($"CRC du bloc {chunk} incorrect. Réexporter le fichier PNG.");
+                throw new InvalidDataException($"Wrong CRC in the {chunk} chunk. Export the PNG file again.");
             if(chunk=="IHDR")
             {
                 w=Int(file,p+8); h=Int(file,p+12); depth=data[8]; type=data[9];
                 if(w<=0 || h<=0 || w%8!=0 || h%8!=0 || (long)w*h>maxPixels)
                     throw new InvalidDataException($"Use dimensions divisible by 8 and at most {maxPixels} pixels.");
                 if(data[12]!=0 || !(type==3 && depth is 1 or 2 or 4 or 8 || type is 2 or 6 && depth==8))
-                    throw new InvalidDataException("Exporter un PNG non entrelacé en RGB/RGBA 8 bits ou indexé.");
+                    throw new InvalidDataException("Export a non-interlaced PNG in 8-bit RGB/RGBA or indexed colors.");
             }
             if(chunk=="PLTE") colors=data.ToArray();
             if(chunk=="tRNS") alpha=data.ToArray();
@@ -48,7 +48,7 @@ static class Images
             p=checked(p+length+12);
             if(chunk=="IEND") break;
         }
-        if(w==0 || h==0) throw new InvalidDataException("IHDR absent.");
+        if(w==0 || h==0) throw new InvalidDataException("Missing IHDR chunk.");
         int channels=type==6?4:type==2?3:1;
         int stride=(w*channels*depth+7)/8, step=Math.Max(1,channels*depth/8);
         var previous=new byte[stride];
@@ -62,7 +62,7 @@ static class Images
             for(int i=0;i<stride;i++)
             {
                 int a=i>=step?row[i-step]:0, b=previous[i], c=i>=step?previous[i-step]:0;
-                int predictor=filter switch {0=>0,1=>a,2=>b,3=>(a+b)/2,4=>Paeth(a,b,c),_=>throw new InvalidDataException("Filtre PNG inconnu.")};
+                int predictor=filter switch {0=>0,1=>a,2=>b,3=>(a+b)/2,4=>Paeth(a,b,c),_=>throw new InvalidDataException("Unknown PNG filter.")};
                 row[i]=unchecked((byte)(row[i]+predictor));
             }
             for(int x=0;x<w;x++)
@@ -86,7 +86,7 @@ static class Images
             }
             (previous,row)=(row,previous);
         }
-        if(z.ReadByte()!=-1) throw new InvalidDataException("Données de pixels en excès.");
+        if(z.ReadByte()!=-1) throw new InvalidDataException("Too much pixel data.");
         return new Pixels(w,h,pixels);
     }
 

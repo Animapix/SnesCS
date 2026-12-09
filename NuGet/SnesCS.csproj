@@ -3,11 +3,11 @@
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>SnesCS</PackageId>
     <Version>0.4.1</Version>
-    <PackageReleaseNotes>Le compilateur accepte les dossiers Resources, Assembly, Programs et Cartridges ainsi que leurs anciens noms français.</PackageReleaseNotes>
+    <PackageReleaseNotes>The compiler accepts the Resources, Assembly, Programs and Cartridges folders as well as their former French names.</PackageReleaseNotes>
     <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/Animapix/SnesCS</RepositoryUrl>
     <Authors>Animapix</Authors>
-    <Description>Créez une ROM Super NES en C# sur Windows, macOS et Linux avec .NET 10.</Description>
+    <Description>Build a Super NES ROM in C# on Windows, macOS and Linux with .NET 10.</Description>
     <EnableDefaultItems>false</EnableDefaultItems>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <PackageReadmeFile>README.md</PackageReadmeFile>

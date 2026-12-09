@@ -9,7 +9,7 @@ $project = Join-Path $work 'Templates/Game'
 New-Item -ItemType Directory -Force -Path $project | Out-Null
 function Build-Rom {
     & $dotnet build SnesGame.csproj --disable-build-servers --nologo
-    if ($LASTEXITCODE) { throw "Echec de compilation dans $project" }
+    if ($LASTEXITCODE) { throw "Build failed in $project" }
 }
 function Test-Rom($script) {
     $rom = 'bin/Debug/net10.0/SnesGame.sfc'
@@ -42,7 +42,7 @@ try {
     & "$PSScriptRoot/Compiler/ResourceSize.ps1" SnesGame.csproj
     $source = [IO.File]::ReadAllText("$project\Player.cs")
     $pattern = 'const int Speed\s*=\s*\d+\s*;'
-    if ($source -notmatch $pattern) { throw 'Constante Speed introuvable dans Player.cs' }
+    if ($source -notmatch $pattern) { throw 'Speed constant not found in Player.cs' }
     $lua = [IO.File]::ReadAllText("$PSScriptRoot\Gameplay\two-players.lua")
     foreach ($speed in 2,4) {
         [IO.File]::WriteAllText("$project\Player.cs", ($source -replace $pattern,"const int Speed = $speed;"))
@@ -53,8 +53,8 @@ try {
         try { $hash = [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes("$project\bin\Debug\net10.0\SnesGame.sfc"))).Replace("-","") }
         finally { $sha.Dispose() }
         if ($speed -eq 2) { $original = $hash }
-        elseif ($hash -eq $original) { throw 'ROM identique apres changement de vitesse' }
-        Write-Host "Vitesse $speed validee dans Mesen. SHA-256 $hash"
+        elseif ($hash -eq $original) { throw 'Same ROM after changing the speed' }
+        Write-Host "Speed $speed verified in Mesen. SHA-256 $hash"
     }
     Copy-Item "$PSScriptRoot/Graphics/mode7-board.bin" Resources
     Copy-Item "$PSScriptRoot/Graphics/mode7-camera.lua" .
@@ -190,7 +190,7 @@ try {
     Build-Rom
     Test-Rom 'success-marker.lua'
     # The multi-bank calling convention pushes a three-byte return address.
-    & $dotnet build SnesGame.csproj -p:SnesCode=MultiBanque --disable-build-servers --nologo
+    & $dotnet build SnesGame.csproj -p:SnesCode=MultiBank --disable-build-servers --nologo
     if ($LASTEXITCODE) { throw 'Multi-bank sprite range build failed' }
     Test-Rom 'success-marker.lua'
 
@@ -304,28 +304,28 @@ try {
         -or $budget.rom.size -ne (Get-Item 'bin/Debug/net10.0/SnesGame.sfc').Length -or $budget.audio.banks -lt 3 `
         -or $budget.audio.used -gt 65536 -or $budget.variables.used -le 0 -or $budget.variables.used -gt $budget.variables.limit `
         -or $budget.stack.used -le 0 -or $budget.stack.used -gt $budget.stack.limit) {
-        throw "Rapport de budget incoherent.`n$(Get-Content 'obj/Debug/net10.0/snes-budget.json' -Raw)"
+        throw "Inconsistent budget report.`n$(Get-Content 'obj/Debug/net10.0/snes-budget.json' -Raw)"
     }
     Test-Rom 'scene-banks.lua'
-    Write-Host 'Entiers 32 bits, division, tableaux, champs statiques, appels virtuels et allocations valides.'
+    Write-Host '32-bit integers, division, arrays, static fields, virtual calls and allocations verified.'
     [IO.File]::WriteAllText("$project\Game.cs", 'class Game { static void Main() => System.Console.WriteLine("PC"); }')
     $diagnostic = & $dotnet build SnesGame.csproj --disable-build-servers --nologo
     if ($LASTEXITCODE -eq 0 -or ($diagnostic -join ' ') -notmatch 'Game.Main, IL_[0-9A-F]+') {
-        throw 'Diagnostic IL attendu pour le programme hors profil.'
+        throw 'Expected an IL diagnostic for the program outside the profile.'
     }
-    if (($diagnostic -join ' ') -notmatch 'Game\.cs\(1,\d+\): error SNES010: Fonction \.NET non disponible sur Super NES : Console\.WriteLine') {
-        throw "Diagnostic SNES010 attendu a la ligne 1 de Game.cs.`n$($diagnostic -join "`n")"
+    if (($diagnostic -join ' ') -notmatch 'Game\.cs\(1,\d+\): error SNES010: \.NET function not available on the Super NES: Console\.WriteLine') {
+        throw "Expected diagnostic SNES010 on line 1 of Game.cs.`n$($diagnostic -join "`n")"
     }
     if (($diagnostic -join ' ') -match 'error SNES001') {
-        throw 'Le diagnostic localise ne doit pas etre repete en SNES001.'
+        throw 'The located diagnostic must not be repeated as SNES001.'
     }
     # A refused local type is reported where the local is used, not at the call in Main.
     [IO.File]::WriteAllText("$project\Game.cs", "class Game`n{`n    static int x;`n    static void Main() { Move(); }`n    static void Move() { float speed = 1.5f; x = (int)speed; }`n}`n")
     $diagnostic = & $dotnet build SnesGame.csproj --disable-build-servers --nologo
-    if ($LASTEXITCODE -eq 0 -or ($diagnostic -join ' ') -notmatch 'Game\.cs\(5,\d+\): error SNES011: Type non disponible sur Super NES : float \(Game\.Move') {
-        throw "Diagnostic SNES011 attendu a la ligne 5 de Game.cs.`n$($diagnostic -join "`n")"
+    if ($LASTEXITCODE -eq 0 -or ($diagnostic -join ' ') -notmatch 'Game\.cs\(5,\d+\): error SNES011: Type not available on the Super NES: float \(Game\.Move') {
+        throw "Expected diagnostic SNES011 on line 5 of Game.cs.`n$($diagnostic -join "`n")"
     }
-    Write-Host 'Instruction hors profil refusee a sa ligne C#, avec son code d''erreur, sa methode et sa position IL.'
+    Write-Host 'Instruction outside the profile refused at its C# line, with its error code, method and IL position.'
     $success = $true
 }
 finally {
@@ -339,7 +339,7 @@ finally {
     Pop-Location
     if ($success -and (Split-Path $work -Parent) -eq ([IO.Path]::GetTempPath().TrimEnd('\'))) {
         Remove-Item -LiteralPath $work -Recurse -Force
-    } else { Write-Host "Copie de diagnostic : $work" }
+    } else { Write-Host "Diagnostic copy: $work" }
 }
 
 

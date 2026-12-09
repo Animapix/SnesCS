@@ -21,7 +21,7 @@
       <_SnesCompilerLocated>$(_SnesCompilerText.Contains(': error SNES'))</_SnesCompilerLocated>
     </PropertyGroup>
     <Error Condition="'$(_SnesCompilerExitCode)' != '0' and '$(_SnesCompilerLocated)' != 'true' and '@(_SnesCompilerOutput->Count())' != '0'" Code="SNES001" File="$(MSBuildProjectFullPath)" Text="@(_SnesCompilerOutput, ' ')" />
-    <Error Condition="'$(_SnesCompilerExitCode)' != '0' and '@(_SnesCompilerOutput->Count())' == '0'" Code="SNES001" File="$(MSBuildProjectFullPath)" Text="Le compilateur SnesCS a quitté avec le code $(_SnesCompilerExitCode)." />
+    <Error Condition="'$(_SnesCompilerExitCode)' != '0' and '@(_SnesCompilerOutput->Count())' == '0'" Code="SNES001" File="$(MSBuildProjectFullPath)" Text="The SnesCS compiler exited with code $(_SnesCompilerExitCode)." />
   </Target>
 </Project>
 

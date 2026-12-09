@@ -2,15 +2,15 @@
 using System.Buffers.Binary;
 using System.Text;
 
-// Assembly deux passes. Les chiffres hexadécimaux fixent la largeur de l'opérande.
-// Les symboles sont des adresses absolues dans l'unique banque LoROM du jalon.
-sealed class LoRom(bool multiBanque = false)
+// Two-pass assembler. The number of hexadecimal digits sets the operand width.
+// Symbols are absolute addresses in the single LoROM bank of this milestone.
+sealed class LoRom(bool multiBank = false)
 {
-    public bool MultiBanque => multiBanque;
+    public bool MultiBank => multiBank;
     readonly List<LoRom> methods=[];
     public LoRom SectionMethode()
     {
-        if(!multiBanque) return this;
+        if(!multiBank) return this;
         var section=new LoRom();
         methods.Add(section);
         return section;
@@ -28,7 +28,7 @@ sealed class LoRom(bool multiBanque = false)
         Number(0,size);
     }
     public bool References(string name) => patches.Any(p=>p.Symbol==name) || methods.Any(m=>m.References(name));
-    public void DeplacerEntree(string entry,string original)
+    public void MoveEntry(string entry,string original)
     {
         labels.Add(original,labels[entry]);
         labels[entry]=bytes.Count+0x8000;
@@ -38,7 +38,7 @@ sealed class LoRom(bool multiBanque = false)
     {
         // Reset has already initialized DBR and the direct page in bank zero.
         // Enter the high ROM mirror for single-bank games as well as banked ones.
-        DeplacerEntree("main", "main_before_fastrom");
+        MoveEntry("main", "main_before_fastrom");
         Define("fastrom_entry", labels["main_before_fastrom"] | 0x800000);
         Emit("sep #$20\nlda #$01\nsta $420d\nrep #$20\njml fastrom_entry");
     }
@@ -68,27 +68,27 @@ sealed class LoRom(bool multiBanque = false)
 
     public byte[] Finish(Cartridge cart, string title, bool pal, List<byte[]> banks,string chipFile)
     {
-        if (bytes.Count > 0x7fb0) throw new BanquePleineException();
-        int origin=cart.DebutCode;
+        if (bytes.Count > 0x7fb0) throw new BankFullException();
+        int origin=cart.CodeStart;
         int used=origin+(1+banks.Count)*32768;
-        var placements=new List<(LoRom Section,int Offset,int Adresse)>{(this,origin,0x8000)};
+        var placements=new List<(LoRom Section,int Offset,int Address)>{(this,origin,0x8000)};
         foreach(var method in methods)
         {
-            if(method.bytes.Count>32768) throw new InvalidDataException("Une méthode dépasse 32 Kio. Découper cette méthode.");
+            if(method.bytes.Count>32768) throw new InvalidDataException("A method exceeds 32 KiB. Split this method.");
             if(used%32768+method.bytes.Count>32768) used=(used+32767)&~32767;
             int relative=used-origin;
-            int address=cart.AdresseRessource(relative/32768,relative%32768);
+            int address=cart.ResourceAddress(relative/32768,relative%32768);
             foreach(var (symbol,value) in method.labels) labels.Add(symbol,address+(value-0x8000));
             placements.Add((method,used,address));
             used+=method.bytes.Count;
         }
-        if(used>cart.Limite) throw new InvalidDataException("Ressources hors de la fenêtre ROM du profil de cartouche.");
+        if(used>cart.Limit) throw new InvalidDataException("The resources do not fit in the ROM window of the cartridge profile.");
         CodeBytes = bytes.Count + methods.Sum(m => m.bytes.Count);
         byte[] chip=File.Exists(chipFile)?File.ReadAllBytes(chipFile):[];
-        if(chip.Length>0 && !cart.DonneesSPC7110) throw new InvalidDataException($"{chipFile} exige le profil SPC7110.");
-        if(chip.Length>0x400000) throw new InvalidDataException("Zone de données SPC7110 supérieure à 4 Mio.");
-        if(cart.DonneesSPC7110) used=Math.Max(0x200000,0x100000+chip.Length);
-        int romSize=cart.TailleMin;
+        if(chip.Length>0 && !cart.Spc7110Data) throw new InvalidDataException($"{chipFile} requires the SPC7110 profile.");
+        if(chip.Length>0x400000) throw new InvalidDataException("SPC7110 data area larger than 4 MiB.");
+        if(cart.Spc7110Data) used=Math.Max(0x200000,0x100000+chip.Length);
+        int romSize=cart.MinSize;
         while(romSize<used) romSize*=2;
         var rom = new byte[romSize];
         for (int i=0;i<banks.Count;i++) banks[i].CopyTo(rom,origin+(i+1)*32768);
@@ -98,17 +98,17 @@ sealed class LoRom(bool multiBanque = false)
         foreach(var placement in placements)
         foreach (var (position, symbol, size, relative) in placement.Section.patches)
         {
-            if (!labels.TryGetValue(symbol,out int target)) throw new InvalidDataException($"Symbole inconnu : {symbol}");
-            int value = relative ? target - (placement.Adresse + position + size) : target;
+            if (!labels.TryGetValue(symbol,out int target)) throw new InvalidDataException($"Unknown symbol: {symbol}");
+            int value = relative ? target - (placement.Address + position + size) : target;
             if (relative && (size == 1 ? value < -128 || value > 127 : value < -32768 || value > 32767))
-                throw new InvalidDataException($"Branchement hors portée : {symbol}");
+                throw new InvalidDataException($"Branch out of range: {symbol}");
             for(int i=0;i<size;i++) rom[placement.Offset+position+i]=(byte)(value>>(8*i));
         }
         if (title.Length is 0 or >21 || title.Any(c=>c<' ' || c>'~'))
-            throw new InvalidDataException("Titre de cartouche : 1 à 21 caractères ASCII.");
+            throw new InvalidDataException("Cartridge title: 1 to 21 ASCII characters.");
         Encoding.ASCII.GetBytes(title.PadRight(21)).CopyTo(rom, origin+0x7fc0);
-        rom[origin+0x7fbf]=cart.SousType;
-        rom[origin+0x7fda]=cart.Fabricant;
+        rom[origin+0x7fbf]=cart.SubType;
+        rom[origin+0x7fda]=cart.Maker;
         rom[origin+0x7fd5]=cart.Mode;
         rom[origin+0x7fd6]=cart.Type;
         rom[origin+0x7fd8]=cart.Ram;
@@ -126,4 +126,4 @@ sealed class LoRom(bool multiBanque = false)
 }
 
 
-sealed class BanquePleineException() : Exception("La banque du démarrage, des routines natives et des données résidentes dépasse 32 Kio.");
+sealed class BankFullException() : Exception("The bank holding the startup code, native routines and resident data exceeds 32 KiB.");

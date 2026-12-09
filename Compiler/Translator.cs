@@ -2,9 +2,9 @@
 using System.Reflection;
 using System.Reflection.Emit;
 
-// Chaque méthode possède une zone de paramètres et de locales en WRAM basse.
-// La pile matérielle porte les valeurs IL (mot haut puis bas) et les retours JSR.
-// Les cycles d'appels sont refusés tant que les cadres ne sont pas réentrants.
+// Each method owns an area for its parameters and locals in low WRAM.
+// The hardware stack holds the IL values (high word, then low word) and the JSR returns.
+// Call cycles are refused as long as frames are not reentrant.
 sealed partial class Translator(Assembly assembly, LoRom output, Resources assets)
 {
     static readonly Dictionary<ushort, OpCode> Codes = typeof(OpCodes).GetFields()
@@ -20,7 +20,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     {
         int address=nextFrame;
         nextFrame+=4;
-        if(nextFrame>FrameLimit) throw new NotSupportedException("Mémoire des champs statiques épuisée.");
+        if(nextFrame>FrameLimit) throw new NotSupportedException("Out of memory for static fields.");
         return address;
     }
     void InitializeType(Type type,MethodBase caller)
@@ -66,7 +66,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         foreach(string instruction in instructions.Split('|'))
         {
             string line=instruction;
-            if(parent.MultiBanque && rom!=parent)
+            if(parent.MultiBank && rom!=parent)
             {
                 if(line=="rts") line="rtl";
                 else if(line is "jmp fault" or "jmp stop") line="jml "+line[4..];
@@ -74,7 +74,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                 {
                     string target=line[4..];
                     if(target.StartsWith("fn_")) line="jsl "+target;
-                    else { nativeCalls.Add(target); line="jsl passerelle_"+target; }
+                    else { nativeCalls.Add(target); line="jsl bridge_"+target; }
                 }
             }
             rom.Emit(line);
@@ -104,10 +104,10 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (m.Module.Assembly != assembly || m.IsAbstract || m.IsGenericMethod ||
             m.GetMethodBody() is not MethodBody body ||
             m.GetMethodImplementationFlags().HasFlag(MethodImplAttributes.Synchronized))
-            throw new NotSupportedException($"Méthode hors du profil SNES : {m}");
+            throw new NotSupportedException($"Method outside the SNES profile: {m}");
         // These refusals concern the method's own code: report them there, not at the call.
         if (body.ExceptionHandlingClauses.Count != 0)
-            throw new SourceException(ProfileCodes.Exception, "try, catch, finally et using ne sont pas disponibles sur Super NES",
+            throw new SourceException(ProfileCodes.Exception, "try, catch, finally and using are not available on the Super NES",
                 m, body.ExceptionHandlingClauses.Min(c => c.TryOffset));
         try
         {
@@ -128,7 +128,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             int locals = UsesNativeAreaTraversal(m) || UsesNativeTileLookup(m) ? 0 : body.LocalVariables.Count;
             nextFrame += 4 * (args + locals);
         }
-        if (nextFrame > FrameLimit) throw new NotSupportedException("Mémoire des cadres de méthodes épuisée.");
+        if (nextFrame > FrameLimit) throw new NotSupportedException("Out of memory for method frames.");
         frames.Add(m, frame);
         calls[m] = [];
         pending.Enqueue(m);
@@ -138,12 +138,12 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     {
         var main = assembly.EntryPoint!;
         if (!main.IsStatic || main.GetParameters().Length != 0 || Result(main))
-            throw new SourceException(ProfileCodes.EntryPoint, "Le jeu doit démarrer dans une méthode static void Main() sans paramètre. Placez le code du jeu dans cette méthode.", main, -1);
+            throw new SourceException(ProfileCodes.EntryPoint, "The game must start in a static void Main() method without parameters. Put the game code in this method.", main, -1);
         try { Register(main); }
         catch (NotSupportedException error) when (error is not SourceException)
         { throw SourceException.At(error, main, -1); }
         rom.Label("main");
-        Code($"{(parent.MultiBanque?"jsl":"jsr")} {Name(main)}|jmp stop");
+        Code($"{(parent.MultiBank?"jsl":"jsr")} {Name(main)}|jmp stop");
         // Read only calls SDK sampling helpers. Emit it after discovering all game
         // callers so ordinary controllers retain the original sampling-only code.
         var controller = assembly.GetType("SuperNes.Controller");
@@ -169,25 +169,25 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (frames.Keys.Any(method => method.DeclaringType?.FullName == "SuperNes.Graphics" && method.Name == "LoadBackdrop"))
             assets.PrepareBackdrops();
         rom=parent;
-        foreach(string native in nativeCalls) Code($"passerelle_{native}:|jsr {native}|rtl");
+        foreach(string native in nativeCalls) Code($"bridge_{native}:|jsr {native}|rtl");
         if(staticFields.Count+initializers.Count>0)
         {
-            rom.DeplacerEntree("main","main_apres_initialisation");
+            rom.MoveEntry("main","main_after_init");
             foreach(int addr in staticFields.Values.Concat(initializers.Values)) Code($"stz {Hex(addr)}|stz {Hex(addr+2)}");
-            Code("jmp main_apres_initialisation");
+            Code("jmp main_after_init");
         }
         var lengths = new Dictionary<MethodBase,int>();
         var visiting = new HashSet<MethodBase>();
         int StackBytes(MethodBase m)
         {
             if (lengths.TryGetValue(m, out int known)) return known;
-            if (!visiting.Add(m)) throw new SourceException(ProfileCodes.Recursion, "Appel récursif hors profil : une méthode ne peut pas s'appeler elle-même, directement ou par d'autres méthodes.", m, -1);
+            if (!visiting.Add(m)) throw new SourceException(ProfileCodes.Recursion, "Recursive call outside the profile: a method cannot call itself, directly or through other methods.", m, -1);
             int below = calls[m].Select(StackBytes).DefaultIfEmpty().Max();
             visiting.Remove(m);
             return lengths[m] = 4 * frames[m].Body.MaxStackSize + 8 + below;
         }
         Stack = (StackBytes(main), Math.Min(4096, 0x2000 - nextFrame - 8));
-        if (Stack.Used > Stack.Limit) throw new NotSupportedException("Pile matérielle insuffisante.");
+        if (Stack.Used > Stack.Limit) throw new NotSupportedException("Not enough hardware stack.");
     }
     static FieldInfo[] Fields(Type t)
     {
@@ -613,7 +613,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                     case "newarr":
                         var element = m.Module.ResolveType(r.ReadInt32())!;
                         TypeCheck(element);
-                        if (element.IsArray) throw new NotSupportedException("Tableaux imbriqués.");
+                        if (element.IsArray) throw new NotSupportedException("Nested arrays are not supported.");
                         AllocateArray(ElementBytes(element), false);
                         break;
                     case "ldlen":
@@ -764,7 +764,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         bool reverse = test is "bgt" or "ble";
         int a = reverse ? 0 : 8, b = 8-a;
         string sign = Fresh();
-        // La comparaison basse prépare la retenue. N xor V donne le signe mathématique.
+        // The low comparison prepares the carry. N xor V gives the mathematical sign.
         Code($"lda {Hex(a)}|cmp {Hex(b)}|lda {Hex(a+2)}|sbc {Hex(b+2)}|bvc {sign}|eor #$8000|{sign}:");
         Require(test is "blt" or "bgt" ? "bpl" : "bmi", target);
     }
@@ -948,18 +948,18 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (asset != null)
         {
             if (!target.IsStatic || target.GetParameters().Length != 0 || target is not MethodInfo getter || getter.ReturnType != typeof(int))
-                throw new NotSupportedException("RomResource attend une méthode static int sans paramètre.");
-            Constant(assets.Adresse((string)asset.ConstructorArguments[0].Value!));
+                throw new NotSupportedException("RomResource requires a parameterless static int method.");
+            Constant(assets.Address((string)asset.ConstructorArguments[0].Value!));
             return;
         }
         var native = target.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "SuperNes.Routine65816Attribute");
         if (native != null)
         {
             if (!target.IsStatic || target.GetParameters().Length != 0 || Result(target))
-                throw new NotSupportedException("Routine65816 attend une méthode static void sans paramètre.");
+                throw new NotSupportedException("Routine65816 requires a parameterless static void method.");
             string label = (string)native.ConstructorArguments[0].Value!;
             if (!System.Text.RegularExpressions.Regex.IsMatch(label, @"^[A-Za-z_][A-Za-z_0-9]*$"))
-                throw new NotSupportedException("Nom de routine assembleur invalide.");
+                throw new NotSupportedException("Invalid assembly routine name.");
             Code("jsr " + label);
             return;
         }
@@ -977,7 +977,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (opcode=="callvirt" && target is MethodInfo { IsVirtual:true } slot)
         {
             int receiverOffset=1+4*slot.GetParameters().Length;
-            if(receiverOffset>255) throw new NotSupportedException("Trop de paramètres pour un appel virtuel.");
+            if(receiverOffset>255) throw new NotSupportedException("Too many parameters for a virtual call.");
             Code($"lda {"$"+receiverOffset.ToString("x2")},s"); Require("bne");
             Code("sec|sbc #$0004|tax|lda.l $7e0000,x");
             string end=Fresh();
@@ -1023,7 +1023,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             foreach (var field in fields) TypeCheck(field.FieldType);
             bool tagged=HasTag(target.DeclaringType);
             int size = Math.Max(4, checked(fields.Length * 4))+(tagged?4:0);
-            if (size > 0xdffc) throw new NotSupportedException("Objet trop grand.");
+            if (size > 0xdffc) throw new NotSupportedException("Object too large.");
             Code($"lda $0004|tax|clc|adc #{Hex(size)}");
             Require("bcc");
             Code($"sta $0004|txa|sta {Hex(f.Base)}|stz {Hex(f.Base+2)}");
@@ -1053,7 +1053,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                 Code("lda $0000|cmp #$0002"); Require("bcc");
                 Code("asl|tax|lda #$0000|pha|lda $4218,x|pha"); break;
             case ("SetSpritePosition", 3, "Void"):
-                Store(0); Store(8); Store(12); // y, x, numéro
+                Store(0); Store(8); Store(12); // y, x, number
                 Code("lda $000e"); Require("beq");
                 Code("lda $000c|cmp #$0080"); Require("bcc");
                 Code("asl|asl|tax|sep #$20|lda $0008|sta $0200,x|lda $0000|sta $0201,x");
