@@ -41,7 +41,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         string done=Fresh();
         Code($"lda {Hex(guard)}|bne {done}|inc {Hex(guard)}");
         Call(caller,ctor,"call");
-        rom.Label(done);
+        Place(done);
     }
     // Frames grow up from OAM while the hardware stack grows down from $1fff.
     const int FrameLimit = 0x1800, FrameStart = 0x0420;
@@ -76,7 +76,31 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     readonly LoRom parent=output;
     LoRom rom=output;
     readonly HashSet<string> nativeCalls=[];
+    // Values waiting to be pushed: the top of the IL stack, above the hardware stack.
+    // Load and Constant only note a variable or a literal here. Store copies the top value
+    // straight to its destination. Any other code, label or data first pushes them, in
+    // order, exactly as Load and Constant used to do, so the generated code is never worse.
+    readonly List<(bool Literal, int Value)> waiting = [];
+    void Settle()
+    {
+        if (waiting.Count == 0) return;
+        var values = waiting.ToList();
+        waiting.Clear();
+        foreach (var (literal, value) in values)
+        {
+            if (literal) Raw($"pea {Hex((int)((uint)value >> 16))}|pea {Hex(value & 65535)}");
+            else if (value <= 0xfc) Raw($"pei (${value + 2:x2})|pei (${value:x2})");
+            else Raw($"lda {Hex(value + 2)}|pha|lda {Hex(value)}|pha");
+        }
+    }
+    /// <summary>Places a label after pushing the waiting values.</summary>
+    void Place(string label) { Settle(); rom.Label(label); }
     void Code(string instructions)
+    {
+        Settle();
+        Raw(instructions);
+    }
+    void Raw(string instructions)
     {
         foreach(string instruction in instructions.Split('|'))
         {
@@ -163,7 +187,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         try { Register(main); }
         catch (NotSupportedException error) when (error is not SourceException)
         { throw SourceException.At(error, main, -1); }
-        rom.Label("main");
+        Place("main");
         Code($"{(parent.MultiBank?"jsl":"jsr")} {Name(main)}|jmp stop");
         // Read only calls SDK sampling helpers. Emit it after discovering all game
         // callers so ordinary controllers retain the original sampling-only code.
@@ -178,6 +202,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                 rom = parent.SectionMethode();
                 int start = rom.Position;
                 Emit(method);
+                if (waiting.Count != 0) throw new InvalidOperationException($"Values left on the IL stack after {method}.");
                 RecordSize(method, rom.Position - start);
             }
             else
@@ -224,30 +249,27 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         foreach (var (caller, targets) in calls)
             foreach (var target in targets) callers[target].Add(caller);
         if (callers.Any(c => c.Key != main && c.Value.Count == 0)) return null;
-        // Height: the longest chain of calls below a method. A method only calls lower ones, so two
-        // methods of the same height are never active together. The lowest heights, which run most
-        // often, share the free direct page, one region per height. A frame too large for the
-        // space left stays in ordinary memory; smaller ones of the same height still fit.
-        var heights = new Dictionary<MethodBase, int>();
-        int Height(MethodBase m) => heights.TryGetValue(m, out int known) ? known
-            : heights[m] = calls[m].Select(Height).DefaultIfEmpty(-1).Max() + 1;
-        var bases = new Dictionary<MethodBase, int>();
-        int page = DirectPageStart;
-        foreach (var level in frames.Keys.GroupBy(Height).OrderBy(g => g.Key))
-        {
-            var fitting = level.Where(m => page + frameBytes[m] <= DirectPageEnd).ToList();
-            if (fitting.Count == 0) continue;
-            foreach (var m in fitting) bases[m] = page;
-            page += fitting.Max(m => frameBytes[m]);
-        }
-        // The other frames go just above the frames of all their callers in ordinary memory.
+        // Each frame starts at an offset just above the frames of all its callers.
         var offsets = new Dictionary<MethodBase, int>();
         int Offset(MethodBase m) => offsets.TryGetValue(m, out int known) ? known
             : offsets[m] = callers[m].Select(c => Offset(c) + frameBytes[c]).DefaultIfEmpty().Max();
-        int start = FrameStart + staticBytes;
+        // The frames that end within the free direct page go there: the methods near Main, whose
+        // variables live across the whole frame loop. The others keep their offsets in low WRAM,
+        // shifted down to the first of them. Two frames active together have disjoint offsets,
+        // so they are disjoint in both areas, and the two areas never meet.
+        var bases = new Dictionary<MethodBase, int>();
+        int page = 0;
         foreach (var m in frames.Keys)
-            if (!bases.ContainsKey(m)) bases[m] = start + Offset(m);
-        return new FrameLayout(staticBytes, bases, page - DirectPageStart);
+            if (DirectPageStart + Offset(m) + frameBytes[m] <= DirectPageEnd)
+            {
+                bases[m] = DirectPageStart + Offset(m);
+                page = Math.Max(page, Offset(m) + frameBytes[m]);
+            }
+        var rest = frames.Keys.Where(m => !bases.ContainsKey(m)).ToList();
+        int cut = rest.Select(Offset).DefaultIfEmpty().Min();
+        int start = FrameStart + staticBytes;
+        foreach (var m in rest) bases[m] = start + Offset(m) - cut;
+        return new FrameLayout(staticBytes, bases, page);
     }
     static FieldInfo[] Fields(Type t)
     {
@@ -255,13 +277,27 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         return [..Fields(t.BaseType!),..t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic |
             BindingFlags.DeclaredOnly).OrderBy(f=>f.MetadataToken)];
     }
-    void Load(int addr)
+    void Load(int addr) => waiting.Add((false, addr));
+    void Constant(int value) => waiting.Add((true, value));
+    void Store(int addr)
     {
-        if (addr <= 0xfc) Code($"pei (${addr+2:x2})|pei (${addr:x2})");
-        else Code($"lda {Hex(addr+2)}|pha|lda {Hex(addr)}|pha");
+        if (waiting.Count == 0) { Raw($"pla|sta {Hex(addr)}|pla|sta {Hex(addr+2)}"); return; }
+        var (literal, value) = waiting[^1];
+        static bool Overlap(int a, int b) => a < b + 4 && b < a + 4;
+        // A value that only partly overlaps its destination goes through the stack.
+        if (!literal && value != addr && Overlap(value, addr)) { Settle(); Store(addr); return; }
+        waiting.RemoveAt(waiting.Count - 1);
+        // The values below must still read what the variable holds before this store.
+        if (waiting.Any(w => !w.Literal && Overlap(w.Value, addr))) Settle();
+        if (!literal)
+        {
+            if (value != addr) Raw($"lda {Hex(value)}|sta {Hex(addr)}|lda {Hex(value+2)}|sta {Hex(addr+2)}");
+            return;
+        }
+        int low = value & 65535, high = (int)((uint)value >> 16);
+        Raw(low == 0 ? $"stz {Hex(addr)}" : $"lda #{Hex(low)}|sta {Hex(addr)}");
+        Raw(high == 0 ? $"stz {Hex(addr+2)}" : high == low ? $"sta {Hex(addr+2)}" : $"lda #{Hex(high)}|sta {Hex(addr+2)}");
     }
-    void Store(int addr) => Code($"pla|sta {Hex(addr)}|pla|sta {Hex(addr+2)}");
-    void Constant(int value) => Code($"pea {Hex((int)((uint)value >> 16))}|pea {Hex(value & 65535)}");
     void Reference()
     {
         Code("plx|pla|txa");
@@ -549,7 +585,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             }
         }
         Load(addr);
-        if (wordDone != null) rom.Label(wordDone);
+        if (wordDone != null) Place(wordDone);
         return true;
     }
 
@@ -589,7 +625,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     {
         Frame f = frames[m];
         if (alternateBody != null) f = f with { Body = alternateBody };
-        rom.Label(Name(m));
+        Place(Name(m));
         InitializeType(m.DeclaringType!,m);
         if (EmitSdkBody(m, f)) return;
         var il = f.Body.GetILAsByteArray()!;
@@ -605,7 +641,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             string Label(long pos) => Name(m) + "_" + pos;
             // Only branch targets need a label. Other instructions stay unlabeled,
             // so Peephole can work across them.
-            if (offset == 0 || targets.Contains((int)offset)) rom.Label(Label(offset));
+            if (offset == 0 || targets.Contains((int)offset)) Place(Label(offset));
             ushort id = r.ReadByte();
             if (id == 0xfe) id = (ushort)(0xfe00 | r.ReadByte());
             var op = Codes[id];
@@ -739,7 +775,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                     case "clt.un": case "cgt.un": case "clt": case "cgt": case "ceq":
                         string yes = Fresh(), end = Fresh();
                         Compare("b" + n[1..], yes);
-                        Constant(0); Code($"jmp {end}|{yes}:"); Constant(1); rom.Label(end);
+                        Constant(0); Code($"jmp {end}|{yes}:"); Constant(1); Place(end);
                         break;
                     default: throw ProfileCodes.InstructionError(n, m, il, (int)offset);
                 }
@@ -774,11 +810,11 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             string normalize = Fresh(), magnitudesReady = Fresh();
             Code($"lda $000a|ora $0002|bne {normalize}|stz {Hex(quotient ? 28 : 30)}|bra {magnitudesReady}|{normalize}:");
             Code($"lda $000a|cmp #$8000|bne {safe}|lda $0008|bne {safe}|lda $0000|and $0002|cmp #$ffff");
-            Require("bne"); rom.Label(safe);
+            Require("bne"); Place(safe);
             Code("lda $000a|sta $001e|eor $0002|sta $001c");
-            Code($"lda $000a|bpl {positiveA}"); NegateAt(8); rom.Label(positiveA);
-            Code($"lda $0002|bpl {positiveB}"); NegateAt(0); rom.Label(positiveB);
-            rom.Label(magnitudesReady);
+            Code($"lda $000a|bpl {positiveA}"); NegateAt(8); Place(positiveA);
+            Code($"lda $0002|bpl {positiveB}"); NegateAt(0); Place(positiveB);
+            Place(magnitudesReady);
         }
         // Work on unsigned magnitudes. The shared epilogue restores the C# result sign.
         string general = Fresh(), wordDivision = Fresh(), calculated = Fresh();
@@ -796,15 +832,15 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         Code($"stz $0018|stz $001a|ldx #$0020|{loop}:|asl $0008|rol $000a|rol $0018|rol $001a");
         Code($"lda $001a|cmp $0002|bcc {next}|bne {subtract}|lda $0018|cmp $0000|bcc {next}");
         Code($"{subtract}:|sec|lda $0018|sbc $0000|sta $0018|lda $001a|sbc $0002|sta $001a|inc $0008|{next}:|dex|bne {loop}");
-        rom.Label(calculated);
+        Place(calculated);
         int result=quotient?8:24;
         if(signed)
         {
             string positive=Fresh();
-            Code($"lda {Hex(quotient?28:30)}|bpl {positive}"); NegateAt(result); rom.Label(positive);
+            Code($"lda {Hex(quotient?28:30)}|bpl {positive}"); NegateAt(result); Place(positive);
         }
         Load(result);
-        rom.Label(done);
+        Place(done);
     }
     void Compare(string test, string target)
     {
@@ -966,7 +1002,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             // Text literals and imported field values share interned ROM descriptors.
             string yes = Fresh(), end = Fresh();
             Compare(target.Name == "op_Equality" ? "beq" : "bne.un", yes);
-            Constant(0); Code($"jmp {end}|{yes}:"); Constant(1); rom.Label(end);
+            Constant(0); Code($"jmp {end}|{yes}:"); Constant(1); Place(end);
             return;
         }
         if(target.Module.Assembly!=assembly) throw ProfileCodes.LibraryError(target);

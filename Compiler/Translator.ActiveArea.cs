@@ -55,7 +55,7 @@ sealed partial class Translator
             Coordinate("bottom"); Code("lda.l $7e0004,x|sta $0c|lda.l $7e0006,x|sta $0e");
             Coordinate("top"); string occupied = Fresh();
             Code($"lda.l $7e0004,x|cmp $0c|bne {occupied}|lda.l $7e0006,x|cmp $0e"); Require("bne", remove);
-            rom.Label(occupied);
+            Place(occupied);
             foreach (var (vector, arg, first) in new[] { ("left", 2, true), ("right", 1, false), ("top", 4, true), ("bottom", 3, false) })
             {
                 CompareCoordinate(vector, arg, first); Require("bmi", remove);
@@ -204,7 +204,7 @@ sealed partial class Translator
         Code($"lda {Hex(f.Base + 6)}|ora {Hex(f.Base + 10)}|ora {Hex(f.Base + 14)}|ora {Hex(f.Base + 18)}|ora {Hex(f.Base + 22)}"); Need("beq");
         Code($"lda {Arg(2)}|ora {Arg(3)}|ora {Arg(4)}|ora {Arg(5)}"); Need("bpl");
         Code($"lda {Arg(4)}"); Need("bne"); Code($"cmp.l {Field("maxWidth")}"); // Equal and smaller widths need no new max.
-        string widthOk = Fresh(); Code($"beq {widthOk}"); Need("bcc"); rom.Label(widthOk);
+        string widthOk = Fresh(); Code($"beq {widthOk}"); Need("bcc"); Place(widthOk);
         Code($"clc|adc {Arg(2)}|sta $12"); Need("bpl");
         Code($"lda {Arg(5)}"); Need("bne"); Code($"clc|adc {Arg(3)}|sta $14"); Need("bpl");
         Code($"lda.l {Field("left")}|tax|lda {Arg(1)}|cmp.l $7e0000,x"); Need("bcc");
@@ -232,7 +232,7 @@ sealed partial class Translator
             Code($"lda.l {Field(origin)}|ora.l {Field(size)}"); Need("bpl");
             Code($"lda.l {Field(origin)}|inc|sta $16|dec|clc|adc.l {Field(size)}|sta $18"); Need("bpl");
             SameSide(nearPtr, newNear, "$18"); SameSide(farPtr, newFar, "$16");
-            rom.Label(done);
+            Place(done);
         }
         void SameSide(int ptr, string value, string boundary)
         {
@@ -261,7 +261,7 @@ sealed partial class Translator
         Move("starts", "startIndex", "left", false);
         Move("ends", "endIndex", "right", true);
         Code("rts");
-        rom.Label(fallback);
+        Place(fallback);
     }
 
     // A translated or stationary query exposes the existing snapshot if there are no
@@ -307,18 +307,18 @@ sealed partial class Translator
             if (start) Code("lda.l $7e0004,x|cmp $08");
             else Code($"lda {Arg(1)}|cmp.l $7e0004,x");
             Require(previous == start ? "bcc" : "bcs", crossing);
-            rom.Label(pass);
+            Place(pass);
         }
         CheckNextEdge(false, true);
         CheckNextEdge(false, false);
         Code($"jmp {success}|{backward}:");
         CheckNextEdge(true, true);
         CheckNextEdge(true, false);
-        rom.Label(success);
+        Place(success);
         Code($"ldx {Arg(0)}|lda {Arg(1)}|sta.l {Field("lastX")}|lda #$0000|sta.l {Field("exitCount")}|sta.l {Field("exitCount", 2)}|rts");
         // A crossed edge in an overlapping window only needs the existing
         // scroll traversal. Disjoint windows keep the normal rebuild path.
-        rom.Label(crossing);
+        Place(crossing);
         Code($"ldx {Arg(0)}|lda $08|cmp {Field("lastX")}"); Need("bne"); Need("bcs");
         Code($"lda {Field("lastX")}|clc|adc {Arg(3)}"); Need("bcc");
         Code($"cmp {Arg(1)}"); Need("bne"); Need("bcs");
@@ -328,6 +328,6 @@ sealed partial class Translator
         Code($"lda #$0000|sta {Field("exitCount")}|sta {Field("exitCount", 2)}|stx {Hex(target.Base)}|stz {Hex(target.Base+2)}");
         Code($"lda {Arg(1)}|sta {Hex(target.Base+4)}|stz {Hex(target.Base+6)}|lda $08|sta {Hex(target.Base+8)}|stz {Hex(target.Base+10)}|jsr {Name(scroll)}");
         Code($"ldx {Arg(0)}|lda {Arg(1)}|sta {Field("lastX")}|rts");
-        rom.Label(fallback);
+        Place(fallback);
     }
 }

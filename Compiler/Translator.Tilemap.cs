@@ -79,7 +79,7 @@ sealed partial class Translator
             string skip = Fresh();
             Code($"lda {start}|cmp {end}|bcs {skip}");
             Transfer(l,r,n,s);
-            rom.Label(skip);
+            Place(skip);
         }
         Edge(left, sharedLeft, left, sharedLeft, north, south);
         Edge(sharedRight, right, sharedRight, right, north, south);

@@ -23,7 +23,7 @@ sealed partial class Translator
             string normal = Fresh(), compare = Fresh();
             Code($"lda {flip}|beq {normal}");
             Sum(true); Code($"bra {compare}|{normal}:");
-            Sum(false); rom.Label(compare);
+            Sum(false); Place(compare);
         }
         Require("beq", miss);
         Code($"tya|dec|cmp.l {Field(window)}"); Require("bcc", miss);
@@ -77,7 +77,7 @@ sealed partial class Translator
         Code($"lda.l ${0x7e0000+span:x6},x"); Require("bne", draw);
         EmitAnchorWindow(Hex(x), Hex(x+2), null, fx != 0, fields, "left","right","xWindow", miss);
         EmitAnchorWindow(Hex(y), Hex(y+2), null, fy != 0, fields, "top","bottom","yWindow", miss);
-        rom.Label(draw);
+        Place(draw);
         var frame = Register(m);
         calls[caller].Add(m);
         int[] sources = [receiver, StaticAddress(rangeField), x, y];
@@ -156,7 +156,7 @@ sealed partial class Translator
 
         // $10/$12: array cursor/end. $14/$16: current/first slot. Delay the
         // reservation and all writes until the first visible part is found.
-        rom.Label(loop);
+        Place(loop);
         Code("ldx $10|lda.l $7e0004,x|tax");
         void Position(string field, int pos, int flip, int limit, string dest, string extent)
         {

@@ -147,7 +147,7 @@ sealed partial class Translator
                 Code($"lda {low}|cmp {rhs}");
                 if (test == "beq") Code($"bne {different}"); else Require("beq", dest);
                 Code($"lda {high}|cmp {upper}"); Require(test == "beq" ? "bne" : "beq", dest);
-                rom.Label(different);
+                Place(different);
             }
             else
             {
@@ -256,7 +256,7 @@ sealed partial class Translator
             string done = Fresh();
             if (add) Code($"lda {low}|inc|sta {low}|bne {done}|lda {high}|inc|sta {high}");
             else Code($"lda {low}|sec|sbc #$0001|sta {low}|bcs {done}|lda {high}|dec|sta {high}");
-            rom.Label(done);
+            Place(done);
         }
         else
         {

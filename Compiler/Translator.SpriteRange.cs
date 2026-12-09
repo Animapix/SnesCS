@@ -41,14 +41,14 @@ sealed partial class Translator
             string negative = Fresh();
             Code($"lda {Arg(i, 2)}|bmi {negative}"); Require("beq", miss);
             Code($"lda {Arg(i)}|cmp #{Hex(limit)}"); Require("bcc", miss);
-            rom.Label(negative);
+            Place(negative);
         }
         void Lower(int i)
         {
             string inside = Fresh();
             Code($"lda {Arg(i, 2)}|beq {inside}|cmp #$ffff"); Require("beq", miss);
             Code($"lda {Arg(i)}|clc|adc.l {Field(image,"Size")}"); Require("bcs", miss); Require("bne", miss);
-            rom.Label(inside);
+            Place(inside);
         }
         Upper(2, 256);
         Upper(3, 224);

@@ -183,12 +183,12 @@ static class Peephole
 
     // The number of lines at j that run straight through without touching the stack:
     // one ordinary instruction, or a safety check "Bxx ok / JMP fault / ok:" whose
-    // label is reached only by its own branch.
+    // label is reached only by its own branch. Multi-bank games use JML fault.
     static int Unit(List<Line> lines, int j)
     {
         if (Neutral(lines[j])) return 1;
         if (j + 2 < lines.Count && lines[j].Op.Length == 3 && lines[j].Op[0] == 'b' && lines[j].Op != "bit"
-            && lines[j + 1].Text == "jmp fault" && lines[j + 2].Text == lines[j].Arg + ":"
+            && lines[j + 1].Text is "jmp fault" or "jml fault" && lines[j + 2].Text == lines[j].Arg + ":"
             && lines[j].Arg.StartsWith("internal_"))
             return 3;
         return 0;

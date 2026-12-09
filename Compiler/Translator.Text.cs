@@ -227,9 +227,10 @@ sealed partial class Translator
         Code($"{invalid}:|stz $00|stz $02|rts");
 
         // Keep both halves in the same code bank as the routine.
-        rom.Label(low);
+        Place(low);
+        Settle();
         rom.Number(1000000000 & 65535, 2);
-        rom.Label(high);
+        Place(high);
         rom.Number(1000000000 >> 16, 2);
         for (int power = 100000000; power != 0; power /= 10) rom.Number(power, 4);
         return true;

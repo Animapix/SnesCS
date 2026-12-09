@@ -176,7 +176,7 @@ sealed partial class Translator
             Code($"lda [$10],y|sta $08|iny|iny|lda [$10],y|sta $0a|ldy {Hex(f.Base + 8)}|lda.l ${FieldAddress(wide):x6},x|beq {readByte}");
             Code($"tya|asl|tay|lda [$08],y|bra {done}|{readByte}:|sep #$20|lda [$08],y|rep #$20|and #$00ff|bra {done}");
             Code($"{empty}:|stz $00|stz $02|rts");
-            rom.Label(done);
+            Place(done);
             if (m.Name == "HasTag") EmitTileTag(fields, f, empty);
             Code("sta $00|stz $02|rts");
             return true;
@@ -279,7 +279,7 @@ sealed partial class Translator
             for (int offset = 0; offset < 4; offset++)
                 Code($"lda [$10],y|sta {Hex(offset)}" + (offset < 3 ? "|iny" : ""));
             Code("rep #$20|rts");
-            rom.Label(fallback);
+            Place(fallback);
         }
         if (type == "SuperNes.Ppu" && m.Name == "SetScroll")
         {

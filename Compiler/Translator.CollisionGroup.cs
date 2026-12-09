@@ -45,7 +45,7 @@ sealed partial class Translator
             Code($"ora {Arg(i)}"); Require("bne", end);
         }
         string loop = Fresh(), next = Fresh();
-        rom.Label(loop);
+        Place(loop);
         Code("lda.l $7e0010,x|ora.l $7e0012,x"); Require("bne", next);
         EmitCollisionAxis(Arg(1), Arg(1, 2), Arg(3), Arg(3, 2), 0x7e0008, next);
         EmitCollisionAxis(Arg(2), Arg(2, 2), Arg(4), Arg(4, 2), 0x7e000c, next);
@@ -75,6 +75,6 @@ sealed partial class Translator
         Code($"bra {hit}|{queryFirst}:|lda #$0000|sec|sbc $0c|sta $0c|lda #$0000|sbc $0e|cmp {sizeHigh}|bcc {hit}");
         Require("beq", miss);
         Code($"lda $0c|cmp {size}"); Require("bcc", miss);
-        rom.Label(hit);
+        Place(hit);
     }
 }
