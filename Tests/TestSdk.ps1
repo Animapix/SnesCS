@@ -73,6 +73,20 @@ try {
         Test-Rom 'mode7-perspective.lua'
     }
     Remove-Item -LiteralPath Resources/mode7-board.bin
+    # Kept out of Resources so that later tests do not embed it.
+    Copy-Item "$PSScriptRoot/Graphics/packed-vram.bin" .
+    $packedBytes = [IO.File]::ReadAllBytes("$project/packed-vram.bin") -join ','
+    [IO.File]::WriteAllText("$project/packed-vram.lua", "local expected = {$packedBytes}`n" + [IO.File]::ReadAllText("$PSScriptRoot/Graphics/packed-vram.lua"))
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/PackedVram.cs.txt"))
+    $log = & $dotnet build SnesGame.csproj --disable-build-servers --nologo
+    if ($LASTEXITCODE) { $log; throw 'Packed VRAM build failed' }
+    if (-not ($log -match 'packed-vram\.bin: 1124 raw bytes, \d+ packed bytes')) { $log; throw 'Packed VRAM size report missing' }
+    Test-Rom 'packed-vram.lua'
+    [IO.File]::WriteAllText("$project/Game.cs", "using SuperNes;`nstatic class Game { static void Main() { string file = `"packed-vram.bin`"; Video.LoadPackedVram(file, 0x1000); } }")
+    $log = & $dotnet build SnesGame.csproj --disable-build-servers --nologo
+    if (!$LASTEXITCODE -or -not ($log -match 'Video\.LoadPackedVram needs its file name written in the call')) { $log; throw 'Expected the packed VRAM path diagnostic' }
+    Remove-Item -LiteralPath packed-vram.bin, packed-vram.lua
+    Write-Host 'Packed VRAM: compressed, raw and partial blocks, block ranges and PNG tiles verified in VRAM.'
     [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Compiler\Integers.cs.txt"))
     Copy-Item "$PSScriptRoot\Compiler\integers.lua" integers.lua
     Build-Rom

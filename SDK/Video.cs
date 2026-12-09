@@ -23,6 +23,28 @@ public static class Video
         Bus.Write8(0x210d,x); Bus.Write8(0x210d,x>>8);
         Bus.Write8(0x210e,y); Bus.Write8(0x210e,y>>8);
     }
+    internal static int GetDescriptor(string fileName) => throw new System.PlatformNotSupportedException();
+
+    /// <summary>Copies a file into VRAM from a compressed copy in the ROM. The compiler compresses the file in 256-byte blocks. Call during forced blank.</summary>
+    /// <param name="fileName">Project-relative path to a PNG (4bpp tiles, as LoadBackground) or a .bin file of little-endian VRAM words. Write it directly in the call.</param>
+    /// <param name="vramWordAddress">First destination word in VRAM.</param>
+    /// <param name="firstBlock">Zero-based index of the first 256-byte block to load.</param>
+    /// <param name="blockCount">Maximum number of consecutive blocks to load. Defaults to the rest of the file.</param>
+    public static void LoadPackedVram(string fileName, int vramWordAddress, int firstBlock = 0, int blockCount = 256)
+    {
+        int resource = GetDescriptor(fileName);
+        int blocks = Graphics.ReadInt32(resource);
+        if (firstBlock < 0 || firstBlock >= blocks || blockCount <= 0) return;
+        int remaining = blocks - firstBlock;
+        int count = blockCount < remaining ? blockCount : remaining;
+        Bus.Write8(0x2115, 128);
+        Bus.Write8(0x2116, vramWordAddress);
+        Bus.Write8(0x2117, vramWordAddress >> 8);
+        WritePackedBlocks(resource + 4 + firstBlock * 6, count);
+    }
+
+    private static void WritePackedBlocks(int entries, int count) => throw new System.PlatformNotSupportedException();
+
     // Uses channel 1. The transfer must fit in the source bank.
     static void Transfer(int address,int size,int port,int mode)
     {

@@ -38,6 +38,8 @@ try
         var translator = new Translator(assembly, rom, assets);
         translator.Generate();
         (built, builtAssets, builtCode, builtCart) = (rom, assets, translator, cart);
+        if (rom.References("write_packed_blocks"))
+            rom.Emit(File.ReadAllText(Path.Combine(native, "packed-vram.asm")));
         if (rom.References("mode7_perspective"))
             rom.Emit(File.ReadAllText(Path.Combine(native, "mode7-perspective.asm")));
         if (rom.References("mode7_camera"))

@@ -1,0 +1,21 @@
+using SuperNes;
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.Initialize();
+        Video.ForceBlank();
+        // Whole resource at word $1000, then blocks 2 and 3 only at word $4000.
+        Video.LoadPackedVram("packed-vram.bin", 0x1000);
+        Video.LoadPackedVram("packed-vram.bin", 0x4000, 2, 2);
+        // A block count past the end is clamped: only block 4 lands at word $6000.
+        Video.LoadPackedVram("packed-vram.bin", 0x6000, 4);
+        // The same PNG through the usual loader and through the packed one.
+        bool loaded = Graphics.LoadBackground("Resources/mushroom.png", 0x2000, 0);
+        Video.LoadPackedVram("Resources/mushroom.png", 0x5000);
+        Bus.Write8(0x7f0001, loaded ? 1 : 0);
+        Bus.Write8(0x7f0000, 1);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

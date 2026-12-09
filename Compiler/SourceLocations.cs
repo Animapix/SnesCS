@@ -190,6 +190,28 @@ static class SourceLocations
         return found;
     }
 
+    /// <summary>True if the value pushed just before offset is an argument of the next call, and that call is type.name.
+    /// The scan stops at stores, branches, returns and other strings, which end the argument list.</summary>
+    public static bool FeedsCall(MethodBase method, byte[] il, int offset, string type, string name)
+    {
+        int at = offset;
+        for (int i = 0; i < 24 && at < il.Length; i++)
+        {
+            ushort id = il[at++];
+            if (id == 0xfe) id = (ushort)(0xfe00 | il[at++]);
+            if (id is 0x28 or 0x6f or 0x73) // call, callvirt, newobj
+            {
+                try { var target = method.Module.ResolveMethod(BitConverter.ToInt32(il, at)); return target?.DeclaringType?.FullName == type && target.Name == name; }
+                catch (ArgumentException) { return false; }
+            }
+            // ldstr, stores, pop, ret and branches end the arguments of a call.
+            if (id is 0x72 or >= 0x0a and <= 0x0d or 0x10 or 0x13 or 0x26 or 0x2a or 0x7d or 0x80 or 0x81 or 0xfe0b or 0xfe0e
+                || (id >= 0x2b && id <= 0x45)) return false;
+            at += OperandSize(id, il, at);
+        }
+        return false;
+    }
+
     static readonly Dictionary<ushort, System.Reflection.Emit.OpCode> Codes = typeof(System.Reflection.Emit.OpCodes).GetFields()
         .Where(f => f.FieldType == typeof(System.Reflection.Emit.OpCode))
         .Select(f => (System.Reflection.Emit.OpCode)f.GetValue(null)!).ToDictionary(op => (ushort)op.Value);

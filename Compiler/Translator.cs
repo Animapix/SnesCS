@@ -602,7 +602,11 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                 {
                     case "ldstr":
                         string literal=m.Module.ResolveString(r.ReadInt32());
-                        Constant(assets.Literal(literal)); break;
+                        // A path written in a Video.LoadPackedVram call gives the compressed resource.
+                        if (SourceLocations.FeedsCall(m, il, (int)r.BaseStream.Position, "SuperNes.Video", "LoadPackedVram"))
+                        { Constant(assets.PackedAddress(literal)); packedPaths++; }
+                        else Constant(assets.Literal(literal));
+                        break;
                     case "ldnull": Constant(0); break;
                     case "conv.i4": case "conv.u4": break;
                     case "conv.u1": case "conv.u2":
@@ -860,8 +864,16 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         return true;
     }
 
+    int packedPaths;
     void Call(MethodBase caller, MethodBase target, string opcode)
     {
+        if (target.DeclaringType?.FullName == "SuperNes.Video" && target.Name == "LoadPackedVram"
+            && caller.DeclaringType?.FullName != "SuperNes.Video")
+        {
+            if (packedPaths == 0)
+                throw new NotSupportedException("Video.LoadPackedVram needs its file name written in the call, for example Video.LoadPackedVram(\"Graphics/tiles.png\", 0x1000).");
+            packedPaths--;
+        }
         if (target.DeclaringType == typeof(object) && target.IsConstructor && opcode == "call")
         { Code("pla|pla"); return; }
         if (target.DeclaringType is { IsArray: true } array && array.GetArrayRank() == 2)
@@ -940,7 +952,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (target.DeclaringType!.FullName == "SuperNes.Text" && target.Name == "FromDescriptor") return;
         if (target.DeclaringType!.FullName == "SuperNes.SnesConsole")
         { Intrinsic(target); return; }
-        if (target.DeclaringType.FullName is "SuperNes.Graphics" or "SuperNes.Text" or "SuperNes.Music" && target.Name=="GetDescriptor")
+        if (target.DeclaringType.FullName is "SuperNes.Graphics" or "SuperNes.Text" or "SuperNes.Music" or "SuperNes.Video" && target.Name=="GetDescriptor")
         {
             Code("lda $01,s|ora $03,s"); Require("bne"); return;
         }

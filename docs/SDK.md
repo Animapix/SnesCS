@@ -226,6 +226,30 @@ Every frame, call `BeginFrame()`, then `TryDraw(image, x, y, frame, flipX, flipY
 - `void SetBg1Scroll(int x, int y)` — Sets the horizontal and vertical offset of the first background layer, in pixels.
 - `void LoadVram(int address, int vramWordAddress, int byteCount)` — Copies the requested number of bytes from a bus address to vramWordAddress, through DMA channel 1. A VRAM address counts two-byte words. Use a positive even length to transfer whole words. The source must fit in its bank.
 - `void LoadPalette(int address, int index, int byteCount)` — Copies the requested number of bytes from a bus address to CGRAM, starting at the given color index (0 to 255). Count two bytes per color. Uses DMA channel 1.
+- `void LoadPackedVram(string fileName, int vramWordAddress, int firstBlock = 0, int blockCount = 256)` — Copies a file to VRAM from a compressed copy in the ROM. Call it during forced blank. Write the file name directly in the call: the compiler reports an error for a name kept in a variable.
+
+### Compressed VRAM data
+
+`LoadPackedVram` saves ROM space for large tilesets and other VRAM data that repeat the same words, such as empty tiles or plain areas. The file is a PNG, converted to 4bpp tiles as `Graphics.LoadBackground` does, or a `.bin` file of little-endian VRAM words, with an even size from 2 to 65,536 bytes.
+
+The compiler cuts the file into 256-byte blocks and compresses each one on its own. A block that saves less than a fifth of its size stays as it is. Words repeated fewer than eight times are stored as they are. Both rules give up some ROM space for faster loads. The build prints the size of the file and the size it takes in the ROM, directory included. Because each block is independent, `firstBlock` and `blockCount` load only part of the file. For example, `Video.LoadPackedVram("Graphics/tiles.png", 0x1000, 4, 2)` copies bytes 1,024 to 1,535 of the tiles to word $1000. A count past the end stops at the last block.
+
+The compiler also chooses how the console writes each packet. On the console, blocks kept as they are and runs of six different words or more go to VRAM by DMA. Runs of at least 24 copies of a word whose two bytes are equal, such as empty tiles, use a DMA with a fixed source. The CPU writes the other packets: the packet header selects an entry in a jump table, which lands in an unrolled loop, so the routine does not compare counts. Loading stays slower than `Graphics.LoadBackground`, which sends the whole file by DMA: keep the loads for scene changes, during forced blank. The routine uses DMA channel 1 and direct page $10 to $1D as scratch space. It adds about 1.3 KB of code to the ROM, only in games that call `LoadPackedVram`.
+
+Measurements in Mesen, NTSC, on the Mushroom Quest tile sheets loaded in a test ROM:
+
+| PNG | ROM, uncompressed → compressed | `LoadBackground` | `LoadPackedVram` |
+|---|---|---|---|
+| terrain_tileSheet | 10,752 → 7,619 bytes (−29%) | 5.9 ms | 8.3 ms |
+| forest_far | 12,288 → 4,454 bytes (−64%) | 6.5 ms | 16.8 ms |
+| clouds_far | 6,144 → 1,099 bytes (−82%) | 4.2 ms | 8.1 ms |
+| letters | 3,072 → 454 bytes (−85%) | 3.0 ms | 3.8 ms |
+| mushroom_spriteSheet | 6,144 → 6,014 bytes (−2%) | 4.2 ms | 4.3 ms |
+| portal_spriteSheet | 26,624 → 24,329 bytes (−9%) | 12.0 ms | 16.1 ms |
+| acorn_spriteSheet | 4,096 → 3,441 bytes (−16%) | 3.4 ms | 4.0 ms |
+| Total | 69,120 → 47,410 bytes (−31%) | 39.3 ms | 61.5 ms |
+
+The `LoadBackground` times include its palette upload. One frame lasts 16.7 ms at 60 Hz. The more a sheet compresses, the more its load costs compared with DMA. A sheet that barely compresses loads almost as fast, but saves little ROM. Use `LoadPackedVram` when ROM space matters more than about one frame of black screen per sheet. Put a packed `.bin` file outside `Resources`: every `.bin` file of that folder is also stored uncompressed in the ROM. [Test](../Tests/Graphics/PackedVram.cs.txt)
 
 ### ScreenFade
 

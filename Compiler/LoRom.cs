@@ -51,6 +51,12 @@ sealed class LoRom(bool multiBank = false)
             string line = raw.Split(';')[0].Trim();
             if (line.Length == 0) continue;
             if (line.EndsWith(':')) { Label(line[..^1]); continue; }
+            // .word label: the 16-bit address of a label, for jump tables.
+            if (line.StartsWith(".word ", StringComparison.OrdinalIgnoreCase))
+            {
+                Relocation(line[6..].Trim(), 2, false);
+                continue;
+            }
             if (line.StartsWith(".byte ", StringComparison.OrdinalIgnoreCase))
             {
                 foreach (string value in line[6..].Split(','))
