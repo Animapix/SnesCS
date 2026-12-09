@@ -363,6 +363,7 @@ blank_wait:
  lda $4212
  bpl blank_wait
  jsr upload
+ jsr frame_transfers
 pad_wait:
  lda $4212
  and #$01

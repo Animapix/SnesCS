@@ -68,6 +68,18 @@ sealed partial class Translator
     {
         string type = m.DeclaringType!.FullName!;
         // Emit a complete fast path; other layouts fall through to the managed body.
+        if (type == "SuperNes.Video" && m.Name is "Enqueue" or "PendingTransfers" or "ClearTransfers" or "StoreTransferBudget")
+        {
+            int q = ReserveTransferQueue();
+            Code(m.Name switch
+            {
+                "Enqueue" => $"ldx #{Hex(f.Base)}|jsr transfer_push|rts",
+                "PendingTransfers" => $"lda {Hex(q + 4)}|sta $00|stz $02|rts",
+                "ClearTransfers" => $"stz {Hex(q)}|stz {Hex(q + 2)}|stz {Hex(q + 4)}|rts",
+                _ => $"lda {Hex(f.Base)}|sta {Hex(q + 6)}|rts",
+            });
+            return true;
+        }
         if (type == "SuperNes.Video" && m.Name == "WritePackedBlocks")
         {
             Code($"ldx #{Hex(f.Base)}|jsr write_packed_blocks|rts");

@@ -51,6 +51,14 @@ try
             catch (BranchRangeException) { return Build(multiBank, translator.PlanSharedFrames(), true); }
         }
         (built, builtAssets, builtCode, builtCart) = (rom, assets, translator, cart);
+        if (translator.TransferQueue is int queue)
+        {
+            string source = System.Text.RegularExpressions.Regex.Replace(
+                File.ReadAllText(Path.Combine(native, "transfer-queue.asm")), @"\{q\+(\d+)\}",
+                match => "$" + (queue + int.Parse(match.Groups[1].Value)).ToString("x4"));
+            rom.Emit(source.Replace("{budget}", settings[1] == "PAL" ? "$1000" : "$0800"));
+        }
+        else rom.Emit("frame_transfers:\n rts");
         if (rom.References("write_packed_blocks"))
             rom.Emit(File.ReadAllText(Path.Combine(native, "packed-vram.asm")));
         if (rom.References("mode7_perspective"))

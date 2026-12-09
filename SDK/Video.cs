@@ -68,4 +68,49 @@ public static class Video
     {
         Bus.Write8(0x2121,index); Transfer(address,byteCount,0x22,0);
     }
+
+    // Transfer queue: up to 16 copies, sent in order by WaitForFrame during vertical blank,
+    // within a byte budget per frame. Uses DMA channel 1.
+
+    /// <summary>Queues a copy to VRAM, sent by DMA during a coming vertical blank. Returns false when the queue is full or the copy is invalid.</summary>
+    /// <param name="address">24-bit source bus address, in ROM or WRAM. The data must fit within one bank and stay unchanged until the copy is sent.</param>
+    /// <param name="vramWordAddress">Destination address in VRAM, in 16-bit words, from 0 to 0x7FFF.</param>
+    /// <param name="byteCount">Number of bytes, from 1 to the transfer budget of a frame.</param>
+    public static bool QueueVram(int address, int vramWordAddress, int byteCount) =>
+        Enqueue(address, vramWordAddress, byteCount, 0);
+
+    /// <summary>Queues a copy to palette memory, sent by DMA during a coming vertical blank. Returns false when the queue is full or the copy is invalid.</summary>
+    /// <param name="address">24-bit source bus address of the colors, two bytes each. The data must stay unchanged until the copy is sent.</param>
+    /// <param name="index">First palette entry to overwrite, from 0 to 255.</param>
+    /// <param name="byteCount">Number of bytes, two per color, without going past entry 255.</param>
+    public static bool QueuePalette(int address, int index, int byteCount) =>
+        Enqueue(address, index, byteCount, 1);
+
+    /// <summary>Queues 8 × 8 tiles of a PNG for VRAM, for example the next frame of an animated tile. Tiles are numbered left to right, then top to bottom. Returns false when the queue is full or the range is invalid.</summary>
+    /// <param name="fileName">Project-relative PNG path, converted to 4bpp tiles as for LoadBackground.</param>
+    /// <param name="vramWordAddress">Destination address in VRAM, in 16-bit words.</param>
+    /// <param name="firstTile">Number of the first 8 × 8 tile of the PNG to send.</param>
+    /// <param name="tileCount">Number of consecutive tiles, 32 bytes each.</param>
+    public static bool QueueTiles(string fileName, int vramWordAddress, int firstTile, int tileCount)
+    {
+        int p = GetDescriptor(fileName);
+        if (Bus.Read8(p + 24) != 1 || firstTile < 0 || tileCount <= 0) return false;
+        int size = Graphics.ReadInt32(p + 4);
+        if (tileCount > size >> 5 || firstTile > (size >> 5) - tileCount) return false;
+        return Enqueue(Graphics.ReadInt32(p) + (firstTile << 5), vramWordAddress, tileCount << 5, 0);
+    }
+
+    /// <summary>Returns the number of queued copies not yet sent.</summary>
+    public static int PendingTransfers() => throw new System.PlatformNotSupportedException();
+
+    /// <summary>Drops the queued copies not yet sent, for example before loading another scene.</summary>
+    public static void ClearTransfers() => throw new System.PlatformNotSupportedException();
+
+    /// <summary>Sets the bytes the queue may send during one vertical blank. Zero or less restores the default: 2,048 in NTSC and 4,096 in PAL. The maximum is 16,384.</summary>
+    /// <param name="bytesPerFrame">Bytes sent per frame at most. A copy larger than this is sent alone at the start of a frame.</param>
+    public static void SetTransferBudget(int bytesPerFrame) =>
+        StoreTransferBudget(bytesPerFrame <= 0 ? 0 : bytesPerFrame > 16384 ? 16384 : bytesPerFrame);
+
+    static bool Enqueue(int address, int destination, int byteCount, int kind) => throw new System.PlatformNotSupportedException();
+    static void StoreTransferBudget(int bytesPerFrame) => throw new System.PlatformNotSupportedException();
 }

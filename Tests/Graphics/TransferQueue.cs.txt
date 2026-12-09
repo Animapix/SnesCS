@@ -1,0 +1,70 @@
+using SuperNes;
+
+static class Game
+{
+    static int checks;
+    static void Check(int bit, bool ok) { if (ok) checks |= 1 << bit; }
+
+    static void Main()
+    {
+        SnesConsole.Initialize();
+        // Reference copy of the PNG tiles at word $2000, loaded the usual way.
+        Video.ForceBlank();
+        Graphics.LoadBackground("Resources/mushroom.png", 0x2000, 0);
+        Video.SetBrightness(15);
+        Bus.Write8(0x7f0006, 1);
+        // Source data in WRAM bank $7F: byte i of the block is (i * 7 + i / 256) & 255.
+        for (int i = 0; i < 3200; i++) Bus.Write8(0x7f1000 + i, (i * 7 + (i >> 8)) & 255);
+
+        // Refused copies.
+        Check(0, !Video.QueueVram(0x7f1000, 0x3000, 0));
+        Check(1, !Video.QueueVram(0x7f1000, 0x3000, 2049));
+        Check(2, !Video.QueueVram(0x7ffff0, 0x3000, 32));
+        Check(3, !Video.QueueVram(0x7f1000, 0x8000, 2));
+        Check(4, !Video.QueuePalette(0x7f1000, 250, 16));
+        Check(5, !Video.QueueTiles("Resources/mushroom.png", 0x4000, 0, 0));
+        Check(6, !Video.QueueTiles("Resources/mushroom.png", 0x4000, 1000, 1));
+        Check(7, Video.PendingTransfers() == 0);
+        // Capacity: 16 copies, then refusal, then ClearTransfers empties the queue.
+        bool all = true;
+        for (int i = 0; i < 16; i++) all &= Video.QueueVram(0x7f1000, 0x6000, 2);
+        Check(8, all && !Video.QueueVram(0x7f1000, 0x6000, 2) && Video.PendingTransfers() == 16);
+        Video.ClearTransfers();
+        Check(9, Video.PendingTransfers() == 0);
+
+        // Two 1 KB copies fill the 2,048-byte NTSC budget: the rest waits one frame.
+        Check(10, Video.QueueVram(0x7f1000, 0x3000, 1024));
+        Check(11, Video.QueueVram(0x7f1400, 0x3200, 1024));
+        Check(12, Video.QueueVram(0x7f1800, 0x3400, 1024));
+        Check(13, Video.QueuePalette(0x7f1c00, 16, 32));
+        Check(14, Video.QueueTiles("Resources/mushroom.png", 0x4000, 2, 3));
+        // Order: the later copy to the same words wins.
+        Check(15, Video.QueueVram(0x7f1c20, 0x5000, 2));
+        Check(16, Video.QueueVram(0x7f1c22, 0x5000, 2));
+        Check(17, Video.PendingTransfers() == 7);
+        SnesConsole.WaitForFrame();
+        Check(18, Video.PendingTransfers() == 5);
+        SnesConsole.WaitForFrame();
+        Check(19, Video.PendingTransfers() == 0);
+
+        // A copy larger than a lowered budget goes alone at the start of a frame.
+        Check(20, Video.QueueVram(0x7f1000, 0x7000, 1024));
+        Video.SetTransferBudget(512);
+        Check(21, !Video.QueueVram(0x7f1000, 0x7400, 1024));
+        Check(22, Video.QueueVram(0x7f1c24, 0x7400, 2));
+        SnesConsole.WaitForFrame();
+        Check(23, Video.PendingTransfers() == 1);
+        SnesConsole.WaitForFrame();
+        Check(24, Video.PendingTransfers() == 0);
+        Video.SetTransferBudget(0);
+        Check(25, Video.QueueVram(0x7f1000, 0x7800, 2048));
+
+        Bus.Write8(0x7f0002, checks);
+        Bus.Write8(0x7f0003, checks >> 8);
+        Bus.Write8(0x7f0004, checks >> 16);
+        Bus.Write8(0x7f0005, checks >> 24);
+        SnesConsole.WaitForFrame();
+        Bus.Write8(0x7f0000, 1);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

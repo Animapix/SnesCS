@@ -16,7 +16,7 @@ for offset = 0, 0x7fff - #pattern do
   if match then entry = offset break end
 end
 if entry == nil then print("error: wait routine not found") emu.stop(3) return end
-local exit = entry + 22 -- rep #$20 after the controller wait
+local exit = entry + 25 -- rep #$20 after the transfer queue and the controller wait
 
 local returned, busy = nil, 0
 local frame, firstClock = 0, nil

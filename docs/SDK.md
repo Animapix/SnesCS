@@ -7,7 +7,7 @@ Public types belong to the `SuperNes` namespace. Coordinates and sizes are in pi
 | Area | Types and topics |
 |---|---|
 | Initialization and input | [SnesConsole](#snesconsole), [Controller](#controller), [InputActions](#inputactions), [Button](#button), [Input](#input), [SnesMouse](#snesmouse) |
-| Video | [Graphics](#graphics), [Video](#video), [Palette](#palette), [Ppu](#ppu), [Text](#text), [Tilemap](#tilemap), [EditableTilemap](#editabletilemap) |
+| Video | [Graphics](#graphics), [Video](#video), [Transfer queue](#transfer-queue), [Palette](#palette), [Ppu](#ppu), [Text](#text), [Tilemap](#tilemap), [EditableTilemap](#editabletilemap) |
 | LDtk import | [Format](#ldtk-import), [LdtkBackground](#ldtkbackground), [LdtkIntGrid](#ldtkintgrid), [LdtkLayer](#ldtklayer), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
 | Geometry and spatial selection | [Camera2D](#camera2d), [Subpixel](#subpixel), [Collision](#collision), [CollisionGrid](#collisiongrid), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
 | Slot management | [IndexPool](#indexpool) |
@@ -29,7 +29,7 @@ Public types belong to the `SuperNes` namespace. Coordinates and sizes are in pi
 
 At 50 frames per second, the loop has about 20 ms between two vertical blanks. Calling `WaitForFrame()` once per iteration keeps the game in sync with the video. If the loop arrives after the next vertical blank, the console may show the same image twice.
 
-Load graphics while the screen is still black at startup. To animate a sprite already loaded with `Graphics.LoadSheet`, change its frame number with `SpriteImage.Draw`. The sheet stays in VRAM. During play, keep the start of VBlank for the operations that access VRAM, such as `Tilemap.SetTile`. Movement logic and terrain reads from ROM can continue while the picture is drawn.
+Load graphics while the screen is still black at startup. To animate a sprite already loaded with `Graphics.LoadSheet`, change its frame number with `SpriteImage.Draw`. The sheet stays in VRAM. During play, keep the start of VBlank for the operations that access VRAM, such as `Tilemap.SetTile`, or prepare tile and palette copies at any time with the [transfer queue](#transfer-queue). Movement logic and terrain reads from ROM can continue while the picture is drawn.
 
 `ActiveArea` limits updates to the objects that intersect a window. Register the fixed objects once and call `Set` when a moving rectangle changes. To estimate the remaining margin, measure the duration of the busiest iteration, including music events and scenery changes that can fall on the same frame.
 
@@ -227,6 +227,22 @@ Every frame, call `BeginFrame()`, then `TryDraw(image, x, y, frame, flipX, flipY
 - `void LoadVram(int address, int vramWordAddress, int byteCount)` — Copies the requested number of bytes from a bus address to vramWordAddress, through DMA channel 1. A VRAM address counts two-byte words. Use a positive even length to transfer whole words. The source must fit in its bank.
 - `void LoadPalette(int address, int index, int byteCount)` — Copies the requested number of bytes from a bus address to CGRAM, starting at the given color index (0 to 255). Count two bytes per color. Uses DMA channel 1.
 - `void LoadPackedVram(string fileName, int vramWordAddress, int firstBlock = 0, int blockCount = 256)` — Copies a file to VRAM from a compressed copy in the ROM. Call it during forced blank. Write the file name directly in the call: the compiler reports an error for a name kept in a variable.
+
+### Transfer queue
+
+VRAM and palette memory only accept writes while the picture is not drawn. `LoadVram` and `LoadPalette` copy at once, so they suit loads during forced blank. During play, the queue lets the game prepare copies at any point of its update; `SnesConsole.WaitForFrame()` sends them by DMA at the start of the next vertical blank, right after the sprite table. Use it for animated tiles (water, lava), a sprite frame streamed to reserved tiles, a HUD row prepared in WRAM or a palette change.
+
+- `bool QueueVram(int address, int vramWordAddress, int byteCount)` queues a copy from a 24-bit bus address, in ROM or WRAM, to a VRAM word address from 0 to 0x7FFF.
+- `bool QueuePalette(int address, int index, int byteCount)` queues colors, two bytes each, from entry 0 to 255, without going past entry 255.
+- `bool QueueTiles(string fileName, int vramWordAddress, int firstTile, int tileCount)` queues 4bpp tiles of a PNG converted as for `Graphics.LoadBackground`, 32 bytes per tile. Tiles are numbered left to right, then top to bottom: on a strip of 16 × 16 frames, frame `f` starts at tile `2 × f` of the first row. For example `Video.QueueTiles("Graphics/water.png", 0x2400, frame * 4, 4)` sends the four tiles of frame `frame` from a PNG one tile high.
+- `int PendingTransfers()` gives the copies not yet sent. `void ClearTransfers()` drops them, for example before loading another scene during forced blank.
+- `void SetTransferBudget(int bytesPerFrame)` sets the bytes sent per vertical blank. Zero or less restores the default, 2,048 bytes in NTSC and 4,096 in PAL. The maximum is 16,384.
+
+The queue holds 16 copies. A call returns `false` and queues nothing when the queue is full, the length is zero or above the budget, the source crosses a bank boundary, or the destination is out of range. Copies are sent in the order they were queued, so a later copy to the same words wins. At each vertical blank, the queue sends copies while they fit in the budget; the first one that does not fit waits for the next frame, with all the copies after it. A copy larger than the budget, possible only if the budget was lowered after it was queued, is sent alone at the start of a frame. The data of a queued copy must stay unchanged until `PendingTransfers()` shows that it has been sent.
+
+The queue uses DMA channel 1, like the other `Video` loads, and $10 to $13 of the SDK direct page during the transfers. It takes 136 bytes of low WRAM, only in games that use it. The game's own work during vertical blank, such as `Tilemap.SetTile` or the scrolling of a streamed LDtk layer, runs after the queue: the default budgets leave it time. In Mesen NTSC, a full budget of 2,048 bytes ends at line 243, with the sprite table, out of a vertical blank that lasts until line 261. In PAL, 4,096 bytes end at line 255 out of 311.
+
+Measurements in Mesen NTSC, call only: `QueueVram` 2,884 master cycles (0.13 ms), `QueuePalette` 3,006 (0.14 ms), `QueueTiles` 10,700 (0.50 ms, PNG lookup included), `PendingTransfers` 320 (0.015 ms). For comparison, an immediate `LoadVram` of 128 bytes takes 11,348 master cycles. In a game that does not use the queue, `WaitForFrame` costs the same, and the code grows by 4 bytes. [Test](../Tests/Graphics/TransferQueue.cs.txt)
 
 ### Compressed VRAM data
 
@@ -989,4 +1005,4 @@ Two methods that are never running at the same time share the same bytes for the
 
 The object heap and video memory depend on what the game loads during play: the report does not measure them. The SnesCS extension for VS Code shows this report as gauges.
 
-Objects and arrays are allocated on the WRAM heap from `$7E2000`, without a garbage collector. A capacity overflow or an out-of-range index triggers the runtime's safety stop. The OAM copy takes addresses `$0200` to `$041F` of low WRAM. The DMA channels used by the SDK are 0 for OAM, 1 for video and 3 for S-DD1. [Supported C# and compilation errors](#compilation-errors)
+Objects and arrays are allocated on the WRAM heap from `$7E2000`, without a garbage collector. A capacity overflow or an out-of-range index triggers the runtime's safety stop. The OAM copy takes addresses `$0200` to `$041F` of low WRAM. The DMA channels used by the SDK are 0 for OAM, 1 for video and the transfer queue, and 3 for S-DD1. [Supported C# and compilation errors](#compilation-errors)

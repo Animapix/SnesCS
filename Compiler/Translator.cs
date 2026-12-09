@@ -33,6 +33,20 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         return address;
     }
     int staticBytes;
+    /// <summary>Low WRAM address of the transfer queue of Video.QueueVram, if the game uses it:
+    /// an 8-byte header cleared at startup, then 16 entries of 8 bytes.</summary>
+    public int? TransferQueue { get; private set; }
+    readonly List<int> clearedStatics = [];
+    int ReserveTransferQueue()
+    {
+        if (TransferQueue is int known) return known;
+        int start = ReserveStatic();
+        clearedStatics.Add(start);
+        clearedStatics.Add(ReserveStatic());
+        for (int i = 0; i < 32; i++) ReserveStatic();
+        TransferQueue = start;
+        return start;
+    }
     void InitializeType(Type type,MethodBase caller)
     {
         var ctor=type.TypeInitializer;
@@ -220,10 +234,10 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             assets.PrepareBackdrops();
         rom=parent;
         foreach(string native in nativeCalls) Code($"bridge_{native}:|jsr {native}|rtl");
-        if(staticFields.Count+initializers.Count>0)
+        if(staticFields.Count+initializers.Count+clearedStatics.Count>0)
         {
             rom.MoveEntry("main","main_after_init");
-            foreach(int addr in staticFields.Values.Concat(initializers.Values)) Code($"stz {Hex(addr)}|stz {Hex(addr+2)}");
+            foreach(int addr in staticFields.Values.Concat(initializers.Values).Concat(clearedStatics)) Code($"stz {Hex(addr)}|stz {Hex(addr+2)}");
             Code("jmp main_after_init");
         }
         var lengths = new Dictionary<MethodBase,int>();

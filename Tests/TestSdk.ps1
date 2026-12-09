@@ -87,6 +87,12 @@ try {
     if (!$LASTEXITCODE -or -not ($log -match 'Video\.LoadPackedVram needs its file name written in the call')) { $log; throw 'Expected the packed VRAM path diagnostic' }
     Remove-Item -LiteralPath packed-vram.bin, packed-vram.lua
     Write-Host 'Packed VRAM: compressed, raw and partial blocks, block ranges and PNG tiles verified in VRAM.'
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/TransferQueue.cs.txt"))
+    Copy-Item "$PSScriptRoot/Graphics/transfer-queue.lua" .
+    Build-Rom
+    Test-Rom 'transfer-queue.lua'
+    Remove-Item -LiteralPath transfer-queue.lua
+    Write-Host 'Transfer queue: refusals, capacity, budget per frame, order, palette and PNG tiles verified, DMA within vertical blank.'
     [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Compiler\Integers.cs.txt"))
     Copy-Item "$PSScriptRoot\Compiler\integers.lua" integers.lua
     Build-Rom
