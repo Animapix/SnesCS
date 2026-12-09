@@ -84,7 +84,9 @@ On Windows, with Mesen 2 installed, run these commands from the root of the repo
 
 A word picks every section whose name contains it. An unknown word lists the available sections: `resources`, `players`, `mode7`, `packed-vram`, `transfer-queue`, `dynamic-sprites`, `labels`, `integers`, `tilemap`, `text`, `sram`, `screen-fade`, `input`, `gameplay`, `sprites`, `ldtk`, `audio`, `color-math` and `diagnostics`.
 
-`suite` checks the encoding of the 256 opcodes of the 65816, then runs the examples and the cartridge tests. To include the Snes9x runs, install 64-bit Python, make the `python` command available and set `SNESCS_SNES9X` to the path of the 64-bit Snes9x libretro core before running `suite`. [Results and scope of the runs](HARDWARE-COVERAGE.md)
+The full `test` runs the sections in parallel, each in its own copy of the template and with its own Mesen, up to 16 at a time or half the processor threads. Each section prints its line when it ends, and a failed section prints the end of its log. On a 32-thread machine, the whole set takes about 1 minute instead of 7 one after another; the `ldtk` section, the longest, sets the total. To run the sections one after another, call `Tests\TestSdk.ps1` with `-Serial`.
+
+`suite` checks the encoding of the 256 opcodes of the 65816, then builds the examples and the cartridge tests one after another, since the cartridge profiles share one project folder. Their Mesen runs start as soon as each ROM is built and are checked at the end. To include the Snes9x runs, install 64-bit Python, make the `python` command available and set `SNESCS_SNES9X` to the path of the 64-bit Snes9x libretro core before running `suite`. [Results and scope of the runs](HARDWARE-COVERAGE.md)
 
 ## Measure the generated code
 
