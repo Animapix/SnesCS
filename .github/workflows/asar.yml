@@ -17,7 +17,7 @@ jobs:
           - { host: macos-15, platform: osx-universal }
     runs-on: ${{ matrix.host }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build Asar 1.91 from the distributed sources
         shell: bash
         run: |
@@ -33,7 +33,7 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/native"
           cp asar-build/asar/bin/asar "$GITHUB_WORKSPACE/native/asar"
           file "$GITHUB_WORKSPACE/native/asar"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: asar-${{ matrix.platform }}
           path: native/asar
