@@ -63,10 +63,16 @@ try
             rom.Emit(File.ReadAllText(Path.Combine(native, "packed-vram.asm")));
         if (rom.References("mode7_perspective"))
             rom.Emit(File.ReadAllText(Path.Combine(native, "mode7-perspective.asm")));
-        if (rom.References("mode7_camera"))
+        bool camera = rom.References("mode7_camera"), wave = rom.References("raster_wave") || rom.References("raster_shifts");
+        if (camera) rom.Emit(File.ReadAllText(Path.Combine(native, "mode7-camera.asm")));
+        if (wave) rom.Emit(File.ReadAllText(Path.Combine(native, "raster-wave.asm")));
+        if (rom.References("raster_scroll") || rom.References("raster_rectangle") || rom.References("raster_circle"))
+            rom.Emit(File.ReadAllText(Path.Combine(native, "raster-effect.asm")));
+        if (camera || wave)
         {
-            rom.Emit(File.ReadAllText(Path.Combine(native, "mode7-camera.asm")));
+            // One sine table for the Mode 7 camera and the RasterEffect waves.
             rom.Label("mode7_camera_sine");
+            rom.Label("raster_sine");
             var sine = new byte[256 * sizeof(short)];
             for (int angle = 0; angle < 256; angle++)
             {

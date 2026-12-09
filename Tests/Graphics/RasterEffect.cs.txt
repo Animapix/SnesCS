@@ -1,0 +1,98 @@
+using SuperNes;
+
+// Line-by-line effects. BG1 shows a white stripe at x = 0 to 7 of each 256-pixel row, so its
+// position on a line gives the scroll of that line. The backdrop is color 0. After each step,
+// raster-effect.lua reads pixels of a finished frame; 0x7f0003 counts the failed checks of the game.
+static class Game
+{
+    static int step;
+
+    static void Show()
+    {
+        // Mesen's test runner draws only some frames: each step stays on screen for 10.
+        for (int i = 0; i < 10; i++) SnesConsole.WaitForFrame();
+        step++;
+        Bus.Write8(0x7f0002, step);
+    }
+
+    static void Check(bool ok) { if (!ok) Bus.Write8(0x7f0003, Bus.Read8(0x7f0003) + 1); }
+
+    static void Address(int word) { Bus.Write8(0x2116, word); Bus.Write8(0x2117, word >> 8); }
+    static void Word(int value) { Bus.Write8(0x2118, value); Bus.Write8(0x2119, value >> 8); }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Bus.Write8(0x7f0002, 0);
+        Bus.Write8(0x7f0003, 0);
+        Ppu.SetMode(1, 0);
+        Bus.Write8(0x210b, 0x22);
+        Ppu.SetTilemap(0, 0x3000, 0);
+        Address(0x2000);
+        for (int i = 0; i < 16; i++) Word(0);
+        for (int i = 0; i < 16; i++) Word(i < 8 ? 0x00ff : 0);
+        Address(0x3000);
+        for (int i = 0; i < 1024; i++) Word((i & 31) == 0 ? 1 : 0);
+        Palette.SetColor(1, 31, 31, 31);
+        Ppu.SetScreens(Layer.BG1, 0);
+        Ppu.SetScroll(0, 0, 0);
+        Video.SetBrightness(15);
+
+        // 1. Backdrop from red to blue between lines 32 and 95.
+        var sky = RasterEffect.Gradient(0, 32, 64, 31, 0, 0, 0, 0, 31);
+        Check(sky.Channel == 7);
+        Check(sky.Start());
+        Show();
+
+        // 2. Three bands of BG1 scrolled by 0, 16 and 100 pixels.
+        var bands = RasterEffect.ScrollBands(0, new int[] { 50, 50, 124 });
+        Check(bands.Channel == 6);
+        bands.SetScroll(0, 0, 0);
+        bands.SetScroll(1, 16, 0);
+        bands.SetScroll(2, 100, 0);
+        bands.Start();
+        Show();
+
+        // 3. A wave on lines 100 to 149 around x = 0, then x = 32 for the whole layer.
+        bands.Release();
+        var lines = RasterEffect.Wave(0);
+        Check(lines.Channel == 6);
+        lines.SetWave(0, 0, 100, 50, 8, 32, 0);
+        lines.Start();
+        Show();
+        lines.SetWave(32, 0, 100, 50, 8, 32, 64);
+        Show();
+
+        // 5. A disc of radius 40 around (128, 112), darkened.
+        lines.Stop();
+        Ppu.SetScroll(0, 0, 0);
+        var shape = RasterEffect.WindowShape(1);
+        Check(shape.Channel == 5);
+        shape.SetCircle(128, 112, 40);
+        shape.Start();
+        Windows.Darken(1);
+        Show();
+
+        // 6. Black bands above line 16 and below line 207.
+        shape.SetRectangle(0, 16, 255, 207);
+        Windows.Darken(1, true);
+        Show();
+
+        // 7. A custom table on TM hides BG1 from line 100; the remaining channels run out.
+        shape.Release();
+        Windows.Off();
+        var custom = RasterEffect.Custom(0, 0x2c, new byte[] { 100, Layer.BG1, 1, 0, 0 });
+        Check(custom.Channel == 5);
+        custom.Start();
+        Check(RasterEffect.Custom(0, 0x2c, new byte[] { 0 }).Channel == 4);
+        Check(RasterEffect.Custom(0, 0x2c, new byte[] { 0 }).Channel == 3);
+        Check(RasterEffect.Custom(0, 0x2c, new byte[] { 0 }).Channel == 2);
+        var none = RasterEffect.Custom(0, 0x2c, new byte[] { 0 });
+        Check(none.Channel == -1);
+        Check(!none.Start());
+        Show();
+
+        Bus.Write8(0x7f0000, 1);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

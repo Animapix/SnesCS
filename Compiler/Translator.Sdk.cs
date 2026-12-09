@@ -196,6 +196,18 @@ sealed partial class Translator
             Code($"{loop}:|lda [$10],y|sta.l $7e0000,x|inx|inx|iny|iny|cpy $08|bcc {loop}|rts");
             return true;
         }
+        if (type == "SuperNes.RasterEffect" && m.Name is "WriteScroll" or "WriteShifts" or "WriteWave" or "WriteWindow" or "WriteCircle")
+        {
+            string routine = m.Name switch { "WriteScroll" => "raster_scroll", "WriteShifts" => "raster_shifts", "WriteWave" => "raster_wave", "WriteWindow" => "raster_rectangle", _ => "raster_circle" };
+            Code($"ldx #{Hex(f.Base)}|jsr {routine}|rts");
+            return true;
+        }
+        if (type == "SuperNes.RasterEffect" && m.Name == "Address")
+        {
+            // Heap arrays sit in bank $7E; the elements follow a 4-byte header.
+            Code($"lda {Hex(f.Base)}|clc|adc #$0004|sta $00|lda #$007e|sta $02|rts");
+            return true;
+        }
         if (type == "SuperNes.CollisionGroup" && m.Name is "Set" or "Find" or "Remove")
             return EmitCollisionGroup(m, f);
         if (type == "SuperNes.FrameCadence" && m.Name == "IsDue")

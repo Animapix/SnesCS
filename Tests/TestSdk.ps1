@@ -23,7 +23,7 @@ if (-not $filter -and -not $Serial) {
     # Full run: each section runs in its own copy of this script, with its own work folder,
     # several at a time. The longest sections start first.
     $names = @([regex]::Matches([IO.File]::ReadAllText($PSCommandPath), "(?m)^\s+Section '([^']+)'") | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
-    $longest = 'ldtk','gameplay','sram','audio','input','mode7','sprites','screen-fade','text','color-math','diagnostics','players'
+    $longest = 'ldtk','gameplay','sram','audio','input','mode7','sprites','screen-fade','raster-effect','text','color-math','diagnostics','players'
     $names = @($longest | Where-Object { $names -contains $_ }) + @($names | Where-Object { $longest -notcontains $_ })
     $limit = [Math]::Max(2, [Math]::Min(16, [Environment]::ProcessorCount / 2))
     $logs = Join-Path ([IO.Path]::GetTempPath()) ("SnesCS logs " + [guid]::NewGuid())
@@ -269,6 +269,16 @@ try {
         if ($LASTEXITCODE) { throw 'Multi-bank color math build failed' }
         Test-Rom 'color-math.lua'
         Write-Host 'Color math and windows: blend, average, tint, masks inside and outside, limited color math and darkening verified on the picture, single and multi-bank.'
+    }
+    Section 'raster-effect' {
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/RasterEffect.cs.txt"))
+        Copy-Item "$PSScriptRoot/Graphics/raster-effect.lua" .
+        Build-Rom
+        Test-Rom 'raster-effect.lua'
+        & $dotnet build SnesGame.csproj -p:SnesCode=MultiBank -nodeReuse:false --nologo
+        if ($LASTEXITCODE) { throw 'Multi-bank raster effect build failed' }
+        Test-Rom 'raster-effect.lua'
+        Write-Host 'Raster effects: gradient, scroll bands, waves, disc and band windows, custom table and channels verified line by line, single and multi-bank.'
     }
     Section 'input' {
         [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/ButtonRepeat.cs.txt"))

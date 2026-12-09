@@ -82,7 +82,7 @@ On Windows, with Mesen 2 installed, run these commands from the root of the repo
 .\Scripts\Run.cmd test labels sprites
 ```
 
-A word picks every section whose name contains it. An unknown word lists the available sections: `resources`, `players`, `mode7`, `packed-vram`, `transfer-queue`, `dynamic-sprites`, `labels`, `integers`, `tilemap`, `text`, `sram`, `screen-fade`, `input`, `gameplay`, `sprites`, `ldtk`, `audio`, `color-math` and `diagnostics`.
+A word picks every section whose name contains it. An unknown word lists the available sections: `resources`, `players`, `mode7`, `packed-vram`, `transfer-queue`, `dynamic-sprites`, `labels`, `integers`, `tilemap`, `text`, `sram`, `screen-fade`, `input`, `gameplay`, `sprites`, `ldtk`, `audio`, `color-math`, `raster-effect` and `diagnostics`.
 
 The full `test` runs the sections in parallel, each in its own copy of the template and with its own Mesen, up to 16 at a time or half the processor threads. Each section prints its line when it ends, and a failed section prints the end of its log. On a 32-thread machine, the whole set takes about 1 minute instead of 7 one after another; the `ldtk` section, the longest, sets the total. To run the sections one after another, call `Tests\TestSdk.ps1` with `-Serial`.
 

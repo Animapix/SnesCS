@@ -7,7 +7,7 @@ Public types belong to the `SuperNes` namespace. Coordinates and sizes are in pi
 | Area | Types and topics |
 |---|---|
 | Initialization and input | [SnesConsole](#snesconsole), [Controller](#controller), [InputActions](#inputactions), [Button](#button), [Input](#input), [SnesMouse](#snesmouse) |
-| Video | [Graphics](#graphics), [Video](#video), [Transfer queue](#transfer-queue), [Palette](#palette), [Ppu](#ppu), [Color math and windows](#color-math-and-windows), [Text](#text), [Tilemap](#tilemap), [EditableTilemap](#editabletilemap) |
+| Video | [Graphics](#graphics), [Video](#video), [Transfer queue](#transfer-queue), [Palette](#palette), [Ppu](#ppu), [Color math and windows](#color-math-and-windows), [Raster effects](#raster-effects), [Text](#text), [Tilemap](#tilemap), [EditableTilemap](#editabletilemap) |
 | LDtk import | [Format](#ldtk-import), [LdtkBackground](#ldtkbackground), [LdtkIntGrid](#ldtkintgrid), [LdtkLayer](#ldtklayer), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
 | Geometry and spatial selection | [Camera2D](#camera2d), [Subpixel](#subpixel), [Collision](#collision), [CollisionGrid](#collisiongrid), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
 | Slot management | [IndexPool](#indexpool) |
@@ -369,6 +369,70 @@ Rules of the hardware to know:
 `LimitColorMath` and `Darken` share one window choice: the last call sets it for both. The registers of the windows are write-only, so the SDK keeps their values. `Ppu.SetWindows` writes the same registers without updating this copy: do not mix it with `Windows`. A window keeps its edges on every line. To change them line by line, for a circle or a spotlight, use HDMA on `$2126` to `$2129`.
 
 Measured in Mesen on the [test](../Tests/Graphics/ColorMath.cs.txt), each call takes 0.02 to 0.36 ms in PAL: `Off` 0.02 ms, `Blend` 0.14 ms, `Windows.Set` 0.15 ms, `Windows.Off` 0.16 ms, `LimitColorMath` 0.18 ms, `SetColor` 0.21 ms, `Tint` 0.32 ms, `Mask` 0.36 ms. Once set, color math and the windows cost nothing per frame: the PPU applies them while drawing. A flash that calls `SetColor` each frame costs 0.21 ms per frame. A game that uses every method takes 1,922 bytes of code and 20 bytes of WRAM; only the methods called are compiled in.
+
+## Raster effects
+
+The console draws the picture one line at a time, from top to bottom. Between two lines, HDMA can change a video setting: a color, the scroll of a layer, the edges of a window. `RasterEffect` builds the HDMA table of the most common effects, reserves a channel for it and starts it. Once started, the effect runs on its own every frame, without the game's code.
+
+| Effect | Code |
+|---|---|
+| Sky from dark blue to light blue | `var sky = RasterEffect.Gradient(0, 0, 160, 4, 10, 24, 15, 25, 30); sky.Start();` |
+| Parallax on a single layer | `var bands = RasterEffect.ScrollBands(1, new int[] { 64, 48, 112 });` then each frame `bands.SetScroll(0, cameraX / 4, 0);`, `bands.SetScroll(1, cameraX / 2, 0);`… |
+| Rippling water | `var water = RasterEffect.Wave(0);` then each frame `water.SetWave(cameraX, cameraY, 160, 64, 2, 32, phase += 4);` |
+| Spotlight around the player | `var light = RasterEffect.WindowShape(1); light.Start(); Windows.Darken(1, outside: true);` then each frame `light.SetCircle(playerX, playerY, 64);` |
+| Black bands at the top and bottom | `light.SetRectangle(0, 16, 255, 207);` with `Windows.Darken(1, outside: true)` |
+
+Create the effects at load time: each one allocates its table on the WRAM heap once, and the heap is never freed. Call `Start`, `SetScroll`, `SetWave`, `SetRectangle` and `SetCircle` right after `SnesConsole.WaitForFrame()`. `SetWave`, `SetRectangle` and `SetCircle` write a second copy of the table while the console reads the first, then switch at the next frame: the picture never shows half a change.
+
+### Creating an effect
+
+- `RasterEffect Gradient(int colorIndex, int firstLine, int height, int topRed, int topGreen, int topBlue, int bottomRed, int bottomGreen, int bottomBlue)` changes one palette color line by line, from the top color to the bottom color, components from 0 to 31. Above the gradient the color is the top color, below it the bottom color. Color 0 is the backdrop, seen wherever no layer covers the screen. The table holds one entry per change of color, 5 bytes each: about 320 bytes for a gradient over 64 lines.
+- `RasterEffect ScrollBands(int layer, int[] heights)` splits layer 0 to 3 (BG1 to BG4) into horizontal bands, from the top of the screen. The last band reaches the bottom.
+- `RasterEffect Wave(int layer)` prepares a wave on layer 0 to 3. It takes 2,348 bytes of heap.
+- `RasterEffect WindowShape(int window)` gives window 1 or 2 its own edges on every line. It takes 1,184 bytes of heap. The window starts empty.
+- `RasterEffect Custom(int mode, int port, byte[] table)` plays your own table, in the hardware format and ending with a 0 byte. `mode` is the DMAP byte, `port` the low byte of the PPU register, for example `0x0D` for BG1HOFS. An indirect table reads its data in bank `$7E`.
+
+### Using an effect
+
+- `bool Start()` starts the effect from the next frame. Called during the picture, it first waits for the vertical blank: a channel started in the middle of a frame would write garbage.
+- `void Stop()` stops the effect. The settings it wrote last stay until the game changes them.
+- `void Release()` stops the effect and gives its channel back. The effect cannot start again.
+- `int Channel` is the HDMA channel of the effect, or -1 when the six channels were already taken. `Start` then returns `false`.
+- `void SetScroll(int band, int x, int y)` sets the scroll of one band of `ScrollBands`, in pixels.
+- `void SetWave(int x, int y, int firstLine, int lines, int amplitude, int period, int phase)` scrolls the layer by `x`, `y`, and moves the lines `firstLine` to `firstLine + lines - 1` from side to side around `x`. `amplitude` is the largest shift in pixels, from 0 to 127. `period` is the number of lines of one whole wave, from 2 to 256. `phase` is the position in the wave, 256 steps per wave: add a few steps every frame to make it move.
+- `void SetRectangle(int left, int top, int right, int bottom)` makes the window of `WindowShape` a rectangle, edges included. An empty rectangle, for example `SetRectangle(1, 0, 0, -1)`, hides nothing.
+- `void SetCircle(int centerX, int centerY, int radius)` makes the window a disc. The center may be off screen. The radius goes from 0 to 255.
+
+A window shape only sets the edges. What the window does comes from `Windows`: `Windows.Mask` hides layers inside it, `Windows.Darken` turns it black, `Windows.LimitColorMath` limits color math to it. [Color math and windows](#color-math-and-windows)
+
+### Channels and limits
+
+The effects take HDMA channels 7 down to 2, in the order of creation. Channels 0 and 1 serve the sprite table and the video loads. S-DD1 cartridges use channel 3 for their decompression: in such a game, keep to four effects at a time. `Dma.ConfigureHdma` and `Dma.EnableHdma` write the same registers without telling `RasterEffect`: do not mix them.
+
+An effect owns its register while it runs. A wave or bands on a layer replace the scroll that `BackgroundLayer.SetScrollX` or `Ppu.SetScroll` write. A gradient changes its color on every line: `Palette.SetColor` on the same color is overwritten. A window shape replaces the edges set by `Windows.Set`.
+
+### Cost
+
+Measured in Mesen PAL on the [test](../Tests/Graphics/RasterEffect.cs.txt) and on a measurement program.
+
+| Call | Time | When |
+|---|---|---|
+| `Gradient`, 64 lines | 45.7 ms | once, at load time |
+| `Gradient`, 224 lines | 115 ms | once, at load time |
+| `ScrollBands`, 3 bands | 3.4 ms | once |
+| `Wave` | 21.7 ms | once |
+| `WindowShape` | 5.9 ms | once |
+| `SetScroll` | 0.33 ms | per band |
+| `SetWave`, 50 lines | 2.3 ms | per call |
+| `SetWave`, 224 lines | 7.7 ms | per call |
+| `SetWave`, new amplitude | +11 ms | when the amplitude changes |
+| `SetRectangle` | 0.68 ms | per call |
+| `SetCircle`, radius 40 | 4.3 ms | per call, 5.8 ms when the radius changes |
+| `Start` / `Stop` | 0.70 / 0.15 ms | per call |
+
+The loops that run every frame are 65816 routines. A wave keeps the 256 shifts of its amplitude: keep the amplitude fixed and animate the phase. A disc keeps the widths of its radius: a spotlight that follows the player at a constant radius avoids 1.5 ms per frame. The table only describes the lines of the effect: one entry for the lines above, one per line inside, one for the lines below. The cost therefore depends on the height of the wave or the disc, not on the screen.
+
+HDMA itself takes a few cycles on the lines where it writes. In Mushroom Quest (PAL, 20 ms per frame, 4.82 ms per frame on average without effects), a sky gradient adds 0.05 ms per frame; a wave on 40 lines animated every frame, 2.1 ms more; a spotlight of radius 72 that follows the player every frame, 7.3 ms more. The three together use 14.2 ms on average and 18.6 ms at worst: no frame was over.
 
 ## Text
 
@@ -1063,7 +1127,7 @@ Two methods that are never running at the same time share the same bytes for the
 
 The object heap and video memory depend on what the game loads during play: the report does not measure them. The SnesCS extension for VS Code shows this report as gauges.
 
-Objects and arrays are allocated on the WRAM heap from `$7E2000`, without a garbage collector. A capacity overflow or an out-of-range index triggers the runtime's safety stop. The OAM copy takes addresses `$0200` to `$041F` of low WRAM. The DMA channels used by the SDK are 0 for OAM, 1 for video and the transfer queue, and 3 for S-DD1. [Supported C# and compilation errors](#compilation-errors)
+Objects and arrays are allocated on the WRAM heap from `$7E2000`, without a garbage collector. A capacity overflow or an out-of-range index triggers the runtime's safety stop. The OAM copy takes addresses `$0200` to `$041F` of low WRAM. The DMA channels used by the SDK are 0 for OAM, 1 for video and the transfer queue, 3 for S-DD1, and 7 down to 2 for [raster effects](#raster-effects). [Supported C# and compilation errors](#compilation-errors)
 
 ### Debugging in Mesen
 
