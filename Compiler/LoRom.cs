@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 using System.Buffers.Binary;
 using System.Text;
+#nullable enable annotations
 
 // Two-pass assembler. The number of hexadecimal digits sets the operand width.
 // Symbols are absolute addresses in the single LoROM bank of this milestone.
@@ -13,8 +14,70 @@ sealed class LoRom(bool multiBank = false)
         Flush();
         if(!multiBank) return this;
         var section=new LoRom();
+        if (earlierSections != null && methods.Count + 1 < earlierSections.Count)
+            section.earlier = earlierSections[methods.Count + 1];
         methods.Add(section);
         return section;
+    }
+
+    // Short branches. The translator writes a far conditional jump as
+    // "B(not cc) ok / JMP target / ok:". With the label positions of a first translation,
+    // the second one replaces it by "B(cc) target" when the target is surely within reach:
+    // code only shrinks between the two translations, so distances can only get shorter.
+    IReadOnlyDictionary<string, int>? earlier;
+    List<IReadOnlyDictionary<string, int>>? earlierSections;
+    /// <summary>Labels of this section and of each method section, before placement.</summary>
+    public List<IReadOnlyDictionary<string, int>> SectionLabels()
+    {
+        Flush();
+        foreach (var method in methods) method.Flush();
+        return [new Dictionary<string, int>(labels), ..methods.Select(m => new Dictionary<string, int>(m.labels))];
+    }
+    /// <summary>Uses the labels of a first translation of the same program to shorten branches.</summary>
+    public void UseEarlierLabels(List<IReadOnlyDictionary<string, int>> sections)
+    {
+        earlierSections = sections;
+        earlier = sections[0];
+    }
+    // The direct page register stays 0, so $00xx and $xx reach the same byte. The direct
+    // page form is one byte shorter, which saves a ROM read.
+    static void UseDirectPage(List<string> lines)
+    {
+        for (int i = 0; i < lines.Count; i++)
+        {
+            string[] parts = lines[i].Split(' ', 2);
+            if (parts.Length != 2 || parts[0].Contains('.')) continue;
+            string operand = parts[1].Trim();
+            if (operand.Length < 5 || !operand.StartsWith("$00")) continue;
+            string index = operand[5..];
+            if (index is not ("" or ",x" or ",y") || !Uri.IsHexDigit(operand[3]) || !Uri.IsHexDigit(operand[4])) continue;
+            if (!Cpu65816.HasForm(parts[0], "b" + index)) continue;
+            lines[i] = parts[0] + " $" + operand[3..];
+        }
+    }
+    static readonly Dictionary<string, string> Inverse = new()
+    {
+        ["bne"] = "beq", ["beq"] = "bne", ["bcc"] = "bcs", ["bcs"] = "bcc",
+        ["bpl"] = "bmi", ["bmi"] = "bpl", ["bvc"] = "bvs", ["bvs"] = "bvc"
+    };
+    void ShortenBranches(List<string> lines)
+    {
+        if (earlier == null) return;
+        for (int i = 0; i + 2 < lines.Count; i++)
+        {
+            string[] branch = lines[i].Split(' ', 2), jump = lines[i + 1].Split(' ', 2);
+            if (branch.Length != 2 || jump.Length != 2 || jump[0] != "jmp" ||
+                !Inverse.TryGetValue(branch[0], out string? taken)) continue;
+            string ok = branch[1].Trim(), target = jump[1].Trim();
+            if (lines[i + 2] != ok + ":" || !earlier.TryGetValue(ok, out int after) ||
+                !earlier.TryGetValue(target, out int destination)) continue;
+            // Forward: the bytes between ok and the target can only shrink.
+            // Backward: the new branch starts where the old one did and is 2 bytes long.
+            bool reachable = destination >= after ? destination - after <= 127 : after - 3 - destination <= 128;
+            if (!reachable) continue;
+            lines[i] = taken + " " + target;
+            lines.RemoveAt(i + 1);
+        }
     }
     readonly List<byte> bytes = [];
     readonly Dictionary<string,int> labels = [];
@@ -64,6 +127,8 @@ sealed class LoRom(bool multiBank = false)
         if (queue.Count == 0) return;
         var lines = Peephole.Optimize(queue, ref wide);
         queue.Clear();
+        ShortenBranches(lines);
+        UseDirectPage(lines);
         foreach (string line in lines) EmitLine(line);
     }
 
@@ -136,7 +201,7 @@ sealed class LoRom(bool multiBank = false)
             if (!labels.TryGetValue(symbol,out int target)) throw new InvalidDataException($"Unknown symbol: {symbol}");
             int value = relative ? target - (placement.Address + position + size) : target;
             if (relative && (size == 1 ? value < -128 || value > 127 : value < -32768 || value > 32767))
-                throw new InvalidDataException($"Branch out of range: {symbol}");
+                throw new BranchRangeException(symbol);
             for(int i=0;i<size;i++) rom[placement.Offset+position+i]=(byte)(value>>(8*i));
         }
         if (title.Length is 0 or >21 || title.Any(c=>c<' ' || c>'~'))
@@ -161,4 +226,5 @@ sealed class LoRom(bool multiBank = false)
 }
 
 
+sealed class BranchRangeException(string symbol) : Exception($"Branch out of range: {symbol}");
 sealed class BankFullException() : Exception("The bank holding the startup code, native routines and resident data exceeds 32 KiB.");

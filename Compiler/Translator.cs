@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 using System.Reflection;
 using System.Reflection.Emit;
+#nullable enable annotations
 
 // Each method owns an area for its parameters and locals in low WRAM.
 // The hardware stack holds the IL values (high word, then low word) and the JSR returns.
@@ -14,7 +15,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     record Frame(int Base, int Args, MethodBody Body);
     /// <summary>Addresses of the method frames, planned after a first translation. Static fields
     /// keep the first StaticBytes bytes.</summary>
-    public sealed record FrameLayout(int StaticBytes, IReadOnlyDictionary<MethodBase, int> Bases);
+    public sealed record FrameLayout(int StaticBytes, IReadOnlyDictionary<MethodBase, int> Bases, int DirectPageBytes);
     readonly Dictionary<MethodBase, int> frameBytes = [];
     readonly Dictionary<MethodBase, Frame> frames = [];
     readonly Dictionary<MethodBase, HashSet<MethodBase>> calls = [];
@@ -46,7 +47,10 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     const int FrameLimit = 0x1800, FrameStart = 0x0420;
     int nextFrame = FrameStart;
     /// <summary>Low WRAM used by static fields and method frames, and its limit.</summary>
-    public (int Used, int Limit) Variables => (nextFrame - FrameStart, FrameLimit - FrameStart);
+    public (int Used, int Limit) Variables => (nextFrame - FrameStart + (frameLayout?.DirectPageBytes ?? 0),
+        FrameLimit - FrameStart + DirectPageEnd - DirectPageStart);
+    // Direct page bytes free for frames: $00-$1f are the translator's scratch, $20-$27 the audio installer's.
+    const int DirectPageStart = 0x28, DirectPageEnd = 0x100;
     /// <summary>Deepest hardware stack use from Main, and its limit.</summary>
     public (int Used, int Limit) Stack { get; private set; }
     /// <summary>Code bytes and static frame bytes of each translated method, for snes-code.json.</summary>
@@ -220,11 +224,30 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         foreach (var (caller, targets) in calls)
             foreach (var target in targets) callers[target].Add(caller);
         if (callers.Any(c => c.Key != main && c.Value.Count == 0)) return null;
+        // Height: the longest chain of calls below a method. A method only calls lower ones, so two
+        // methods of the same height are never active together. The lowest heights, which run most
+        // often, share the free direct page, one region per height. A frame too large for the
+        // space left stays in ordinary memory; smaller ones of the same height still fit.
+        var heights = new Dictionary<MethodBase, int>();
+        int Height(MethodBase m) => heights.TryGetValue(m, out int known) ? known
+            : heights[m] = calls[m].Select(Height).DefaultIfEmpty(-1).Max() + 1;
+        var bases = new Dictionary<MethodBase, int>();
+        int page = DirectPageStart;
+        foreach (var level in frames.Keys.GroupBy(Height).OrderBy(g => g.Key))
+        {
+            var fitting = level.Where(m => page + frameBytes[m] <= DirectPageEnd).ToList();
+            if (fitting.Count == 0) continue;
+            foreach (var m in fitting) bases[m] = page;
+            page += fitting.Max(m => frameBytes[m]);
+        }
+        // The other frames go just above the frames of all their callers in ordinary memory.
         var offsets = new Dictionary<MethodBase, int>();
         int Offset(MethodBase m) => offsets.TryGetValue(m, out int known) ? known
             : offsets[m] = callers[m].Select(c => Offset(c) + frameBytes[c]).DefaultIfEmpty().Max();
         int start = FrameStart + staticBytes;
-        return new FrameLayout(staticBytes, frames.Keys.ToDictionary(m => m, m => start + Offset(m)));
+        foreach (var m in frames.Keys)
+            if (!bases.ContainsKey(m)) bases[m] = start + Offset(m);
+        return new FrameLayout(staticBytes, bases, page - DirectPageStart);
     }
     static FieldInfo[] Fields(Type t)
     {
@@ -570,9 +593,10 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         InitializeType(m.DeclaringType!,m);
         if (EmitSdkBody(m, f)) return;
         var il = f.Body.GetILAsByteArray()!;
-        var targets = BranchTargets(il, f.Body.LocalVariables.Count, out var initialized);
+        var targets = BranchTargets(il, f.Body.LocalVariables.Count, out _);
+        var zero = LocalsNeedingZero(il, f.Body.LocalVariables.Count);
         for (int i = 0; i < f.Body.LocalVariables.Count; i++)
-            if (!initialized.Contains(i))
+            if (zero.Contains(i))
                 Code($"stz {Hex(f.Base + 4*(f.Args+i))}|stz {Hex(f.Base + 4*(f.Args+i)+2)}");
         using var r = new BinaryReader(new MemoryStream(il));
         while (r.BaseStream.Position < r.BaseStream.Length)

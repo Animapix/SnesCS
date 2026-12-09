@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 using System.Reflection;
+#nullable enable annotations
 
 try
 {
@@ -30,16 +31,25 @@ try
     LoRom built = null; Resources builtAssets = null; Translator builtCode = null; Cartridge builtCart = null;
     // The first translation only finds the call graph: the second places the frames of methods
     // that are never active at the same time at the same addresses.
-    byte[] Build(bool multiBank, Translator.FrameLayout? layout = null, bool final = false)
+    // Its label positions also let the second one use short branches.
+    byte[] Build(bool multiBank, Translator.FrameLayout? layout = null, bool final = false,
+        List<IReadOnlyDictionary<string, int>>? earlierLabels = null)
     {
         var rom = new LoRom(multiBank);
+        if (earlierLabels != null) rom.UseEarlierLabels(earlierLabels);
         rom.Emit(File.ReadAllText(Path.Combine(native, "console.asm")));
         var cart = Cartridge.Profile(settings[0]);
         int effectVoices = (int?)assembly.GetType("SuperNes.SoundEffects")?.GetField("VoiceCount")?.GetRawConstantValue() ?? 1;
         var assets = new Resources(args[2],cart,settings[1]=="PAL", args.Length > 4 ? args[4] : null, 8 - effectVoices);
         var translator = new Translator(assembly, rom, assets, layout, firstPass: !final);
         translator.Generate();
-        if (!final) return Build(multiBank, translator.PlanSharedFrames(), true);
+        if (!final)
+        {
+            var labels = rom.SectionLabels();
+            try { return Build(multiBank, translator.PlanSharedFrames(), true, labels); }
+            // Safety net: the assembler still checks every distance.
+            catch (BranchRangeException) { return Build(multiBank, translator.PlanSharedFrames(), true); }
+        }
         (built, builtAssets, builtCode, builtCart) = (rom, assets, translator, cart);
         if (rom.References("write_packed_blocks"))
             rom.Emit(File.ReadAllText(Path.Combine(native, "packed-vram.asm")));

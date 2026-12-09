@@ -81,7 +81,7 @@ sealed partial class Translator
         {
             reader.BaseStream.Position = pos + 1;
             int delta = branch <= 0x2d ? reader.ReadSByte() : reader.ReadInt32();
-            Code($"lda {low}|ora {high}");
+            Code(IsNarrow(method, low, high) ? $"lda {low}" : $"lda {low}|ora {high}");
             Require(branch is 0x2d or 0x3a ? "beq" : "bne", Name(method) + "_" + (reader.BaseStream.Position + delta));
             return true;
         }
@@ -135,7 +135,13 @@ sealed partial class Translator
             p += shortJump ? 1 : 4;
             string dest = Name(method) + "_" + (p + delta);
             string test = Codes[(ushort)op].Name!.Replace(".s", "");
-            if (test is "beq" or "bne.un")
+            bool narrow = IsNarrow(method, low, high) && IsNarrow(method, rhs, upper);
+            if (narrow && test is "beq" or "bne.un")
+            {
+                // Both high words are zero: the low words decide.
+                Code($"lda {low}|cmp {rhs}"); Require(test == "beq" ? "bne" : "beq", dest);
+            }
+            else if (test is "beq" or "bne.un")
             {
                 string different = Fresh();
                 Code($"lda {low}|cmp {rhs}");
@@ -147,9 +153,12 @@ sealed partial class Translator
             {
                 bool reverse = test is "bgt" or "ble" or "bgt.un" or "ble.un";
                 if (reverse) { (low, rhs) = (rhs, low); (high, upper) = (upper, high); }
-                Code($"lda {low}|cmp {rhs}|lda {high}|sbc {upper}");
                 bool less = test is "blt" or "bgt" or "blt.un" or "bgt.un";
-                if (test.EndsWith(".un")) Require(less ? "bcs" : "bcc", dest);
+                // Two values from 0 to 65535 compare the same way signed or not, on their low words.
+                if (narrow) { Code($"lda {low}|cmp {rhs}"); Require(less ? "bcs" : "bcc", dest); }
+                else Code($"lda {low}|cmp {rhs}|lda {high}|sbc {upper}");
+                if (narrow) { }
+                else if (test.EndsWith(".un")) Require(less ? "bcs" : "bcc", dest);
                 else
                 {
                     string sign = Fresh();
@@ -182,6 +191,30 @@ sealed partial class Translator
         }
         reader.BaseStream.Position = p;
         return true;
+    }
+
+    // Whether an operand's high word is always zero: an immediate below 65536, or a variable
+    // of type bool, byte or ushort. Stores to these variables always write both words, with
+    // a value that the C# compiler has already brought into range.
+    bool IsNarrow(MethodBase method, string low, string high)
+    {
+        if (low.StartsWith('#')) return high == "#$0000";
+        if (!low.StartsWith('$') || low.Length != 5) return false;
+        int address = Convert.ToInt32(low[1..], 16);
+        var f = frames[method];
+        Type? type = null;
+        int slot = (address - f.Base) / 4;
+        if (address >= f.Base && (address - f.Base) % 4 == 0)
+        {
+            var parameters = method.GetParameters();
+            int first = method.IsStatic ? 0 : 1;
+            if (slot < f.Args) type = slot < first ? null : parameters[slot - first].ParameterType;
+            else if (slot - f.Args < f.Body.LocalVariables.Count) type = f.Body.LocalVariables[slot - f.Args].LocalType;
+        }
+        if (type == null)
+            foreach (var (field, at) in staticFields)
+                if (at == address) { type = field.FieldType; break; }
+        return type == typeof(bool) || type == typeof(byte) || type == typeof(ushort);
     }
 
     // Fuse receiver.field = receiver.field +/- operand. The receiver is a

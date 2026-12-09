@@ -27,6 +27,8 @@ static partial class Cpu65816
         .Select((form, index) => (form, code:checked((byte)index))).ToDictionary(t => t.form,t => t.code);
     [GeneratedRegex(@"\$([a-f0-9]+)|[a-z_][a-z0-9_]*", RegexOptions.IgnoreCase)]
     private static partial Regex Tokens();
+    /// <summary>Whether the instruction has this addressing form, such as "b,x".</summary>
+    public static bool HasForm(string name, string form) => Codes.ContainsKey(name + ":" + form);
     public static void Assemble(LoRom rom, string line)
     {
         string[] pieces = line.Split((char[])null, 2, StringSplitOptions.RemoveEmptyEntries);
