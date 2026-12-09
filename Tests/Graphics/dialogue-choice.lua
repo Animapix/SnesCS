@@ -1,17 +1,24 @@
--- The automated route answers Non in French and yes in English, with held A on
--- both final question pages. X replaces the loaded tile graphics in-place.
+-- The automated route answers No in British English and yes in American English,
+-- with held A on both final question pages. X replaces the loaded tile graphics in-place.
 local page, age, reveal, menus, fonts = 0, 0, 0, 0, 0
 local pages = {
- {"Où est la clé ?", "Près du chêne.", "La porte est fermée."},
- {"Ouvrir la porte ?"}, {"Tu restes ici."}, {"you stay here."},
+ {"Is the café open?", "Near the grey oak.", "The door is locked."},
+ {"Open the door?"}, {"Stay a while."}, {"you stay here."},
  {"where is the key?", "Near the oak.", "The door is locked."},
  {"Open the door?"}, {"The door is open."}
 }
 local clocks, heap, normal = {}, {}, {}
-local french = {["ù"]=61,["é"]=39,["è"]=40,["ê"]=41}
 local vram = emu.memType.snesVideoRam
+local charset = " !à#âäçéèêëî,-.ï0123456789:ôöùû?üA€CDEFGHI»ÙLMNOP’RSTU…ÛŒÆ«ÿœæÀÂÇabcdefghijklmnopqrstuvwxyzÉÈÊÎÔ"
+local glyphs, index = {}, 0
+for _, code in utf8.codes(charset) do glyphs[utf8.char(code)] = index; index = index + 1 end
+local function encode(text)
+    local out = {}
+    for _, code in utf8.codes(text) do out[#out + 1] = string.char(32 + (glyphs[utf8.char(code)] or 31)) end
+    return table.concat(out)
+end
 local function row(x,y,width,line)
-    for c,code in pairs(french) do line=line:gsub(c,string.char(code)) end
+    line=encode(line)
     for i=1,width do
         local a=2*(0x4000+32*y+x+i-1)
         if emu.read(a,vram)~=(line:byte(i) or 32)-32 or emu.read(a+1,vram)~=0 then
@@ -41,11 +48,11 @@ emu.addMemoryCallback(function(_,m)
         heap[m]=emu.read(4,w)+256*emu.read(5,w)
     elseif m>=50 then
         clocks[m]=emu.getState().masterClock
-        if m==53 then row(6,9,20,"La porte est fermée.") end
+        if m==53 then row(6,9,20,"See you at the café.") end
     elseif m==1 then
         if (page==2 or page==6) and age<48 then emu.stop(8);return end
         page=page+1;age=0
-        row(6,7,2,page<4 and "FR" or "EN")
+        row(6,7,2,page<4 and "EN" or "US")
         if page==1 then
             for i=0,3071 do normal[i]=emu.read(0x4000+i,vram) end
         end
@@ -66,8 +73,8 @@ emu.addMemoryCallback(function(_,m)
         if m==3 then menus=menus+1 end
         row(4,14,2,m==3 and "-" or "")
         row(4,15,2,m==3 and "" or "-")
-        row(6,14,5,page==2 and "Oui" or "yes")
-        row(6,15,5,page==2 and "Non" or "No")
+        row(6,14,5,page==2 and "Sure" or "yes")
+        row(6,15,5,"No")
     elseif m==30 or m==31 then
         fonts=fonts+1
         -- Check every row of every tile against the bitmap transformation.

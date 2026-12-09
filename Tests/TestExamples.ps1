@@ -13,11 +13,11 @@ function Test-Example([string]$ProjectPath,[string]$CartridgeProfile,[bool]$Libr
     $rom="bin/Debug/net10.0/$assembly.sfc"
     if($Libretro) {
         & python -X utf8 "$PSScriptRoot\Libretro.py" $Snes9xCore (Join-Path $project $rom)
-        if($LASTEXITCODE){throw "Snes9x : $assembly"}
+        if($LASTEXITCODE){throw "Snes9x: $assembly"}
     } else {
         $p=Start-Process $emu -WorkingDirectory $project -ArgumentList "--testRunner --timeout=30 $rom verify.lua" -WindowStyle Hidden -Wait -PassThru
-        if($p.ExitCode){throw "Mesen : $assembly, code $($p.ExitCode)"}
-        Write-Host "Mesen : $assembly OK"
+        if($p.ExitCode){throw "Mesen: $assembly, code $($p.ExitCode)"}
+        Write-Host "Mesen: $assembly OK"
     }
 }
 & dotnet build "$root\Templates\Game\SnesGame.csproj" --nologo -v:q

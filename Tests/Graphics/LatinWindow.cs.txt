@@ -6,7 +6,7 @@ static class Game
     {
         SnesConsole.InitializeBlank();
         var map = new Tilemap(8);
-        if (!map.Load("french-font.png", 1) || !map.LoadFont("french-font.png")) return;
+        if (!map.Load("latin-font.png", 1) || !map.LoadFont("latin-font.png")) return;
         Ppu.SetMainScreenLayers(Layer.BG1);
         map.WriteText(5, 9, "######################");
         map.WriteText(5, 13, "######################");
@@ -15,7 +15,7 @@ static class Game
             map.WriteText(5, row, "#");
             map.WriteText(26, row, "#");
         }
-        const string message = "Où est passée la clé ?\n« Ça coûte 2 € »\nLe cœur… ☃";
+        const string message = "Café déjà vu, naïve façade\n« It costs 2 € »\nCrème brûlée… ☃";
         if (Text.GetGlyphId("e\u0301") != Text.GetGlyphId("é") || Text.GetGlyphId("☃") != 31) return;
         var pad = new Controller();
         if (map.WriteWindowPage(6, 10, 20, 3, message, -1) != -1 ||
@@ -24,7 +24,7 @@ static class Game
             map.WriteWindowPage(31, 10, 20, 3, message) != -1) return;
         // Keep the original clipped-window check alongside the paginated path.
         if (!map.WriteWindow(6, 10, 20, 3, message)) return;
-        map.WriteText(5, 16, "A : page suivante");
+        map.WriteText(5, 16, "A: next page");
         int offset = 0;
         while (true)
         {

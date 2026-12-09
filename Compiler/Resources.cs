@@ -102,7 +102,7 @@ sealed partial class Resources
         }
         else
         {
-            byte[] sequence = Midi.Convertir(File.ReadAllBytes(file), pal, ReadBank(file), musicVoices, relative);
+            byte[] sequence = Midi.Convert(File.ReadAllBytes(file), pal, ReadBank(file), musicVoices, relative);
             value = Add("$sequence/" + relative, sequence);
             length = sequence.Length;
             kind = 2;
@@ -143,7 +143,7 @@ sealed partial class Resources
             key = Path.GetRelativePath(projectDirectory, file).Replace('\\', '/');
             if (File.Exists(file))
             {
-                if (Path.GetDirectoryName(key) is "Resources" or "Ressources") key = Path.GetFileName(key);
+                if (Path.GetDirectoryName(key) == "Resources") key = Path.GetFileName(key);
                 if (!addresses.TryGetValue(key, out address)) address = LoadPng(file, key);
                 return address;
             }
@@ -266,7 +266,7 @@ sealed partial class Resources
     int LoadPng(string file, string key)
     {
         string name = key[..^4];
-        var (tiles,pal,width,height)=Images.Convertir(file);
+        var (tiles,pal,width,height)=Images.Convert(file);
         int tileAddress=Add(name+".tiles",tiles), paletteAddress=Add(name+".pal",pal);
         byte[] obj=[];
         int objAddress=0;
@@ -353,7 +353,7 @@ sealed partial class Resources
             }
         var files = Directory.GetFiles(project, "*.png")
             .Concat(Directory.Exists(audioDir) ? Directory.GetFiles(audioDir, "*.mid") : [])
-            .Concat(ProjectFiles.FilesIn(project, "*", "Resources", "Ressources"));
+            .Concat(ProjectFiles.FilesIn(project, "*", "Resources"));
         foreach(var file in files.Order(StringComparer.Ordinal))
         {
             string name=Path.GetFileNameWithoutExtension(file);
@@ -385,7 +385,7 @@ sealed partial class Resources
                     default: throw new InvalidDataException("Accepted extensions: .png, .bin, .txt, .mid, .midi, .wav.");
                 }
             }
-            catch(Exception e) { throw new InvalidDataException($"{file} : {e.Message}",e); }
+            catch(Exception e) { throw new InvalidDataException($"{file}: {e.Message}",e); }
         }
     }
 }

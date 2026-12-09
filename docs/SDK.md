@@ -300,15 +300,15 @@ Call the method during forced blanking, when the message changes. The text stays
 
 The default character set covers printable ASCII. To customize it, put a UTF-8 file named `font.charset` next to the `.csproj`. List 96 distinct characters in the order of the 8 × 8 tiles of the PNG passed to `LoadFont`, from left to right and top to bottom. Line breaks separate the rows of the file. Spaces are significant. Keep the space, `#`, `-`, the digits and `?` at their ASCII positions (tile index = ASCII code minus 32) for clearing, number display and the replacement of missing characters.
 
-In the C# code, write the messages directly in your language, accents included. The compiler normalizes accents (NFC) and encodes each character in one cell. Any missing character is shown with the `?` tile. LF and CRLF stay layout commands. The positions returned by pagination are positions in this encoded text. Pass them unchanged to the method.
+In the C# code, write the messages directly, accents included. The compiler normalizes accents (NFC) and encodes each character in one cell. Any missing character is shown with the `?` tile. LF and CRLF stay layout commands. The positions returned by pagination are positions in this encoded text. Pass them unchanged to the method.
 
 `Text.GetGlyphId(text)` gives the index of the first tile in the sheet (from 0 to 95). An empty string, a line break or a missing character gives the index of `?` (31). The same character set applies to `WriteText`, `WriteWindow`, `WriteWindowPage` and `Text.Write`. All the fonts loaded by one game must follow this order.
 
-The [French test character set](../Tests/Graphics/french.charset) and its [glyph sheet](../Tests/Graphics/french-font.png) are a pair to copy or adapt. Each accent and symbol takes one of the 96 available places.
+The [accented test character set](../Tests/Graphics/latin.charset) and its [glyph sheet](../Tests/Graphics/latin-font.png) are a pair to copy or adapt. Each accent and symbol takes one of the 96 available places.
 
 #### Message catalog in ROM
 
-A catalog is a UTF-8 file whose name ends with `.messages.json`. The top level of the JSON maps each language to an object of translations. Each translation maps an identifier to a string. The languages must define the same identifiers, in the order of their choice. Names are case-sensitive. Use simple identifiers for languages and messages, for example `fr` and `DoorLocked`. Resource suffixes are reserved for the compiler.
+A catalog is a UTF-8 file whose name ends with `.messages.json`. The top level of the JSON maps each language to an object of translations. Each translation maps an identifier to a string. The languages must define the same identifiers, in the order of their choice. Names are case-sensitive. Use simple identifiers for languages and messages, for example `en` and `DoorLocked`. Resource suffixes are reserved for the compiler.
 
 | Call | Behavior |
 |---|---|
@@ -332,7 +332,7 @@ In the 20 × 3 cell Standard PAL test, Mesen measures about 0.158 ms to read an 
 
 The [DialogueChoice](../Tests/Graphics/DialogueChoice.cs.txt) example uses the controller's press edge to separate reveal, page change and confirmation. The choice stays a game state. Reloading a sheet of 96 glyphs with `LoadFont` during forced blanking replaces their patterns in VRAM. If both sheets follow the same `font.charset`, the indices already shown, the text prepared in RAM and the pagination position stay valid.
 
-Measurements on the Standard PAL test ROM, in Mesen:
+Measurements on an earlier version of the Standard PAL test ROM, with a catalog of the same size, in Mesen:
 
 | Resource or operation | Scope | Result |
 |---|---|---:|
@@ -340,10 +340,10 @@ Measurements on the Standard PAL test ROM, in Mesen:
 | Catalog object in WRAM | Change of the heap pointer during construction | 8 bytes |
 | Page buffer in WRAM | 20 × 3 cell array, 60 useful bytes and a 4-byte header | 64 bytes |
 | Active font in VRAM | 96 tiles of 8 × 8 pixels at 4 bits per pixel, palette excluded | 3,072 bytes |
-| Prepare one line in WRAM | `Text.LayoutPage`, 20 × 1, French test sentence « La porte est fermée. » | 9,408 master cycles, about 0.44 ms (compared with 112,456 cycles with the generic C# loop) |
+| Prepare one line in WRAM | `Text.LayoutPage`, 20 × 1, one full line with an accented character | 9,408 master cycles, about 0.44 ms (compared with 112,456 cycles with the generic C# loop) |
 | Write the same line directly in VRAM | `WriteWindowPage`, forced blanking | 14,826 master cycles, about 0.70 ms |
 
-On the first full French page of the same window (20 × 3), preparation alone goes from 287,632 to 20,728 master cycles, that is about 13.52 ms then 0.97 ms. Both line times are measured separately, marker cost subtracted. The buffer is prepared when the page changes. The heap stays stable during the walk-through after the catalog and the buffer are created. The 72 bytes measured for these two allocations exclude the stack, the compiler frames and the other objects of the game. The ROM total of 923 bytes excludes the code, the fonts and the cartridge padding.
+On the first full page of the same window (20 × 3), preparation alone goes from 287,632 to 20,728 master cycles, that is about 13.52 ms then 0.97 ms. Both line times are measured separately, marker cost subtracted. The buffer is prepared when the page changes. The heap stays stable during the walk-through after the catalog and the buffer are created. The 72 bytes measured for these two allocations exclude the stack, the compiler frames and the other objects of the game. The ROM total of 923 bytes excludes the code, the fonts and the cartridge padding.
 
 ### Number display
 
@@ -850,7 +850,7 @@ The public fields `X` and `Y` hold the pivot coordinates in pixels. The accessor
 
 PNGs are referenced by their path relative to the project. A PNG at the root or directly in `Resources` can also be reached by its file name.
 
-Existing projects can keep the former French folder names `Ressources`, `Assembleur`, `Programmes` and `Cartouches`. The compiler reads them like their equivalents `Resources`, `Assembly`, `Programs` and `Cartridges`. It also accepts the former file names `ProgrammeAudio.spc` and `DonneesPuce.bin`. If both versions of the same optional file are at the root of the game, `AudioDriver.spc` and `ChipData.bin` take priority.
+The compiler reads the `Resources`, `Assembly`, `Programs` and `Cartridges` folders, and the optional `AudioDriver.spc` and `ChipData.bin` files at the root of the game.
 
 | Project file | Preparation and use |
 |---|---|
@@ -890,7 +890,7 @@ In the game's `.csproj` file, the following properties go in `<PropertyGroup>`. 
 | `SnesTitle` | `SNESCS` | ASCII title in the header, up to 21 characters. The output file name follows the project's assembly name. |
 | `SnesRegion` | `NTSC` | Choose `PAL` or `NTSC`. A movement expressed in pixels per frame depends on the console's frame rate. |
 | `SnesCartridge` | `Standard` | Chooses the cartridge profile. The list gives the memory maps, the coprocessors and the operations actually tested for each one. [Profiles and hardware coverage](HARDWARE-COVERAGE.md) |
-| `SnesCode` | Automatic selection | `MultiBank` forces the code to be placed over several banks. A single method must fit in 32 KB. The former value `MultiBanque` is still accepted. |
+| `SnesCode` | Automatic selection | `MultiBank` forces the code to be placed over several banks. A single method must fit in 32 KB. |
 
 ### Choosing between Standard and FastROM
 

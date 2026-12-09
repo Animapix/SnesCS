@@ -6,14 +6,14 @@ static class Game
     {
         SnesConsole.InitializeBlank();
         var map = new Tilemap(8);
-        if (!map.Load("french-font.png", 1) || !map.LoadFont("french-font.png")) return;
+        if (!map.Load("latin-font.png", 1) || !map.LoadFont("latin-font.png")) return;
         Ppu.SetMainScreenLayers(Layer.BG1);
-        map.WriteText(5, 15, "A : page / dialogue");
-        map.WriteText(5, 17, "Select : fr / en");
-        var catalog = new MessageCatalog("Dialogues/story.messages.json", "fr");
+        map.WriteText(5, 15, "A: page / dialogue");
+        map.WriteText(5, 17, "Select: en / us");
+        var catalog = new MessageCatalog("Dialogues/story.messages.json", "en");
         var pad = new Controller();
         if (catalog.SetLanguage("missing") || Text.GetGlyphId(catalog.Get("missing")) != 31) return;
-        bool english = false, found = false;
+        bool american = false, found = false;
         int offset = 0;
         string message = "";
         while (true)
@@ -27,7 +27,7 @@ static class Game
                 Bus.Write8(0x7f0000, 3);
             }
             Video.ForceBlank();
-            map.WriteText(6, 8, english ? "EN" : "FR");
+            map.WriteText(6, 8, american ? "US" : "EN");
             offset = map.WriteWindowPage(6, 10, 20, 3, message, offset);
             if (offset < 0) return;
             Bus.Write8(0x7f0000, 4);
@@ -39,8 +39,8 @@ static class Game
                 pad.Read();
                 if (pad.IsButtonPressed(Button.Select))
                 {
-                    english = !english;
-                    if (!catalog.SetLanguage(english ? "en" : "fr")) return;
+                    american = !american;
+                    if (!catalog.SetLanguage(american ? "us" : "en")) return;
                     offset = 0;
                     break;
                 }

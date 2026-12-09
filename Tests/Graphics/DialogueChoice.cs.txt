@@ -7,12 +7,12 @@ static class Game
     static Controller pad = null!;
     static MessageCatalog catalog = null!;
     static byte[] cells = null!;
-    static bool english, bold;
+    static bool american, bold;
 
     static void LoadFont()
     {
         Video.ForceBlank();
-        if (!map.LoadFont(bold ? "french-bold.png" : "french-font.png")) return;
+        if (!map.LoadFont(bold ? "latin-bold.png" : "latin-font.png")) return;
         SnesConsole.WaitForFrame();
         Video.SetBrightness(15);
         Bus.Write8(0x7f0000, bold ? 31 : 30);
@@ -30,21 +30,21 @@ static class Game
     {
         SnesConsole.InitializeBlank();
         map = new Tilemap(8);
-        if (!map.Load("french-font.png", 1) || !map.LoadFont("french-font.png")) return;
+        if (!map.Load("latin-font.png", 1) || !map.LoadFont("latin-font.png")) return;
         Ppu.SetMainScreenLayers(Layer.BG1);
-        map.WriteText(2, 20, "A : lire / ok");
-        map.WriteText(2, 22, "Haut / bas : choix");
-        map.WriteText(2, 24, "Select : fr / en");
-        map.WriteText(2, 26, "x : police");
+        map.WriteText(2, 20, "A: read / ok");
+        map.WriteText(2, 22, "Up / down: choice");
+        map.WriteText(2, 24, "Select: en / us");
+        map.WriteText(2, 26, "x: font");
         pad = new Controller();
         Bus.Write8(0x7f0000, 40);
-        catalog = new MessageCatalog("Dialogues/choice.messages.json", "fr");
+        catalog = new MessageCatalog("Dialogues/choice.messages.json", "en");
         Bus.Write8(0x7f0000, 41);
         cells = new byte[Width * Height];
         Bus.Write8(0x7f0000, 42);
 
         // Time a single full row, including its accented glyph, while still blank.
-        const string line = "La porte est fermée.";
+        const string line = "See you at the café.";
         Bus.Write8(0x7f0000, 50);
         Bus.Write8(0x7f0000, 51);
         Text.LayoutPage(cells, Width, 1, line);
@@ -53,7 +53,7 @@ static class Game
         Bus.Write8(0x7f0000, 53);
 
         // Check the RAM layout independently of the direct-to-VRAM line above.
-        if (cells[0] != Text.GetGlyphId("L") || cells[17] != Text.GetGlyphId("é") ||
+        if (cells[0] != Text.GetGlyphId("S") || cells[18] != Text.GetGlyphId("é") ||
             cells[19] != Text.GetGlyphId(".")) return;
         cells[8] = 77;
         if (Text.LayoutPage(cells, 4, 2, "AB CDE\r\nFGHIJ") != 8 ||
@@ -77,7 +77,7 @@ static class Game
             Video.ForceBlank();
             map.WriteWindow(Left, Top, Width, Height, "");
             map.WriteWindow(Left - 2, 14, 12, 2, "");
-            map.WriteText(Left, 7, english ? "EN" : "FR");
+            map.WriteText(Left, 7, american ? "US" : "EN");
             SnesConsole.WaitForFrame();
             Video.SetBrightness(15);
             Bus.Write8(0x7f0000, 1);
@@ -91,8 +91,8 @@ static class Game
                 if (pad.IsButtonPressed(Button.X)) { bold = !bold; LoadFont(); continue; }
                 if (pad.IsButtonPressed(Button.Select))
                 {
-                    english = !english;
-                    catalog.SetLanguage(english ? "en" : "fr");
+                    american = !american;
+                    catalog.SetLanguage(american ? "us" : "en");
                     offset = 0;
                     break;
                 }

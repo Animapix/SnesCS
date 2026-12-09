@@ -15,7 +15,7 @@ static class Game
             map.WriteText(5, row, "#");
             map.WriteText(26, row, "#");
         }
-        const string message = "LE CHAMPIGNON RAMASSE UNE PIECE.\r\nPORTAIL OUVERT\nBRAVO !";
+        const string message = "THE MUSHROOM PICKS UP A COIN.\r\nPORTAL OPEN\nWELL DONE!";
         var pad = new Controller();
         if (map.WriteWindowPage(6, 10, 20, 3, message, -1) != -1 ||
             map.WriteWindowPage(6, 10, 20, 3, message, 65536) != -1 ||
@@ -23,7 +23,7 @@ static class Game
             map.WriteWindowPage(31, 10, 20, 3, message) != -1) return;
         // Keep the original clipped-window check alongside the paginated path.
         if (!map.WriteWindow(6, 10, 20, 3, message)) return;
-        map.WriteText(5, 16, "A : PAGE SUIVANTE");
+        map.WriteText(5, 16, "A: NEXT PAGE");
         int offset = 0;
         while (true)
         {

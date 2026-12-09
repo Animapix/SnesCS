@@ -8,14 +8,14 @@ static class Game
         var map = new Tilemap(8);
         if (!map.Load("window-font.png", 1) || !map.LoadFont("window-font.png")) return;
         Ppu.SetMainScreenLayers(Layer.BG1);
-        map.WriteText(3, 5, "T4 - SAUVEGARDE SRAM");
-        map.WriteText(3, 9, "COMPTEUR");
-        map.WriteText(3, 18, "A : AJOUTER 1");
-        map.WriteText(3, 20, "START : SAUVEGARDER");
+        map.WriteText(3, 5, "T4 - SRAM SAVE");
+        map.WriteText(3, 9, "COUNTER");
+        map.WriteText(3, 18, "A: ADD 1");
+        map.WriteText(3, 20, "START: SAVE");
         var data = new byte[2];
         bool loaded = Sram.LoadWithBackup(0, 1, data);
         int count = data[0] | (data[1] << 8);
-        map.WriteText(3, 13, Sram.Capacity == 0 ? "SANS SRAM" : loaded ? "CHARGE" : "NOUVELLE PARTIE");
+        map.WriteText(3, 13, Sram.Capacity == 0 ? "NO SRAM" : loaded ? "LOADED" : "NEW GAME");
         map.WriteNumber(14, 9, count, 5);
         // Test probes report the boot result and the restored payload.
         Bus.Write8(0x7f0001, count);
@@ -38,7 +38,7 @@ static class Game
                 data[1] = (byte)(count >> 8);
                 bool ok = Sram.SaveWithBackup(0, 1, data);
                 Video.ForceBlank();
-                map.WriteText(3, 13, ok ? "SAUVEGARDE     " : "ECHEC          ");
+                map.WriteText(3, 13, ok ? "SAVED          " : "FAILED         ");
                 SnesConsole.WaitForFrame();
                 Video.SetBrightness(15);
                 Bus.Write8(0x7f0000, ok ? 3 : 4);

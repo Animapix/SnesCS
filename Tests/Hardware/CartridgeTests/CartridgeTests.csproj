@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <SnesCartridge Condition="'$(SnesCartridge)'==''">OBC1</SnesCartridge>
-    <SnesTitle>SNESCS TEST PUCE</SnesTitle>
+    <SnesTitle>SNESCS CHIP TEST</SnesTitle>
     <DefineConstants>$(DefineConstants);$(SnesCartridge.Replace('-','_'))</DefineConstants>
     <AssemblyName>Cartridge-$(SnesCartridge)</AssemblyName>
   </PropertyGroup>

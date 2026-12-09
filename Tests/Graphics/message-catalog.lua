@@ -1,13 +1,20 @@
 local frame, page, last, overhead, cost = 0, 0, 0, 0, 0
+local charset = " !à#âäçéèêëî,-.ï0123456789:ôöùû?üA€CDEFGHI»ÙLMNOP’RSTU…ÛŒÆ«ÿœæÀÂÇabcdefghijklmnopqrstuvwxyzÉÈÊÎÔ"
+local glyphs, index = {}, 0
+for _, code in utf8.codes(charset) do glyphs[utf8.char(code)] = index; index = index + 1 end
+local function encode(text)
+    local out = {}
+    for _, code in utf8.codes(text) do out[#out + 1] = string.char(32 + (glyphs[utf8.char(code)] or 31)) end
+    return table.concat(out)
+end
 local pages = {
-    {"Où est passée la clé", "?", "La porte est fermée."},
-    {"Cherche près du", "pont.", ""},
+    {"Café closed. The", "colour of the door", "is grey."},
+    {"Look by the bridge.", "", ""},
     {"The door is locked.", "Have you seen a key?", "Look by the bridge."},
     {"It may be there.", "", ""},
     {"The key!", "The door is open.", ""},
-    {"La clé !", "La porte est", "ouverte."}
+    {"Found the key!", "The café is open.", ""}
 }
-local codes = {["ù"]=61, ["é"]=39, ["è"]=40}
 emu.addEventCallback(function() frame=frame+1 end, emu.eventType.endFrame)
 emu.addMemoryCallback(function()
     return ((frame>=45 and frame<=49) or frame==85 or frame==105) and 128 or 0
@@ -23,7 +30,7 @@ emu.addMemoryCallback(function(_, marker)
     if marker~=4 then return end
     page=page+1
     for row,line in ipairs(pages[page]) do
-        for char,code in pairs(codes) do line=line:gsub(char,string.char(code)) end
+        line=encode(line)
         for col=1,20 do
             local address=2*(0x4000+(9+row)*32+5+col)
             if emu.read(address,emu.memType.snesVideoRam)~=(line:byte(col) or 32)-32 or

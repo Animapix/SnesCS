@@ -9,11 +9,11 @@ static class Game
         var map = new Tilemap(8);
         if (!map.Load("window-font.png", 1) || !map.LoadFont("window-font.png")) return;
         Ppu.SetMainScreenLayers(Layer.BG1);
-        map.WriteText(2, 4, "A2 - VOLUME PAR GROUPE");
-        map.WriteText(2, 8, "A  MUSIQUE 50%");
-        map.WriteText(2,10, "X  MUSIQUE 100%");
-        map.WriteText(2,12, "Y  MUSIQUE MUETTE");
-        map.WriteText(2,14, "B  JOUER LE BRUITAGE");
+        map.WriteText(2, 4, "A2 - GROUP VOLUME");
+        map.WriteText(2, 8, "A  MUSIC 50%");
+        map.WriteText(2,10, "X  MUSIC 100%");
+        map.WriteText(2,12, "Y  MUSIC MUTED");
+        map.WriteText(2,14, "B  PLAY THE SOUND EFFECT");
         Video.SetBrightness(15);
         Music.Play("Sounds/Chord.mid", true);
         Music.Update();

@@ -66,4 +66,4 @@ jobs:
           dotnet build -c Release --no-restore
           $actual=(Get-FileHash bin/Release/net10.0/TheCrossing.sfc).Hash
           if ($actual -ne (Get-Content "$feed/rom.sha256")) { throw "Different ROM: $actual" }
-          Write-Host "ROM audio identique : $actual"
+          Write-Host "Identical audio ROM: $actual"

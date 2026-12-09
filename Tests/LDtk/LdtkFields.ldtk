@@ -58,27 +58,27 @@
                 {
                   "__identifier": "S",
                   "__type": "String",
-                  "__value": "Été"
+                  "__value": "Café"
                 },
                 {
                   "__identifier": "Ss",
                   "__type": "Array<String>",
                   "__value": [
                     null,
-                    "Été"
+                    "Café"
                   ]
                 },
                 {
                   "__identifier": "M",
                   "__type": "Multilines",
-                  "__value": "été\nforêt"
+                  "__value": "café\nnaïve"
                 },
                 {
                   "__identifier": "Ms",
                   "__type": "Array<Multilines>",
                   "__value": [
                     null,
-                    "été\nforêt"
+                    "café\nnaïve"
                   ]
                 },
                 {

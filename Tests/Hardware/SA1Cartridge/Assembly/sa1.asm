@@ -1,6 +1,6 @@
 ; The S-CPU sets the start address and releases the reset.
-demarrer_puce:
- lda #programme_sa1
+start_chip:
+ lda #sa1_program
  sta $2203
  sep #$20
  stz $2200
@@ -8,7 +8,7 @@ demarrer_puce:
  rts
 
 ; Run by the SA-1. The S-CPU reads the message at $2300.
-programme_sa1:
+sa1_program:
  sei
  sep #$20
  lda #$07

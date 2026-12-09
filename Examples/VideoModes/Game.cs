@@ -35,12 +35,12 @@ static class Game
         Interrupts();
         Dma.ConfigureHdma(2,0,0,Stripes(),0);
         Dma.EnableHdma(4);
-        int ancien=0;
+        int previous=0;
         while(true)
         {
             SnesConsole.WaitForFrame();
             int pad=SnesConsole.ReadController(0);
-            if ((pad & Button.R)!=0 && (ancien & Button.R)==0)
+            if ((pad & Button.R)!=0 && (previous & Button.R)==0)
             {
                 mode=(mode+1)&7;
                 Dma.EnableHdma(0);
@@ -48,7 +48,7 @@ static class Game
                 Dma.EnableHdma(4);
             }
             Bus.Write8(0x7f2002,mode);
-            ancien=pad;
+            previous=pad;
         }
     }
 }

@@ -8,16 +8,16 @@ static class Game
     {
         SnesConsole.InitializeBlank();
         var map = new Tilemap(8);
-        if (!map.Load("french-font.png", 1) || !map.LoadFont("french-font.png")) return;
+        if (!map.Load("latin-font.png", 1) || !map.LoadFont("latin-font.png")) return;
         Ppu.SetMainScreenLayers(Layer.BG1);
-        map.WriteText(3, 16, "A : lire / avancer");
-        map.WriteText(3, 18, "Select : fr / en");
-        map.WriteText(3, 20, "Haut / bas : vitesse");
+        map.WriteText(3, 16, "A: read / next");
+        map.WriteText(3, 18, "Select: en / us");
+        map.WriteText(3, 20, "Up / down: speed");
 
-        var catalog = new MessageCatalog("Dialogues/story.messages.json", "fr");
+        var catalog = new MessageCatalog("Dialogues/story.messages.json", "en");
         var pad = new Controller();
         var glyphs = new byte[Width * Height];
-        bool english = false, found = false;
+        bool american = false, found = false;
         int offset = 0, delay = 3;
         string message = "";
         while (true)
@@ -26,7 +26,7 @@ static class Game
             int next = Text.LayoutPage(glyphs, Width, Height, message, offset);
             if (next < 0) return;
             Video.ForceBlank();
-            map.WriteText(Left, 8, english ? "EN" : "FR");
+            map.WriteText(Left, 8, american ? "US" : "EN");
             map.WriteWindow(Left, Top, Width, Height, "");
             SnesConsole.WaitForFrame();
             Video.SetBrightness(15);
@@ -40,8 +40,8 @@ static class Game
                 pad.Read();
                 if (pad.IsButtonPressed(Button.Select))
                 {
-                    english = !english;
-                    catalog.SetLanguage(english ? "en" : "fr");
+                    american = !american;
+                    catalog.SetLanguage(american ? "us" : "en");
                     offset = 0;
                     break;
                 }

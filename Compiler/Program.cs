@@ -3,7 +3,7 @@ using System.Reflection;
 
 try
 {
-    if(args.Length==2 && args[0] is "--verify-65816" or "--verifier-65816")
+    if(args.Length==2 && args[0] == "--verify-65816")
     {
         var test=new LoRom();
         test.Label("reset"); test.Label("interrupt");
@@ -23,8 +23,7 @@ try
     }
     string[] settings=File.ReadAllLines(args[3]);
     if(settings.Length is <3 or >4) throw new InvalidDataException("Invalid cartridge settings.");
-    // "MultiBanque" is the former French spelling, still accepted.
-    if(settings.Length==4 && settings[3] is not ("MultiBank" or "MultiBanque")) throw new InvalidDataException("SnesCode accepts MultiBank or an empty value.");
+    if(settings.Length==4 && settings[3] != "MultiBank") throw new InvalidDataException("SnesCode accepts MultiBank or an empty value.");
     var assembly = Assembly.LoadFile(Path.GetFullPath(args[0]));
     string native = Path.Combine(args[1], "Native");
     string audioBudget = null;
@@ -96,20 +95,20 @@ try
             rom.Label("audio_block_table");
             rom.Data(tables.ToArray());
         }
-        foreach (var file in ProjectFiles.FilesIn(project, "*.asm", "Assembly", "Assembleur"))
+        foreach (var file in ProjectFiles.FilesIn(project, "*.asm", "Assembly"))
         {
             try { rom.Emit(File.ReadAllText(file)); }
             catch(Exception e) { throw new InvalidDataException($"{file}: {e.Message}",e); }
         }
-        foreach (var file in ProjectFiles.FilesIn(project, "*.asm", "Programs", "Programmes"))
+        foreach (var file in ProjectFiles.FilesIn(project, "*.asm", "Programs"))
         {
             rom.Label(Path.GetFileNameWithoutExtension(file));
             rom.Data(Asar.Assembler(args[1],file));
         }
         if (settings[1] is not ("PAL" or "NTSC")) throw new InvalidDataException($"Unknown region: {settings[1]}");
-        string chipFile = ProjectFiles.FirstFile(project, "ChipData.bin", "DonneesPuce.bin");
+        string chipFile = ProjectFiles.FirstFile(project, "ChipData.bin");
         if (cart.Spc7110Data && chipFile == null)
-            chipFile = ProjectFiles.FirstFile(project, "Cartridges/SPC7110.bin", "Cartouches/SPC7110.bin");
+            chipFile = ProjectFiles.FirstFile(project, "Cartridges/SPC7110.bin");
         if (settings[0] == "LoROM-FastROM")
             rom.EnableFastLoRom();
         return rom.Finish(cart,settings[2],settings[1]=="PAL",assets.Banks,chipFile);

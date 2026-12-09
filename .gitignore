@@ -1,7 +1,6 @@
 bin/
 obj/
 Games/
-Mes jeux/
 NuGet/packages/*
 !NuGet/packages/.gitkeep
 *.nupkg

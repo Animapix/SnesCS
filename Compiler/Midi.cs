@@ -6,7 +6,7 @@ using System.Buffers.Binary;
 static class Midi
 {
     record Event(long Tick,int Order,int Status,int A,int B);
-    public static byte[] Convertir(byte[] data,bool pal, (int Sample,int Root)[] bank=null, int musicVoices=7, string path="MIDI")
+    public static byte[] Convert(byte[] data,bool pal, (int Sample,int Root)[] bank=null, int musicVoices=7, string path="MIDI")
     {
         int p=0,order=0;
         int U16(){int v=BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(p));p+=2;return v;}

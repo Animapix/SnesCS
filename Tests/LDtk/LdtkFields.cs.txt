@@ -29,10 +29,10 @@ static class Game
         if (!(e.GetBool("Bs", fallback: true, index: 1) == false)) return;
         if (!(e.GetFixed16("F") == -98304)) return;
         if (!(e.GetFixed16("Fs", index: 1) == -98304)) return;
-        if (!(e.GetString("S") == "Été")) return;
-        if (!(e.GetString("Ss", index: 1) == "Été")) return;
-        if (!(e.GetString("M") == "été\nforêt")) return;
-        if (!(e.GetString("Ms", index: 1) == "été\nforêt")) return;
+        if (!(e.GetString("S") == "Café")) return;
+        if (!(e.GetString("Ss", index: 1) == "Café")) return;
+        if (!(e.GetString("M") == "café\nnaïve")) return;
+        if (!(e.GetString("Ms", index: 1) == "café\nnaïve")) return;
         if (!(e.GetColor("C") == 0xff8000)) return;
         if (!(e.GetColor("Cs", index: 1) == 0xff8000)) return;
         if (!(e.GetEnum("E") == "Patrol")) return;

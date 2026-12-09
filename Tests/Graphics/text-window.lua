@@ -1,5 +1,5 @@
-local long = {"LE CHAMPIGNON", "RAMASSE UNE PIECE.", "PORTAIL OUVERT"}
-local short = {"BRAVO !", "", ""}
+local long = {"THE MUSHROOM PICKS", "UP A COIN.", "PORTAL OPEN"}
+local short = {"WELL DONE!", "", ""}
 local frame, pages = 0, 0
 emu.addEventCallback(function() frame = frame + 1 end, emu.eventType.endFrame)
 emu.addMemoryCallback(function()
@@ -30,7 +30,7 @@ emu.addMemoryCallback(function(_, phase)
     end
     emu.log("phase " .. phase .. " master clocks " .. elapsed)
     pages = pages + 1
-    local expectedOffset = phase == 2 and #"LE CHAMPIGNON RAMASSE UNE PIECE.\r\nPORTAIL OUVERT\n" or 0
+    local expectedOffset = phase == 2 and #"THE MUSHROOM PICKS UP A COIN.\r\nPORTAL OPEN\n" or 0
     if emu.read(0x10001, emu.memType.snesWorkRam) ~= expectedOffset or
        phase ~= (pages == 2 and 4 or 2) or (pages == 2 and frame < 45) or
        (pages == 3 and frame < 85) then emu.stop(3); return end

@@ -9,11 +9,11 @@ static class Game
         var map = new Tilemap(8);
         if (!map.Load("window-font.png", 1) || !map.LoadFont("window-font.png")) return;
         Ppu.SetMainScreenLayers(Layer.BG1);
-        map.WriteText(2, 4, "A2 - ENVELOPPES");
-        map.WriteText(2, 8, "A     ATTAQUE IMMEDIATE");
-        map.WriteText(2,10, "Y     ATTAQUE PROGRESSIVE");
-        map.WriteText(2,12, "X     SANS ENVELOPPE");
-        map.WriteText(2,14, "B     COUPER LE SON");
+        map.WriteText(2, 4, "A2 - ENVELOPES");
+        map.WriteText(2, 8, "A     INSTANT ATTACK");
+        map.WriteText(2,10, "Y     SLOW ATTACK");
+        map.WriteText(2,12, "X     NO ENVELOPE");
+        map.WriteText(2,14, "B     STOP THE SOUND");
         Video.SetBrightness(15);
         var pad = new Controller();
         while (true)

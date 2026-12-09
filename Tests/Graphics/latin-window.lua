@@ -1,6 +1,14 @@
--- Expected encoded bytes for the two French pages, in atlas order.
-local long = {"\079\061\032\101\115\116\032\112\097\115\115\039\101\032\108\097\032\099\108\039", "\063", "\090\032\096\097\032\099\111\062\116\101\032\050\032\066\032\074"}
-local short = {"\076\101\032\099\092\117\114\086\032\063", "", ""}
+-- Expected text of the two pages. The snowman is missing from the character set and shows as "?".
+local charset = " !à#âäçéèêëî,-.ï0123456789:ôöùû?üA€CDEFGHI»ÙLMNOP’RSTU…ÛŒÆ«ÿœæÀÂÇabcdefghijklmnopqrstuvwxyzÉÈÊÎÔ"
+local glyphs, index = {}, 0
+for _, code in utf8.codes(charset) do glyphs[utf8.char(code)] = index; index = index + 1 end
+local function encode(text)
+    local out = {}
+    for _, code in utf8.codes(text) do out[#out + 1] = string.char(32 + (glyphs[utf8.char(code)] or 31)) end
+    return table.concat(out)
+end
+local long = {encode("Café déjà vu, naïve"), encode("façade"), encode("« It costs 2 € »")}
+local short = {encode("Crème brûlée… ?"), "", ""}
 local frame, pages = 0, 0
 emu.addEventCallback(function() frame = frame + 1 end, emu.eventType.endFrame)
 emu.addMemoryCallback(function()
@@ -31,7 +39,7 @@ emu.addMemoryCallback(function(_, phase)
     end
     emu.log("phase " .. phase .. " master clocks " .. elapsed)
     pages = pages + 1
-    local expectedOffset = phase == 2 and 40 or 0
+    local expectedOffset = phase == 2 and 44 or 0
     if emu.read(0x10001, emu.memType.snesWorkRam) ~= expectedOffset or
        phase ~= (pages == 2 and 4 or 2) or (pages == 2 and frame < 45) or
        (pages == 3 and frame < 85) then emu.stop(3); return end

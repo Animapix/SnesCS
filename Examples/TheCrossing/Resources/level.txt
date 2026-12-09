@@ -1,7 +1,7 @@
 ================================
-          LA TRAVERSEE
+          THE CROSSING
 
-  DEPART  >             >  BUT
+  START   >             >  GOAL
 ================================
                               #
   .       .       .       .   #

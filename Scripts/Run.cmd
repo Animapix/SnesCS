@@ -4,7 +4,6 @@ pushd "%~dp0.." || exit /b 1
 if /i "%~1"=="test" goto tests
 if /i "%~1"=="suite" goto suite
 if /i "%~1"=="project" goto project
-if /i "%~1"=="projet" goto project
 set "game=%CD%\Templates\Game"
 set "assembly=SnesGame"
 goto play

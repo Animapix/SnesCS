@@ -33,7 +33,7 @@ static class AudioCompiler
         for(int i=0;i<files.Count;i++)
             if (samplesInBank == null || samplesInBank.Contains(i+1))
             try { var sample=Encoder(files[i]); Append(i+1,sample.Data,sample.LoopOffset); }
-            catch(Exception e) { throw new InvalidDataException($"{files[i]} : {e.Message}",e); }
+            catch(Exception e) { throw new InvalidDataException($"{files[i]}: {e.Message}",e); }
         // Count allocated regions, including padding in the driver's first page.
         int driverRegion = image.Length - 1024;
         int samples = checked((int)output.Length - image.Length);

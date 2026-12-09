@@ -8,7 +8,7 @@ static class Images
     static int Int(byte[] b,int at) => BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(at));
     public sealed record Pixels(int Width, int Height, int[] Colors);
 
-    public static (byte[] Tiles,byte[] Palette,int Width,int Height) Convertir(string path)
+    public static (byte[] Tiles,byte[] Palette,int Width,int Height) Convert(string path)
     {
         try { return Encode(ReadPixels(path, 65536)); }
         catch (InvalidDataException e) { throw new InvalidDataException($"{path}: {e.Message}", e); }

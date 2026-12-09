@@ -14,7 +14,7 @@ function Build-Rom {
 function Test-Rom($script) {
     $rom = 'bin/Debug/net10.0/SnesGame.sfc'
     $p = Start-Process -FilePath $Mesen -WorkingDirectory $project -WindowStyle Hidden -Wait -PassThru -ArgumentList "--testRunner --timeout=12 $rom $script"
-    if ($p.ExitCode -ne 0) { throw "Mesen : code $($p.ExitCode) ($script)" }
+    if ($p.ExitCode -ne 0) { throw "Mesen: code $($p.ExitCode) ($script)" }
 }
 $savedEnvironment = @{}
 foreach ($name in 'PATH','DOTNET_CLI_HOME','DOTNET_ADD_GLOBAL_TOOLS_TO_PATH','NUGET_PACKAGES',
@@ -30,7 +30,7 @@ try {
     Copy-Item "$root/Compiler/*.cs","$root/Compiler/*.csproj" "$work/Compiler"
     Copy-Item -LiteralPath "$root/SDK","$root/Native" -Destination $work -Recurse
     $env:PATH = "$(Split-Path $dotnet);$env:SystemRoot\System32;$env:SystemRoot"
-    $env:DOTNET_CLI_HOME = Join-Path $work 'profil'
+    $env:DOTNET_CLI_HOME = Join-Path $work 'profile'
     # Do not register this temporary profile's tools directory in the Windows user PATH.
     $env:DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = 'false'
     $env:NUGET_PACKAGES = Join-Path $work 'packages'
@@ -99,11 +99,11 @@ try {
     Build-Rom
     Test-Rom 'text-window.lua'
     & "$PSScriptRoot/Storage/TestSram.ps1" -Mesen $Mesen -Project $project
-    Copy-Item "$PSScriptRoot/Graphics/french.charset" font.charset
-    Copy-Item "$PSScriptRoot/Graphics/french-font.png","$PSScriptRoot/Graphics/french-window.lua" .
-    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/FrenchWindow.cs.txt"))
+    Copy-Item "$PSScriptRoot/Graphics/latin.charset" font.charset
+    Copy-Item "$PSScriptRoot/Graphics/latin-font.png","$PSScriptRoot/Graphics/latin-window.lua" .
+    [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/LatinWindow.cs.txt"))
     Build-Rom
-    Test-Rom 'french-window.lua'
+    Test-Rom 'latin-window.lua'
     New-Item -ItemType Directory -Path "$project/Dialogues" | Out-Null
     Copy-Item "$PSScriptRoot/Graphics/story.messages.json" "$project/Dialogues"
     Copy-Item "$PSScriptRoot/Graphics/message-catalog.lua" .
@@ -115,7 +115,7 @@ try {
     Build-Rom
     Test-Rom 'progressive-text.lua'
     Copy-Item "$PSScriptRoot/Graphics/choice.messages.json" "$project/Dialogues"
-    Copy-Item "$PSScriptRoot/Graphics/french-bold.png","$PSScriptRoot/Graphics/dialogue-choice.lua" .
+    Copy-Item "$PSScriptRoot/Graphics/latin-bold.png","$PSScriptRoot/Graphics/dialogue-choice.lua" .
     [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/DialogueChoice.cs.txt"))
     Build-Rom
     Test-Rom 'dialogue-choice.lua'

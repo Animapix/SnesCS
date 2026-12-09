@@ -54,7 +54,7 @@ raw=c.create_string_buffer(rom.read_bytes())
 game=Game(os.fsencode(rom),c.cast(raw,c.c_void_p),rom.stat().st_size,None)
 core.retro_load_game.restype=c.c_bool
 if not core.retro_load_game(c.byref(game)):
-    raise RuntimeError(f"Chargement impossible : {rom}")
+    raise RuntimeError(f"Cannot load: {rom}")
 try:
     for frame in range(180):
         core.retro_run()
@@ -62,11 +62,11 @@ try:
     core.retro_get_memory_size.restype=c.c_size_t
     size=core.retro_get_memory_size(2)
     if size<0x12008:
-        raise RuntimeError("WRAM indisponible")
+        raise RuntimeError("WRAM unavailable")
     wram=(c.c_ubyte*size).from_address(core.retro_get_memory_data(2))
     print(info.name.decode(),info.version.decode(),rom.stem,"result",wram[0x12004],"signature",wram[0x12005],"pic PCM",peak)
     if rom.stem=="TheCrossing":
-        if peak<100: raise RuntimeError("Sortie PCM silencieuse")
+        if peak<100: raise RuntimeError("Silent PCM output")
     elif tuple(wram[0x12004:0x12006])!=(42,0xa7):
         raise RuntimeError("Wrong cartridge result")
 finally:

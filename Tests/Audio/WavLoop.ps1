@@ -10,7 +10,7 @@ $path = Join-Path $PWD 'Sounds/loop-check.wav'
 [IO.File]::WriteAllBytes($path,$wav)
 [IO.File]::WriteAllText((Join-Path $PWD 'Game.cs'), [IO.File]::ReadAllText("$PSScriptRoot/WavLoop.cs.txt"))
 $log = & dotnet build $ProjectFile --nologo
-if ($LASTEXITCODE -eq 0 -or !(($log -join "`n").Contains('loop-check.wav : WAV loop [16, 19] (inclusive) at 32000 Hz: 4 samples at 32000 Hz before BRR alignment; no complete loop block remains.'))) {
+if ($LASTEXITCODE -eq 0 -or !(($log -join "`n").Contains('loop-check.wav: WAV loop [16, 19] (inclusive) at 32000 Hz: 4 samples at 32000 Hz before BRR alignment; no complete loop block remains.'))) {
     throw "Expected a WAV loop alignment diagnostic.`n$log"
 }
 [BitConverter]::GetBytes([int]79).CopyTo($wav,$chunk+56)

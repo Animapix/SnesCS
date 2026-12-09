@@ -1,11 +1,11 @@
 using SuperNes;
 
-sealed class Compteur
+sealed class Counter
 {
     private int value;
-    public Compteur(int offset) { value = offset; }
-    public int Ajouter(int delta) { value += delta; return value; }
-    public int Retirer(int delta) { value -= delta; return value; }
+    public Counter(int offset) { value = offset; }
+    public int Add(int delta) { value += delta; return value; }
+    public int Remove(int delta) { value -= delta; return value; }
 }
 
 sealed class MovingCoordinate
@@ -32,57 +32,57 @@ sealed class MovingCoordinate
     }
 }
 
-sealed class Vecteurs
+sealed class Vectors
 {
-    readonly byte[] octets = new byte[] { 0, 255 };
-    readonly ushort[] mots = new ushort[] { 1, 65535 };
+    readonly byte[] bytes = new byte[] { 0, 255 };
+    readonly ushort[] words = new ushort[] { 1, 65535 };
 
-    public bool Verifier(int[] a, int[] b, int i, int j, bool premier)
+    public bool Check(int[] a, int[] b, int i, int j, bool first)
     {
-        int valeur = (premier ? a : b)[i];
-        int choisi = a[premier ? i : j];
-        return octets[i] == 255 && mots[i] == 65535 &&
-            valeur == (premier ? int.MinValue : int.MaxValue) &&
-            choisi == (premier ? int.MinValue : -1);
+        int value = (first ? a : b)[i];
+        int chosen = a[first ? i : j];
+        return bytes[i] == 255 && words[i] == 65535 &&
+            value == (first ? int.MinValue : int.MaxValue) &&
+            chosen == (first ? int.MinValue : -1);
     }
 }
 
-abstract class CompteurBase
+abstract class CounterBase
 {
-    protected int origine;
-    public CompteurBase(int n) { origine=n; }
-    public abstract int Valeur(int delta);
+    protected int origin;
+    public CounterBase(int n) { origin=n; }
+    public abstract int Value(int delta);
 }
-sealed class Simple : CompteurBase
+sealed class Simple : CounterBase
 {
     public Simple(int n) : base(n) {}
-    public override int Valeur(int delta) => origine+delta;
+    public override int Value(int delta) => origin+delta;
 }
-sealed class Triple : CompteurBase
+sealed class Triple : CounterBase
 {
-    readonly int facteur;
-    public Triple(int n) : base(n) { facteur=3; }
-    public override int Valeur(int delta) => origine+delta*facteur;
+    readonly int factor;
+    public Triple(int n) : base(n) { factor=3; }
+    public override int Value(int delta) => origin+delta*factor;
 }
 
 static class Game
 {
-    static int passages;
-    static readonly int origine = 65535;
+    static int calls;
+    static readonly int origin = 65535;
     static int Coordinate { get; set; }
     static int RightEdge => Coordinate + 16;
     static int LeftEdge => Coordinate - 1;
     static int insetBase;
     static int Inset => insetBase + 17;
-    static bool DivisionValide(int a, int b, int quotient, int reste) =>
-        a / b == quotient && a % b == reste;
+    static bool DivisionIsValid(int a, int b, int quotient, int remainder) =>
+        a / b == quotient && a % b == remainder;
 
-    static bool DivisionNonSigneeValide(int a, int b, int quotient, int reste) =>
-        (int)((uint)a / (uint)b) == quotient && (int)((uint)a % (uint)b) == reste;
+    static bool UnsignedDivisionIsValid(int a, int b, int quotient, int remainder) =>
+        (int)((uint)a / (uint)b) == quotient && (int)((uint)a % (uint)b) == remainder;
 
-    static bool ProduitValide(int a, int b, int attendu) => a * b == attendu;
+    static bool ProductIsValid(int a, int b, int expected) => a * b == expected;
 
-    static bool ComparaisonsValides(int a, int b, int attendu)
+    static bool ComparisonsAreValid(int a, int b, int expected)
     {
         int bits = 0;
         if (a < b) bits |= 1;
@@ -95,13 +95,13 @@ static class Game
         if ((uint)a <= (uint)b) bits |= 128;
         if (a == b) bits |= 256;
         if (a != b) bits |= 512;
-        return bits == attendu;
+        return bits == expected;
     }
 
-    static int Deplacement(int x, int gauche, int droite, bool inverse) =>
-        x + (inverse ? gauche : droite);
+    static int Move(int x, int left, int right, bool reversed) =>
+        x + (reversed ? left : right);
 
-    static bool DecalagesValides(int x, int n)
+    static bool ShiftsAreValid(int x, int n)
     {
         // Compare constant operations to the variable-count generic paths.
         return (x << 0) == x && (x << 7) == (x << (n - 2)) &&
@@ -114,73 +114,73 @@ static class Game
             (uint)x / 0x80000000u == ((uint)x >> (n + 22));
     }
 
-    static int Calculer(int offset)
+    static int Compute(int offset)
     {
         if (!new MovingCoordinate().Advance(65535, 1) ||
             !new MovingCoordinate().Advance(int.MaxValue, 1) ||
             !new MovingCoordinate().Advance(int.MinValue, -1)) return 18;
-        if(passages++!=0 || origine!=offset) return 10;
+        if(calls++!=0 || origin!=offset) return 10;
         Coordinate = offset;
         insetBase = int.MaxValue;
         if (Coordinate != 65535 || RightEdge != 65551 || LeftEdge != 65534 || Inset != int.MinValue + 16) return 17;
-        if (!ComparaisonsValides(int.MinValue, int.MaxValue, 617) ||
-            !ComparaisonsValides(int.MaxValue, int.MinValue, 662) ||
-            !ComparaisonsValides(65535, 65536, 665) ||
-            !ComparaisonsValides(65536, 65535, 614) ||
-            !ComparaisonsValides(-1, -1, 426) ||
-            Deplacement(65535, -1, 1, true) != 65534 ||
-            Deplacement(65535, -1, 1, false) != 65536) return 14;
-        if (!DecalagesValides(int.MinValue, 9) || !DecalagesValides(int.MaxValue, 9) ||
-            !DecalagesValides(-65537, 9) || !DecalagesValides(-1, 9) ||
-            !DecalagesValides(0x12345678, 9)) return 15;
-        var c = new Compteur(offset);
-        if (c.Ajouter(1) != 65536) return 1;
-        if (c.Retirer(65537) != -1) return 2;
-        if (c.Ajouter(int.MinValue) != int.MaxValue) return 3;
-        if (c.Ajouter(1) >= int.MaxValue) return 4;
-        if (c.Retirer(1) <= int.MinValue) return 5;
+        if (!ComparisonsAreValid(int.MinValue, int.MaxValue, 617) ||
+            !ComparisonsAreValid(int.MaxValue, int.MinValue, 662) ||
+            !ComparisonsAreValid(65535, 65536, 665) ||
+            !ComparisonsAreValid(65536, 65535, 614) ||
+            !ComparisonsAreValid(-1, -1, 426) ||
+            Move(65535, -1, 1, true) != 65534 ||
+            Move(65535, -1, 1, false) != 65536) return 14;
+        if (!ShiftsAreValid(int.MinValue, 9) || !ShiftsAreValid(int.MaxValue, 9) ||
+            !ShiftsAreValid(-65537, 9) || !ShiftsAreValid(-1, 9) ||
+            !ShiftsAreValid(0x12345678, 9)) return 15;
+        var c = new Counter(offset);
+        if (c.Add(1) != 65536) return 1;
+        if (c.Remove(65537) != -1) return 2;
+        if (c.Add(int.MinValue) != int.MaxValue) return 3;
+        if (c.Add(1) >= int.MaxValue) return 4;
+        if (c.Remove(1) <= int.MinValue) return 5;
         int x = 0;
         for (int i = 0; i < 20; i++)
         {
-            var autre = new Compteur(i);
-            x = autre.Ajouter(64);
+            var other = new Counter(i);
+            x = other.Add(64);
         }
-        var valeurs=new CompteurBase[2];
-        valeurs[0]=new Simple(9);
-        valeurs[1]=new Triple(8);
-        if(valeurs[0].Valeur(4)!=13 || valeurs[1].Valeur(4)!=20) return 6;
-        int[] nombres=new int[3];
-        nombres[2]=int.MaxValue;
-        if(nombres[0]!=0 || nombres[2]!=int.MaxValue || nombres.Length!=3) return 7;
-        var vecteurs = new Vecteurs();
+        var values=new CounterBase[2];
+        values[0]=new Simple(9);
+        values[1]=new Triple(8);
+        if(values[0].Value(4)!=13 || values[1].Value(4)!=20) return 6;
+        int[] numbers=new int[3];
+        numbers[2]=int.MaxValue;
+        if(numbers[0]!=0 || numbers[2]!=int.MaxValue || numbers.Length!=3) return 7;
+        var vectors = new Vectors();
         int[] a = new int[] { -1, int.MinValue };
         int[] b = new int[] { 0, int.MaxValue };
-        if (!vecteurs.Verifier(a, b, 1, 0, true) || !vecteurs.Verifier(a, b, 1, 0, false)) return 16;
-        if (!DivisionValide(0, -16, 0, 0) || !DivisionValide(65535, 1, 65535, 0) ||
-            !DivisionValide(-65535, 32768, -1, -32767) || !DivisionValide(65535, -32768, -1, 32767) ||
-            !DivisionValide(-15, -16, 0, -15) || !DivisionValide(65536, 16, 4096, 0) ||
-            !DivisionValide(65535, 65536, 0, 65535) || !DivisionValide(65535, 3, 21845, 0) ||
-            !DivisionValide(9, 10, 0, 9) || !DivisionValide(-255, 10, -25, -5) ||
-            !DivisionValide(256, -10, -25, 6) || !DivisionNonSigneeValide(65535, 32769, 1, 32766) ||
-            !DivisionValide(int.MinValue, 1, int.MinValue, 0) || !DivisionValide(int.MinValue, int.MinValue, 1, 0) ||
-            !DivisionNonSigneeValide(65535, 16, 4095, 15) || !DivisionNonSigneeValide(-1, int.MinValue, 1, int.MaxValue))
+        if (!vectors.Check(a, b, 1, 0, true) || !vectors.Check(a, b, 1, 0, false)) return 16;
+        if (!DivisionIsValid(0, -16, 0, 0) || !DivisionIsValid(65535, 1, 65535, 0) ||
+            !DivisionIsValid(-65535, 32768, -1, -32767) || !DivisionIsValid(65535, -32768, -1, 32767) ||
+            !DivisionIsValid(-15, -16, 0, -15) || !DivisionIsValid(65536, 16, 4096, 0) ||
+            !DivisionIsValid(65535, 65536, 0, 65535) || !DivisionIsValid(65535, 3, 21845, 0) ||
+            !DivisionIsValid(9, 10, 0, 9) || !DivisionIsValid(-255, 10, -25, -5) ||
+            !DivisionIsValid(256, -10, -25, 6) || !UnsignedDivisionIsValid(65535, 32769, 1, 32766) ||
+            !DivisionIsValid(int.MinValue, 1, int.MinValue, 0) || !DivisionIsValid(int.MinValue, int.MinValue, 1, 0) ||
+            !UnsignedDivisionIsValid(65535, 16, 4095, 15) || !UnsignedDivisionIsValid(-1, int.MinValue, 1, int.MaxValue))
             return 12;
-        int large=c.Retirer(1);
+        int large=c.Remove(1);
         if(large/12345!=173955 || large%12345!=9171) return 8;
         if((-large)/12345!=-173955 || (-large)%12345!=-9171) return 9;
         if (offset * 0 != 0 || offset * -2 != -131070 ||
             offset * 65536 != -65536 || offset * int.MinValue != int.MinValue) return 11;
-        if (!ProduitValide(255, 255, 65025) || !ProduitValide(0, 255, 0) ||
-            !ProduitValide(7, 243, 1701) || !ProduitValide(243, 7, 1701) ||
-            !ProduitValide(256, 255, 65280) || !ProduitValide(-1, 255, -255) ||
-            !ProduitValide(4095, 16, 65520) || !ProduitValide(4096, 16, 65536) ||
-            !ProduitValide(4095, 8, 32760) || !ProduitValide(int.MinValue, 2, 0)) return 13;
+        if (!ProductIsValid(255, 255, 65025) || !ProductIsValid(0, 255, 0) ||
+            !ProductIsValid(7, 243, 1701) || !ProductIsValid(243, 7, 1701) ||
+            !ProductIsValid(256, 255, 65280) || !ProductIsValid(-1, 255, -255) ||
+            !ProductIsValid(4095, 16, 65520) || !ProductIsValid(4096, 16, 65536) ||
+            !ProductIsValid(4095, 8, 32760) || !ProductIsValid(int.MinValue, 2, 0)) return 13;
         return x;
     }
     static void Main()
     {
         SnesConsole.Initialize();
-        int x = Calculer(65535);
+        int x = Compute(65535);
         for (int slot = 124; slot < 128; slot++)
             Ppu.SetSprite(slot, slot - 128, slot, 511, 7, 3, true, true, true);
         Ppu.SetSprite(125, 64, 88, 42, 2, 1, false, false, false);
