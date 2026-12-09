@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+#nullable enable
 namespace SuperNes;
 
 /// <summary>An effect that changes a video setting line by line while the picture is drawn: sky gradient,
@@ -27,18 +28,18 @@ public sealed class RasterEffect
     readonly int copyBytes;
     int shown;
     // Scroll bands: offset of the first entry of each band and its number of entries.
-    readonly int[] bandEntries;
+    readonly int[]? bandEntries;
     // Half width of a disc at each distance from its center, for the radius kept below.
-    readonly byte[] widths;
+    readonly byte[]? widths;
     int widthsRadius = -1;
     // Wave shift for each of the 256 angles, as 16-bit words, for the amplitude kept below.
-    byte[] shifts;
+    byte[]? shifts;
     int shiftsAmplitude = -1;
     int wavePeriod, waveStep;
     int channel;
     int position;
 
-    RasterEffect(int mode, int port, byte[] table, int copyBytes, int[] bandEntries, byte[] widths)
+    RasterEffect(int mode, int port, byte[] table, int copyBytes, int[]? bandEntries, byte[]? widths)
     {
         this.mode = mode;
         this.port = port;
@@ -182,7 +183,7 @@ public sealed class RasterEffect
         // The 256 shifts are computed again only when the amplitude changes.
         if (size != shiftsAmplitude)
         {
-            WriteShifts(Address(shifts), size);
+            WriteShifts(Address(shifts!), size);
             shiftsAmplitude = size;
         }
         if (period != wavePeriod)
@@ -191,7 +192,7 @@ public sealed class RasterEffect
             waveStep = 65536 / Clamp(period, 2, 256);
             wavePeriod = period;
         }
-        WriteWave(Address(table) + copy, x, y, first, Clamp(first + lines, first, 224), Address(shifts), waveStep, phase);
+        WriteWave(Address(table) + copy, x, y, first, Clamp(first + lines, first, 224), Address(shifts!), waveStep, phase);
         Show(copy);
     }
 
