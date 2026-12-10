@@ -207,7 +207,9 @@ function music(state) {
   }
   const rows = list.map(m => `<li>
       ${action({ type: 'openMusic', file: m.file }, escape(m.name), 'link song', `Open ${m.name} in StudioSNES`)}
-      <span class="state ${m.exported ? 'in' : ''}" title="${m.exported ? 'Exported to the game: each save exports it again' : 'Not exported yet: click Export to the game in the studio'}">${m.exported ? `${ICONS.ok}in the game` : 'not exported'}</span>
+      ${m.project === false
+        ? '<span class="state" title="A MIDI file without its StudioSNES project: click to open it in the studio">MIDI only</span>'
+        : `<span class="state ${m.exported ? 'in' : ''}" title="${m.exported ? 'Exported to the game: each save exports it again' : 'Not exported yet: click Export to the game in the studio'}">${m.exported ? `${ICONS.ok}in the game` : 'not exported'}</span>`}
       ${m.folder && m.folder !== 'Music' ? `<span class="where">${escape(m.folder)}</span>` : ''}
     </li>`).join('');
   return `<section class="card music">${title}

@@ -215,16 +215,16 @@ test('colours the SNES cannot tell apart count once', () => {
   assert.strictEqual(cssColor(info.colors[0]), '#100000');
 });
 
-const { studioHtml, newProject, validateMusicName, findMusicFiles } = require('../src/studioFiles');
+const { studioHtml, newProject, validateMusicName, findMusicFiles, projectFromMidi, embeddedProject } = require('../src/studioFiles');
 
 test('the musics of a game are found, with whether they are in the game', () => {
   const game = fs.mkdtempSync(path.join(os.tmpdir(), 'snescs-music-'));
   for (const dir of ['Music', 'Sounds', 'bin/Debug', '.vscode']) fs.mkdirSync(path.join(game, dir), { recursive: true });
-  for (const file of ['Music/Theme.studiosnes.json', 'Music/Theme.bank.json', 'Sounds/Coin.studiosnes.json', 'bin/Debug/Old.studiosnes.json', '.vscode/Hidden.studiosnes.json', 'Music/Theme.mid'])
+  for (const file of ['Music/Theme.studiosnes.json', 'Music/Theme.bank.json', 'Sounds/Coin.studiosnes.json', 'bin/Debug/Old.studiosnes.json', '.vscode/Hidden.studiosnes.json', 'Music/Theme.mid', 'Music/Old.mid', 'Music/Old.bank.json'])
     fs.writeFileSync(path.join(game, file), '{}');
   const found = findMusicFiles(game);
-  assert.deepStrictEqual(found.map(m => [m.name, m.folder, m.exported]), [['Coin', 'Sounds', false], ['Theme', 'Music', true]]);
-  assert.strictEqual(found[1].file, path.join(game, 'Music', 'Theme.studiosnes.json'));
+  assert.deepStrictEqual(found.map(m => [m.name, m.folder, m.exported, m.project]), [['Coin', 'Sounds', false, true], ['Old', 'Music', true, false], ['Theme', 'Music', true, true]]);
+  assert.strictEqual(found[2].file, path.join(game, 'Music', 'Theme.studiosnes.json'));
   assert.deepStrictEqual(findMusicFiles(path.join(game, 'missing')), []);
   fs.rmSync(game, { recursive: true, force: true });
 });
@@ -254,6 +254,58 @@ test('a new music is a project the studio accepts', () => {
   assert.strictEqual(validateMusicName('Forest 2'), null);
   assert.ok(validateMusicName('../Forest'));
   assert.ok(validateMusicName(''));
+});
+
+/** The studio's own MIDI export, run on a project: what Export MIDI and Export to the game write. */
+function studioMidi(project) {
+  const script = /<script>([\s\S]*)<\/script>/.exec(studioPage)[1];
+  const take = name => new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n      \\}\\n`).exec(script)[0];
+  return Buffer.from(new Function('p', `${take('events')}${take('midi')}; return midi(events());`)(project));
+}
+
+/** A project with notes: a held flute across bars, a bass line and a drum, bars reused. */
+function songProject() {
+  const project = newProject('Round trip');
+  project.tempo = 96;
+  project.instruments[0].wave = 'saw';
+  project.patterns = [
+    { name: 'A', notes: [{ track: 0, step: 0, pitch: 72, duration: 16 }, { track: 1, step: 0, pitch: 48, duration: 2 }, { track: 2, step: 4, pitch: 48, duration: 1 }] },
+    { name: 'B', notes: [{ track: 0, step: 2, pitch: 76, duration: 6 }, { track: 1, step: 8, pitch: 43, duration: 4 }] },
+  ];
+  project.order = [0, 1, 0, 0];
+  return project;
+}
+
+test('a MIDI the studio exported opens again as the same project', () => {
+  const project = songProject();
+  const midi = studioMidi(project);
+  assert.strictEqual(midi.subarray(0, 4).toString(), 'MThd');
+  const back = projectFromMidi(midi, 'Other name');
+  assert.strictEqual(back.embedded, true);
+  assert.deepStrictEqual(back.project, project);
+  assert.deepStrictEqual(embeddedProject(midi), project);
+});
+
+test('the notes of any MIDI become a project the studio accepts', () => {
+  const project = songProject();
+  // The same MIDI without the hidden project, as another program would write it.
+  const midi = studioMidi(project);
+  const at = midi.indexOf(Buffer.from('StudioSNES')) - 6; // delta 0, FF 7F, length (2 bytes), then 7D 'StudioSNES'
+  assert.strictEqual(midi[at + 1], 0xff);
+  const length = (midi[at + 3] & 127) * 128 + midi[at + 4];
+  const plain = Buffer.concat([midi.subarray(0, at), midi.subarray(at + 5 + length)]);
+  plain.writeUInt32BE(plain.length - 22, 18);
+  assert.strictEqual(embeddedProject(plain), null);
+  const bank = [{ Wave: 'Lead.wav', Root: 72 }, { Wave: 'Bass.wav', Root: 50 }, { Wave: 'Percussion.wav', Root: 48 }];
+  const { project: imported, embedded } = projectFromMidi(plain, 'Imported', bank);
+  assert.strictEqual(embedded, false);
+  assert.strictEqual(studioValidate()(imported), true);
+  assert.strictEqual(imported.tempo, 96);
+  assert.deepStrictEqual(imported.instruments.map(i => [i.name, i.wave, i.root]), [['Lead', 'triangle', 72], ['Bass', 'square', 50], ['Percussion', 'noise', 48]]);
+  assert.deepStrictEqual(imported.order, [0, 1, 0, 0]);
+  const notes = q => q.order.flatMap((id, bar) => q.patterns[id].notes.map(n => [bar, n.track, n.step, n.pitch, n.duration].join(':'))).sort();
+  assert.deepStrictEqual(notes(imported), notes(project));
+  assert.throws(() => projectFromMidi(Buffer.from('not a midi'), 'x'), /not a MIDI file/);
 });
 
 test('palette squares use a style the VS Code hover keeps', () => {
@@ -553,6 +605,7 @@ test('the panel lists the musics of the game and creates one', () => {
   assert.ok(html.includes('&quot;type&quot;:&quot;openMusic&quot;,&quot;file&quot;:&quot;C:\\\\Game\\\\Music\\\\Theme.studiosnes.json&quot;'));
   assert.ok(html.includes('&lt;Boss&gt;') && !html.includes('<Boss>'));
   assert.ok(!html.includes('class="where"'), 'the usual Music folder is shown');
+  assert.ok(renderBody({ ...panelState, music: [{ file: 'b', name: 'Old', folder: 'Music', exported: true, project: false }] }).includes('MIDI only'));
   assert.ok(renderBody({ ...panelState, music: [{ file: 'a', name: 'Jump', folder: 'Sounds', exported: false }] }).includes('<span class="where">Sounds</span>'));
 });
 

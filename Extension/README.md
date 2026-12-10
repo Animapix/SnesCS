@@ -104,6 +104,8 @@ Click **New music** in the SnesCS panel, or run **SnesCS: New music…** from th
 
 The **Music** section of the SnesCS panel lists the musics of your game: click one to edit it, or click **New music**. It also tells whether each music is already in the game.
 
+**Back from the game to the studio.** The MIDI file that the studio exports also holds the whole project, which SnesCS skips: the cartridge does not change. So if a `.studiosnes.json` is lost, the music is still listed as **MIDI only**: click it, or right-click any `.mid` file and choose **Open in StudioSNES**, and the project comes back as it was exported. A MIDI file from another program opens too: the studio takes its notes, its tempo and one track per channel, and gives each track a studio instrument you can then adjust.
+
 **Ctrl+S** saves the project, **Ctrl+Z** undoes.
 
 **Export to the game** writes, next to the project, everything your game needs to play the music with the studio's instruments: `Theme.mid`, one WAV per instrument (`Theme-Flute.wav`…) and `Theme.bank.json`, which tells SnesCS which WAV each track uses. Held notes keep their loop. After that, each **Ctrl+S** exports again. In your game:

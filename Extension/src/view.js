@@ -133,7 +133,7 @@ class SnesView {
       case 'newMusic': return vscode.commands.executeCommand('snescs.newMusic', { project });
       case 'openMusic':
         return state.music.some(m => m.file === message.file)
-          ? vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(message.file), 'snescs.studio') : undefined;
+          ? vscode.commands.executeCommand('snescs.openInStudio', { file: message.file }) : undefined;
       case 'openMethod': return vscode.commands.executeCommand('snescs.openMethod', { project, method: message.method });
       case 'region': return vscode.commands.executeCommand('snescs.chooseRegion', message.value);
       case 'selectProject':

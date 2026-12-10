@@ -45,6 +45,12 @@
         "icon": "$(music)"
       },
       {
+        "command": "snescs.openInStudio",
+        "title": "Open in StudioSNES",
+        "category": "SnesCS",
+        "icon": "$(music)"
+      },
+      {
         "command": "snescs.play",
         "title": "Play in the emulator",
         "category": "SnesCS",
@@ -172,10 +178,21 @@
           "group": "navigation@0"
         }
       ],
+      "explorer/context": [
+        {
+          "command": "snescs.openInStudio",
+          "when": "resourceExtname =~ /^\\.midi?$/i",
+          "group": "navigation@9"
+        }
+      ],
       "commandPalette": [
         {
           "command": "snescs.newMusic",
           "when": "snescs.projectOpen"
+        },
+        {
+          "command": "snescs.openInStudio",
+          "when": "false"
         },
         {
           "command": "snescs.play",

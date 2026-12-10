@@ -85,6 +85,7 @@ function activate(context) {
     vscode.commands.registerCommand('snescs.updateSdk', arg => updateSdk(context, arg && arg.project)),
     vscode.commands.registerCommand('snescs.measureTime', arg => measureTime(context, arg && arg.project)),
     studio.register(context),
+    vscode.commands.registerCommand('snescs.openInStudio', (arg = {}) => studio.openInStudio(arg.fsPath || arg.file)),
     vscode.commands.registerCommand('snescs.newMusic', async (arg = {}) => studio.newMusic(arg.project || await pickProject(context), arg)),
     vscode.commands.registerCommand('snescs.openMethod', arg => openMethod(arg && arg.project, arg && arg.method)),
   );

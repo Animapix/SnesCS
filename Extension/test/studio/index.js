@@ -5,7 +5,8 @@
 // "SnesCS: New music", checks that it opens in StudioSNES and that the page starts, then
 // changes the file from outside, as Ctrl+Z or Git would, and opens a file that is not a
 // project. The SnesCS panel lists the music and opens it again. Last, exports a music to the game on save and checks the MIDI, the bank and the
-// looped WAV; set SNESCS_TEST_KEEP=1 to keep Music/Moon* and build the game afterwards.
+// looped WAV, then deletes the project and gets it back from the MIDI through the panel;
+// set SNESCS_TEST_KEEP=1 to keep Music/Moon* and build the game afterwards.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -107,6 +108,19 @@ exports.run = async function () {
   assert.ok(loop && loop.start % 16 === 0 && (loop.end + 1) % 16 === 0 && loop.end === loop.samples - 1, 'the flute loop is not on BRR blocks');
   assert.strictEqual(loopOf('Moon-Bass.wav'), null);
   assert.ok(view.state().music.find(m => m.name === 'Moon').exported, 'the panel does not show the music as exported');
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+
+  // Round trip: without its project, the MIDI is listed, and opening it brings the project back.
+  const saved = JSON.parse(fs.readFileSync(moon, 'utf8'));
+  fs.rmSync(moon);
+  const lone = view.state().music.find(m => m.name === 'Moon');
+  assert.ok(lone && lone.project === false && lone.file.endsWith('Moon.mid'), 'the panel does not list the MIDI without project');
+  assert.strictEqual(await view.handleMessage({ type: 'openMusic', file: lone.file }), moon);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(moon, 'utf8')), saved, 'the project from the MIDI is not the exported one');
+  const back = vscode.window.tabGroups.activeTabGroup.activeTab;
+  assert.ok(back.input instanceof vscode.TabInputCustom && back.input.uri.fsPath === moon, 'the project from the MIDI did not open in the studio');
+  await wait(() => studio.sessions.get(moonUri.toString()) && studio.sessions.get(moonUri.toString()).ready && !studio.sessions.get(moonUri.toString()).invalid, 'the studio did not accept the project from the MIDI');
+  console.log('SNESCS-TEST project back from the MIDI');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   if (!process.env.SNESCS_TEST_KEEP) for (const name of fs.readdirSync(musicFolder)) if (name.startsWith('Moon')) fs.rmSync(path.join(musicFolder, name));
   console.log('SNESCS-TEST all checks passed');

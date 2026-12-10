@@ -1818,10 +1818,14 @@
           return a;
         }
         function meta(type, data) {
-          bytes.push(0, 255, type, ...variable(data.length), ...data);
+          bytes.push(0, 255, type, ...variable(data.length));
+          for (let b of data) bytes.push(b);
         }
         meta(81, [tempo >> 16, (tempo >> 8) & 255, tempo & 255]);
         meta(3, utf.encode(p.title));
+        // The whole project rides along in a sequencer-specific event (7D: non-commercial
+        // ID), so the studio can open the MIDI again. Players and SnesCS skip it.
+        meta(127, [125, ...utf.encode("StudioSNES"), 0, ...utf.encode(JSON.stringify(p))]);
         p.tracks.forEach((id, j) => {
           meta(32, [j]);
           meta(4, utf.encode(p.instruments[id].name));

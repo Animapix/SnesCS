@@ -8,7 +8,7 @@ const vscode = require('vscode');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { EXTENSION, studioHtml, newProject, validateMusicName } = require('./studioFiles');
+const { EXTENSION, studioHtml, newProject, validateMusicName, projectFromMidi } = require('./studioFiles');
 
 const VIEW_TYPE = 'snescs.studio';
 // What the tests can check without reaching into the webview.
@@ -155,6 +155,40 @@ async function newMusic(project, options = {}) {
   return file;
 }
 
+/**
+ * SnesCS: Open in StudioSNES, for a project or a MIDI file (explorer menu, SnesCS panel).
+ * A MIDI opens through its project, Theme.studiosnes.json next to Theme.mid, which is
+ * created from the MIDI when missing: the whole project when the studio exported this
+ * MIDI, the notes alone otherwise. Returns the project file, or null.
+ */
+async function openInStudio(file) {
+  if (!file) return null;
+  if (file.toLowerCase().endsWith(EXTENSION)) {
+    await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(file), VIEW_TYPE);
+    return file;
+  }
+  const base = path.basename(file).replace(/\.midi?$/i, '');
+  const target = path.join(path.dirname(file), base + EXTENSION);
+  if (!fs.existsSync(target)) {
+    let result;
+    try {
+      let bank = null;
+      try { bank = JSON.parse(fs.readFileSync(path.join(path.dirname(file), base + '.bank.json'), 'utf8')); } catch { /* no bank */ }
+      result = projectFromMidi(fs.readFileSync(file), base, bank);
+    } catch (error) {
+      vscode.window.showErrorMessage(`${path.basename(file)}: ${error.message}`);
+      return null;
+    }
+    await vscode.workspace.fs.writeFile(vscode.Uri.file(target), Buffer.from(JSON.stringify(result.project, null, 2) + '\n'));
+    const note = result.embedded
+      ? `${path.basename(file)} holds its StudioSNES project: ${base}${EXTENSION} is back, as it was exported.`
+      : `Notes of ${path.basename(file)} imported into ${base}${EXTENSION}. Its instruments are studio sounds chosen by pitch: adjust them. Export to the game replaces ${base}.mid and ${base}.bank.json.`;
+    vscode.window.showInformationMessage([note, ...result.warnings].join(' '));
+  }
+  await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(target), VIEW_TYPE);
+  return target;
+}
+
 function register(context) {
   return vscode.window.registerCustomEditorProvider(VIEW_TYPE, new StudioEditor(context), {
     webviewOptions: { retainContextWhenHidden: true },
@@ -162,4 +196,4 @@ function register(context) {
   });
 }
 
-module.exports = { VIEW_TYPE, EXTENSION, register, newMusic, gameFolder, sessions };
+module.exports = { VIEW_TYPE, EXTENSION, register, newMusic, openInStudio, gameFolder, sessions };
