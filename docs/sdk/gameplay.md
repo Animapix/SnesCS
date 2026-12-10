@@ -1,0 +1,210 @@
+# Gameplay
+
+[SDK reference](../SDK.md) · Collisions, camera, subpixel movement, game math, random numbers and active areas.
+
+## Collision
+
+- `bool RectanglesOverlap(int ax, int ay, int widthA, int heightA, int bx, int by, int widthB, int heightB)` — Returns true if the two axis-aligned rectangles overlap. Give the top-left corner and the dimensions of each rectangle in the same unit. Two edges that only touch, or a zero or negative dimension, give false.
+
+## Camera2D
+
+These static functions work on one axis at a time, in whole pixels. They accept the dimensions computed by the game, whatever the source of the data. They allocate no memory per camera and write to no video register.
+
+| Call | Result |
+|---|---|
+| `Clamp(origin, worldSize, viewportSize)` | Clamps the coordinate of the left or top edge between 0 and `worldSize - viewportSize`. Returns 0 if the world fits in the window or if a dimension is zero or negative. |
+| `CenterOn(target, worldSize, viewportSize)` | Places the target at index `viewportSize / 2` of the window, then applies the same clamping. A small room stays aligned on the origin. |
+| `ToScreen(worldPosition, cameraOrigin)` | Returns the signed difference in pixels. An off-screen position is kept. The difference must fit in an `int`. |
+
+For a C# map `byte[,] cells` of square tiles, the width in pixels is `cells.GetLength(1) * tileSize` and the height is `cells.GetLength(0) * tileSize`. Compute the origin once per frame and share it between the scenery and the sprites. The HUD uses its screen coordinates directly.
+
+```csharp
+int cameraX = Camera2D.CenterOn(targetX, worldWidth, 256);
+int cameraY = Camera2D.CenterOn(targetY, worldHeight, 224);
+map.SetCamera(cameraX, cameraY);
+sprite.Draw(slot, Camera2D.ToScreen(worldX, cameraX), Camera2D.ToScreen(worldY, cameraY));
+```
+
+The game can apply its own follow logic before calling `Clamp`. For a subpixel position, first convert to pixels with `Subpixel.ToPixels`.
+
+When the window size is a constant, for example `256` or `224`, the compiler inlines the clamping in the calling code. For `CenterOn`, it also computes half the window size at compile time. A size determined during play keeps the same centering and clamping rules.
+
+The compiler translates `ToScreen` into a 32-bit subtraction. For an assignment such as `screenX = Camera2D.ToScreen(worldX, cameraX)`, it can read the coordinates and write the result directly in memory when the operands and the destination allow it. This avoids going through the processor stack, including when the screen position is negative.
+
+## Subpixel
+
+A subpixel position or speed fits in a 4-byte signed `int`. `Subpixel.One` is 256 units per pixel. The precision is 1/256 of a pixel, for positions from −8,388,608 to 8,388,607 + 255/256 pixels. Operations on coordinates need no allocation.
+
+| Call | Result |
+| --- | --- |
+| `FromPixels(pixels)` | Converts a whole number of pixels into subpixel units. An input out of range gives the nearest representable bound. |
+| `Add(position, delta)` | Adds two values in subpixel units. An overflow gives `int.MinValue` or `int.MaxValue`. |
+| `ToPixels(position)` | Returns the integer coordinate rounded down. So −½ pixel belongs to pixel −1. |
+| `Cos(angle)`, `Sin(angle)` | X and Y components of a unit direction, in the range −256 to 256. One turn is 256 clockwise steps. Angle 0 points right and 64 points down. The values use a precomputed table of 65 words, loaded once on the first use of angles. For the angle toward a target and a speed along it, see [GameMath](#gamemath). |
+
+Keep the subpixel position between frames. To move it by half a pixel, write `x = Subpixel.Add(x, Subpixel.One / 2)`. Convert with `Subpixel.ToPixels(x)` when drawing. To query `CollisionGrid`, ask for the movement between the start and end pixels. If a wall shortens the movement, snap the subpixel position to the contact pixel with `FromPixels`. The usual integer coordinates can still be used directly for drawing and collisions.
+
+### Cost of subpixel movement
+
+Use subpixels when a speed or an acceleration needs a fraction of a pixel. For steps that are always whole, pixel coordinates are enough. The cost depends on the operations performed and on how positions are stored.
+
+Average time per frame measured in Mesen 2.2.1, in PAL, over 60 frames per scenario with a Standard ROM built in Release. The loop updates two `int[]` coordinate arrays (X and Y) and calls `SpriteImage.Draw` once per projectile. The measurement starts after waiting for the refresh and covers movement and drawing. Collisions, sound and angle calculations are not measured.
+
+| Calculation per axis every frame | 1 projectile | 12 projectiles |
+|---|---:|---:|
+| Whole pixels, 1-pixel steps | 0.42 ms | 4.18 ms |
+| Manual subpixels, adding 128 units and converting with `>> 8` | 0.46 ms | 4.61 ms |
+| `Subpixel.Add` and `ToPixels`, same half pixel, before optimization | 0.45 ms | 4.44 ms |
+| `Subpixel.Add` and `ToPixels`, same half pixel, optimized compiler | **0.39 ms** | **3.79 ms** |
+
+With 12 projectiles, this loop uses about **19% of the 20 ms budget** of a frame at 50 fps. The optimization saves **0.65 ms per frame** on the same trajectory by avoiding trips through the processor stack. The measured gap with whole pixels is specific to this loop.
+
+## GameMath
+
+An enemy that shoots at the player needs the direction from the enemy to the player, then a speed along that direction. `GameMath` gives these calculations with integers only, using ROM tables and the console's hardware multiplier and divider. Angles follow `Subpixel.Sin` and `Subpixel.Cos`: 256 steps per turn, 0 points right, 64 down, 128 left and 192 up.
+
+```csharp
+// When the enemy fires: aim at the player, then move the bullet by a constant speed.
+int angle = GameMath.Angle(Player.X - enemyX, Player.Y - enemyY);
+bulletSpeedX = GameMath.VelocityX(angle, 384);   // 1.5 pixels per frame, in subpixels
+bulletSpeedY = GameMath.VelocityY(angle, 384);
+// Each frame:
+bulletX = Subpixel.Add(bulletX, bulletSpeedX);
+bulletY = Subpixel.Add(bulletY, bulletSpeedY);
+```
+
+| Call | Result |
+|---|---|
+| `int Angle(int dx, int dy)` | Direction from a point to a target `dx`, `dy` away, from 0 to 255. Within one step of the exact angle: 0.11 step at worst over the 1,024 test vectors. A zero vector gives 0. |
+| `int Distance(int dx, int dy)` | Length of the vector, within 1 % and one unit: 0.38 % at worst above 1,000 in the test. Exact on the axes. Each component up to ±1,073,741,823. |
+| `int Sqrt(int value)` | Square root rounded down, exact for every value from 0 to `int.MaxValue`. A negative value gives 0. |
+| `int VelocityX(int angle, int speed)`, `int VelocityY(int angle, int speed)` | `speed × Cos(angle) / 256` and `speed × Sin(angle) / 256`, rounded toward zero, so that opposite directions give opposite speeds. `speed` up to ±8,388,607. |
+
+### Cost
+
+Measured in Mesen PAL, call included: `Angle` 0.16 ms for a short vector, 0.47 ms for a vector of several million; `Distance` 0.21 and 0.57 ms; `VelocityX` or `VelocityY` 0.15 ms; `Sqrt` 0.29 ms for 200 and 0.78 ms for `int.MaxValue`. In a copy of Mushroom Quest where eight enemies call `Angle`, `Distance`, `VelocityX` and `VelocityY` every frame, the average frame goes from 4.82 to 11.79 ms and the worst from 8.72 to 15.77 ms, with the loop: about 0.9 ms per enemy. Aim when an enemy fires or every few frames rather than every frame.
+
+The routines are 65816 code, 744 bytes for the four of them, emitted only in games that call `GameMath`. `Angle` adds a 129-byte arc tangent table, `Distance` a 129-byte table, and the speeds use the 512-byte sine table shared with Mode 7 and raster waves. [Test](../../Tests/Gameplay/GameMath.cs.txt)
+
+## CollisionGrid
+
+`CollisionGrid` computes the allowed movement of a rectangular hitbox on a grid of square cells. Cell zero is empty. Any cell value other than zero is solid on its four faces. Outside the map is empty.
+
+| Call | Role |
+| --- | --- |
+| `new CollisionGrid(byte[,] cells, int cellSize)` | Uses the C# array indexed by row then column. The cell size is in pixels. Any change to the array takes effect at the next query. |
+| `new CollisionGrid(LdtkIntGrid grid)` | Uses the cell size saved in LDtk and reads the values directly from ROM. No copy of the level in WRAM. |
+| `MoveX(x, y, width, height, dx)` | Returns the allowed signed horizontal distance in pixels. A positive value moves right. |
+| `MoveY(x, y, width, height, dy)` | Returns the allowed signed vertical distance in pixels. A positive value moves down. |
+
+Coordinates are local to the grid. The hitbox starts at `(x, y)`, with the right and bottom edges excluded. An exact contact allows sliding along a face. Start from a position free of any overlap. The methods examine the rows or columns crossed by the leading edge, even if the movement spans several cells.
+
+Apply the returned distance before resolving the second axis. The chosen order decides how the hitbox goes around a corner.
+
+For cells of 8, 16 or 32 pixels, for example, a movement of at most one cell can reach only one new row or column. The compiler optimizes this case for the usual level coordinates. As long as the edge of the hitbox stays in the same cell, no collision cell is read. Longer movements keep the full sweep. The SDK runs no automatic check per frame.
+
+```csharp
+x += grid.MoveX(x, y, width, height, dx);
+y += grid.MoveY(x, y, width, height, dy);
+```
+
+An empty grid allows the full movement. A zero or negative hitbox dimension returns zero. A missing or non-positive cell size, or a grid extent in pixels larger than `int.MaxValue`, also returns zero. Queries reuse the grid and make no allocation.
+
+### Platforms and projectiles
+
+These optional queries work with a C# grid or an LDtk IntGrid. Each query interprets the values of its own grid. To combine solid walls with one-way platforms, use one grid per behavior. Apply the horizontal movement on the solid grid, then limit the descent with both grids.
+
+| Call | Convention |
+|---|---|
+| `MoveYOneWay(x, y, width, height, dy, ignoreTop = -1)` | Returns a signed vertical movement. Only the top face of non-empty cells stops a descent that crosses it. A rise goes through these surfaces freely. To drop through on purpose, pass in `ignoreTop` the Y coordinate of the surface in world pixels. The default value (−1) tests all surfaces. A lower platform stays active in the same movement. |
+| `HitsAlongPath(x0, y0, x1, y1)` | CCD of a point against a fixed grid of solid cells. Returns `true` as soon as the straight segment between the old and the new position meets an occupied cell. Both positions are included. A still point tests its own cell. |
+
+For short movements on an 8 or 16 pixel grid, the compiler can directly test the only row the feet can reach. If this row matches `ignoreTop`, no cell read is needed. Longer movements keep the full sweep to detect the next platforms.
+
+When the path goes exactly through an inner corner, the segment enters the diagonal cell directly. The two side cells that are only grazed are ignored. On a vertical or horizontal boundary, the point belongs to the column on the right or the row below respectively. The CCD describes a point-like projectile. A projectile with a radius or a larger hitbox would need a sweep of its shape.
+
+The compiler generates a 65816 walk for shots between cells. Within one bank, the routine moves directly through the collision data. If an LDtk IntGrid spans several banks, the routine finds the row in the ROM directory at each change of line. No copy of the map in RAM is needed. The search stops at the first occupied cell.
+
+Measurements per call in Mesen, in a Standard PAL ROM, on a grid of 34 × 34 cells of 8 pixels. Each value is the median of eight instrumented calls from point (1, 4).
+
+| Movement (X, Y) | C# grid in RAM | LDtk IntGrid in ROM |
+|---|---:|---:|
+| (4, 0), same cell | 0.25 ms | 0.26 ms |
+| (16, 0), no hit | 0.27 ms | 0.28 ms |
+| (16, 16), no hit | 0.45 ms | 0.47 ms |
+| (64, 64), no hit | 0.58 ms | 0.60 ms |
+| (256, 256), no hit | 1.12 ms | 1.14 ms |
+| (256, 256), hit in cell (1, 1) | 0.43 ms | 0.45 ms |
+
+The duration also depends on the angle, the cell size and the position of the end points. On the same LDtk grid, a shot of (256, 137) without an obstacle takes 1.72 ms. It takes 3.43 ms when starting one pixel left of the map. For extreme coordinates, the compiler keeps the calculations on the full width of an integer.
+
+On this LDtk grid, a loop of twelve horizontal 16-pixel shots without a hit took 5.61 ms, that is 28% of the 20 ms budget at 50 frames per second. This measurement includes the coordinate calculations and the collision queries. Rendering and audio are excluded.
+
+### Slopes
+
+`MoveYSlopes` puts the feet of a hitbox on floors described by height profiles: 45° or gentler slopes, hills, ramps over several cells. Use a dedicated grid for the floors, slopes and flat ground together, and keep walls and ceilings in a solid grid.
+
+```csharp
+// Profiles of 8 columns per cell value from 1: height of the floor above the bottom of the cell.
+static readonly byte[] heights = {
+    8, 8, 8, 8, 8, 8, 8, 8,   // 1: flat
+    1, 2, 3, 4, 5, 6, 7, 8,   // 2: rising to the right
+    8, 7, 6, 5, 4, 3, 2, 1,   // 3: falling to the right
+};
+x += walls.MoveX(x, y, width, height, dx);
+y += floors.MoveYSlopes(x, y, width, height, fallSpeed, heights, onGround ? 4 : 0);
+onGround = floors.Landed;
+```
+
+| Call | Convention |
+|---|---|
+| `MoveYSlopes(x, y, width, height, dy, heights, snap = 0)` | Returns the vertical movement of the feet. `heights[(value - 1) × cellSize + column]` is the height of the floor in the pixel column of the cell, from 0 (no floor) to the cell size. A value beyond the table is a full cell. An upward movement is never limited: slopes are crossed from below, like one-way platforms. |
+| `bool Landed` | `true` when the last call left the feet on a floor. |
+
+Rules at the edges and corners:
+
+- The point at the bottom center of the hitbox decides: at the top of a slope or at the edge of a platform, the hitbox may overhang by half its width before falling.
+- A floor up to one cell above the feet lifts them: walking into a rising slope climbs it, whatever the speed, up to one cell per frame. A higher floor does not lift them; put the walls that must stop the hitbox in the solid grid.
+- Going down a slope faster than the fall speed leaves the ground for a few frames. `snap` searches a few more pixels below the movement and keeps the feet on the slope. Pass 0 during a jump, otherwise the hitbox is pulled back onto the ground.
+
+The [test](../../Tests/Gameplay/Slopes.cs.txt) walks a hitbox over a hill of 45° slopes and a 2:1 ramp, pixel by pixel to the right, then at 3 pixels per frame to the left, and compares each position with the expected ground. It also checks a fast fall, rises, the lift limit, the edges of the map and an LDtk IntGrid in ROM, which agrees with `MoveYOneWay` on full cells.
+
+The compiler runs the call as 65816 code with the hardware divider and multiplier when the coordinates, sizes and travels are non-negative and below 65,536 and the cells measure 1 to 255 pixels; other calls run the C# body, with the same results. Measured in Mesen PAL on a grid of 8-pixel cells, call included, the time grows with the rows crossed by the search: 0.43 ms for a hitbox walking on the ground (fall of 2, snap of 4), 0.37 ms in the air with a fall of 2, 0.43 ms for 16 pixels, 0.63 ms for 64 pixels and 1.35 ms for 256 pixels, against 1.03, 0.80, 1.06, 1.86 and 4.86 ms for the C# body alone. 2,384 bytes of code and 84 bytes of variables, only in games that call it. The test compares both paths on a RAM grid and an LDtk grid in ROM.
+
+## CollisionGroup
+
+A group maps each identifier to an axis-aligned rectangle. All coordinates must use the same frame of reference. Changes take effect at once.
+
+- `new CollisionGroup(capacity)` allocates 16 bytes of RAM per slot, plus the headers of the group and of the array. Identifiers go from zero to `capacity - 1`. All slots start empty.
+- `Set(id, x, y, width, height)` adds a rectangle or replaces the one of this identifier. `x` and `y` are the top-left corner. A width or height less than or equal to zero frees the slot.
+- `Remove(id)` frees the slot for immediate reuse. `Set` and `Remove` ignore identifiers outside the group.
+- `int Find(x, y, width, height, start = 0)` searches from `start` inclusive and returns the first identifier that covers part of the requested area. Two edges that only touch make no contact. The result is `-1` when there is no contact, for an empty area or for a start outside the group.
+
+To go through several contacts, run the same search again with `start = id + 1` after each result. The search walks through the slots in increasing order and stops at the first contact. The cost depends on the number of slots walked through. Queries and movements make no allocation.
+
+## ActiveArea
+
+Index of rectangles in world coordinates. An object becomes active as soon as it covers at least one pixel of the window. The right and bottom edges are excluded. A window with a width or height less than or equal to zero is empty.
+
+- `new ActiveArea(capacity)` allocates the arrays in RAM once. The available identifiers go from 0 to `capacity - 1`.
+- `Set(id, x, y, width, height)` records or moves a rectangle with positive dimensions. `Remove(id)` removes it. The current selection stays readable until the next call to `SetActiveArea`.
+- `SetActiveArea(x, y, width, height)` applies the pending changes and computes the selection for this window, in pixels. A margin around the screen lets objects become active before they appear.
+- `ActiveCount` and `GetActiveId(i)` give the active identifiers. Indices go from zero to `ActiveCount - 1`. Their order can change between two queries. Use the identifier to find the object's state.
+- `ExitedCount` and `GetExitedId(i)` give the identifiers that were active and have left the selection, including after a removal. Indices go from zero to `ExitedCount - 1`. Each query replaces the list of exits. The game decides when to draw or hide the matching sprites.
+
+Queries reuse the arrays allocated at construction. The SDK keeps four sorted lists, one per rectangle edge. Vertical tracking adds two lists and their two index arrays, that is 16 bytes per identifier of capacity, headers excluded. When an edge changes position, only the neighbors it passes change rank.
+
+Between two overlapping windows of the same size, the SDK follows the edges crossed on both axes. Diagonally, it tests the entries against the final window. After a change of an object's vertical bounds, the next scroll on that axis finds its search positions in the sorted lists again. A new registration, a change of window size or a move to a disjoint window triggers a recalculation of the selection.
+
+Coordinates cover the full range of 32-bit signed integers. If a rectangle or the window goes beyond `int.MaxValue` on one axis, the query walks through the registered identifiers to compare their bounds.
+
+## GameRandom
+
+`new GameRandom(int seed = 1234)` creates an independent generator with eight bytes of state. All `int` seed values are accepted. Two instances that get the same seed and then the same calls produce the same sequence. To vary the games, the game can pass the number of frames elapsed before the first press on Start.
+
+| Call | Result |
+| --- | --- |
+| `rnd.Next(maxExclusive)` | Integer from 0 inclusive to `maxExclusive` exclusive. Returns 0 if the bound is zero or negative. |
+| `rnd.Next(minInclusive, maxExclusive)` | Integer from `minInclusive` inclusive to `maxExclusive` exclusive. Returns `minInclusive` if the range is empty. |
+
+An empty range keeps the state. Each draw on a valid range advances the sequence, with no allocation. For a width that is a power of two, a single sample is enough. For other widths, the generator rejects the values outside the range to avoid bias.

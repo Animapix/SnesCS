@@ -24,7 +24,7 @@ Open `Templates/Game/bin/Debug/net10.0/SnesGame.sfc` in your Super NES emulator.
 3. Next to the `.csproj`, create `Game.cs` with a `static void Main()` entry point. For a first try, copy the C# code block from the [getting started guide](../NuGet/README.md#add-snescs-to-your-project).
 4. From the game's folder, run `dotnet build`, then open `bin/Debug/net10.0/MyGame.sfc`. Build again after each change to the game or the SDK.
 
-To choose the region, the title or the cartridge type, set the properties in the `.csproj`. [Build options](SDK.md#compilation)
+To choose the region, the title or the cartridge type, set the properties in the `.csproj`. [Build options](sdk/build.md#compilation)
 
 If you would rather start from the two-player demo with the NuGet package, follow the [template guide](../Templates/README.md).
 
@@ -56,16 +56,16 @@ If the launcher cannot find Mesen, set the full path of `Mesen.exe` in the `MESE
 
 ## Browse the SDK reference
 
-- Show a sprite and move it with the controller. [Graphics](SDK.md#graphics) · [Controllers](SDK.md#controller)
-- Build the scenery or load a level. [Tilemap](SDK.md#tilemap) · [LDtk import](SDK.md#ldtk-import)
-- Prepare the game's files and play sounds. [Resource formats](SDK.md#resources) · [Sound effects](SDK.md#audio) · [Music](SDK.md#music)
-- Access the registers, call an assembly routine or manage RAM. [Registers](SDK.md#registers) · [Attributes](SDK.md#attributes) · [Memory](SDK.md#memory)
+- Show a sprite and move it with the controller. [Graphics](sdk/video.md#graphics) · [Controllers](sdk/console-and-input.md#controller)
+- Build the scenery or load a level. [Tilemap](sdk/video.md#tilemap) · [LDtk import](sdk/levels.md#ldtk-import)
+- Prepare the game's files and play sounds. [Resource formats](sdk/build.md#resources) · [Sound effects](sdk/audio.md#audio) · [Music](sdk/audio.md#music)
+- Access the registers, call an assembly routine or manage RAM. [Registers](sdk/hardware.md#registers) · [Attributes](sdk/build.md#attributes) · [Memory](sdk/build.md#memory)
 
 ## Check sprites in Mesen
 
 1. Open the ROM in Mesen 2.
 2. In the debugger's script window, open and run `Tools/Mesen/SpriteLoad.lua` from the repository. In a package built with V5, the file is under `tools/Mesen/SpriteLoad.lua`.
-3. Play the section again. Watch `Range` and `Time` for the PPU limits, and how `No SDK update` changes for the pace of sprite transfers. [Reading the indicators](SDK.md#sprite-load-monitor)
+3. Play the section again. Watch `Range` and `Time` for the PPU limits, and how `No SDK update` changes for the pace of sprite transfers. [Reading the indicators](sdk/video.md#sprite-load-monitor)
 
 ## Run the tests
 
