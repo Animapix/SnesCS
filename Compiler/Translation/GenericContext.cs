@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+#nullable enable annotations
 using System.Reflection;
 
 // A method of a generic class, such as FixedList<Position>.Add, has the IL of FixedList<T>.Add. Its tokens

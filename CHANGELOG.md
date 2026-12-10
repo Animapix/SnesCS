@@ -1,0 +1,82 @@
+# Changes
+
+## 0.5.0
+
+Games written for 0.4.1 build without changes. The SDK now carries nullable annotations: a project with `<Nullable>enable</Nullable>` may get new warnings where a lookup can return nothing, such as `Graphics.LoadImage` or `LdtkEntities.Get`.
+
+### C# language
+
+- Structs, as locals, parameters, fields, return values and arrays. A struct is stored as its fields, without allocation.
+- Generic classes, with `FixedList<T>`, a list with a fixed capacity.
+- Refused C# is reported at its source line, with an `SNES0xx` error code ([list](docs/sdk/build.md#compilation-errors)).
+
+### Generated code
+
+- Faster code: short branches, direct page, fewer stack round trips, 32-bit results without the stack, faster array access.
+- Static frames shared between methods never active together, which uses less work RAM.
+- A cartridge budget report (`snes-budget.json`), the size of each method (`snes-code.json`) and Mesen debugger labels (`.mlb`) next to the ROM.
+
+### Gameplay
+
+- `CollisionGrid` with LDtk tile tags, one-way platforms, slopes with height profiles, path collision queries.
+- `Camera2D`, `Subpixel` fixed-point movement, `ActiveArea` for objects that follow the camera.
+- `GameMath`: angles, distances, square root and speeds in integers.
+- `GameRandom`, seeded, with bounded draws.
+- `GameClock`: the same durations in PAL and NTSC, missed frames caught up.
+- `IndexPool` for reusable object slots.
+
+### Input
+
+- `InputActions`: buttons bound to named actions, with repeat.
+- SNES mouse and multitap (five players).
+
+### Video and sprites
+
+- `SpriteRange`, `Metasprite`, `AnimationClip`, dynamic sprites that keep one frame in VRAM, reserved sprite tile ranges.
+- `VideoScene` layouts, `ScreenFade`, `ColorMath` and windows, `RasterEffect` with HDMA tables.
+- Mode 7 camera with rotation, zoom and perspective tables.
+- A transfer queue sent during the vertical blank, and `Video.LoadPackedVram` for compressed VRAM data.
+- Ownership checks for DMA channels, sprite slots and video memory.
+
+### Text
+
+- Text windows with word wrap, pagination and progressive display.
+- Custom fonts with French characters, and message catalogs in several languages.
+- `Tilemap.WriteNumber` and number fields without allocation.
+
+### Levels
+
+- LDtk: composed layers, auto-tiles, 16-bit cells, tile tags, streaming of rows and columns for two-axis cameras.
+- `TiledLayer`: one tile layer of a Tiled map (`.tmj`).
+- `EditableTilemap`: tile changes kept per map.
+
+### Audio
+
+- Hardware ADSR envelopes, stereo panning, separate music and sound effect volumes.
+- Sound effects on one or two voices, with priorities.
+- Scene audio banks loaded quickly with a resident driver.
+- Echo with a reserved audio RAM budget.
+- Errors for audio RAM overflow and badly aligned WAV loops.
+
+### Storage and hardware
+
+- Versioned SRAM saves with backup slots that survive an interruption.
+- `Packed`: files compressed in ROM, expanded into work RAM arrays.
+- `MemoryView`: bounded windows on ROM and work RAM.
+- Constant hardware addresses compiled to direct accesses, and named hardware sequences.
+- MSU-1: recorded tracks and data stream.
+- FastROM LoROM profile.
+
+### Resources
+
+- Exact size and overflow reported for ROM resources too large to fit.
+- PNG and LDtk palette errors reported at the pixel and the tile.
+
+### Documentation
+
+- The SDK reference is split into pages by area, with a section on writing fast code.
+- A map of the repository for contributors ([ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+
+## 0.4.1 and earlier
+
+See the history of the repository.

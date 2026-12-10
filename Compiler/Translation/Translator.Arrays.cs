@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+#nullable enable annotations
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;

@@ -2,8 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>SnesCS</PackageId>
-    <Version>0.4.1</Version>
-    <PackageReleaseNotes>The compiler accepts the Resources, Assembly, Programs and Cartridges folders as well as their former French names.</PackageReleaseNotes>
+    <Version>0.5.0</Version>
+    <PackageReleaseNotes>Structs, generic classes and FixedList; integer game maths, slopes, GameClock for PAL and NTSC; text windows, message catalogs and French text; raster effects, color math, dynamic sprites and packed data; audio envelopes, panning, echo and sound effect priorities; LDtk and Tiled imports, SRAM saves, multitap, mouse and MSU-1; refused C# reported at its source line with an error code; faster generated code. Full list: https://github.com/Animapix/SnesCS/blob/main/CHANGELOG.md</PackageReleaseNotes>
     <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/Animapix/SnesCS</RepositoryUrl>
     <Authors>Animapix</Authors>

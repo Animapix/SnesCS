@@ -29,6 +29,7 @@ Open `bin/Debug/net10.0/MyGame.sfc` in your emulator. [Demo files and commands](
 
 - [SDK reference](docs/SDK.md): functions, settings and resource formats.
 - [Hardware coverage](docs/HARDWARE-COVERAGE.md): SNES features and cartridges that are tested.
+- [Changes](CHANGELOG.md): what each version adds.
 - [How SnesCS is built](docs/ARCHITECTURE.md): map of the repository, from C# to the ROM, where to make a change.
 - [Developing from the sources](docs/DEVELOPMENT.md): local project, examples, Mesen and package builds.
 - [Contributing](CONTRIBUTING.md): report a problem or propose a change on `dev`.
