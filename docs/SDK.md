@@ -10,7 +10,7 @@ Public types belong to the `SuperNes` namespace. Coordinates and sizes are in pi
 | Video | [Graphics](#graphics), [Video](#video), [Transfer queue](#transfer-queue), [Palette](#palette), [Ppu](#ppu), [Color math and windows](#color-math-and-windows), [Raster effects](#raster-effects), [Text](#text), [Tilemap](#tilemap), [EditableTilemap](#editabletilemap) |
 | LDtk and Tiled import | [Format](#ldtk-import), [LdtkBackground](#ldtkbackground), [LdtkIntGrid](#ldtkintgrid), [LdtkLayer](#ldtklayer), [TiledLayer](#tiled-maps), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
 | Geometry and spatial selection | [Camera2D](#camera2d), [Subpixel](#subpixel), [GameMath](#gamemath), [Collision](#collision), [CollisionGrid](#collisiongrid), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
-| Slot management | [IndexPool](#indexpool) |
+| Collections and slot management | [FixedList](#fixedlist), [IndexPool](#indexpool) |
 | Pseudo-random numbers | [GameRandom](#gamerandom) |
 | Timing | [GameClock](#gameclock), [FrameCadence](#framecadence) |
 | Audio | [Audio](#audio), [Music](#music) |
@@ -760,6 +760,35 @@ The [test](../Tests/Gameplay/Slopes.cs.txt) walks a hitbox over a hill of 45° s
 
 The compiler runs the call as 65816 code with the hardware divider and multiplier when the coordinates, sizes and travels are non-negative and below 65,536 and the cells measure 1 to 255 pixels; other calls run the C# body, with the same results. Measured in Mesen PAL on a grid of 8-pixel cells, call included, the time grows with the rows crossed by the search: 0.43 ms for a hitbox walking on the ground (fall of 2, snap of 4), 0.37 ms in the air with a fall of 2, 0.43 ms for 16 pixels, 0.63 ms for 64 pixels and 1.35 ms for 256 pixels, against 1.03, 0.80, 1.06, 1.86 and 4.86 ms for the C# body alone. 2,384 bytes of code and 84 bytes of variables, only in games that call it. The test compares both paths on a RAM grid and an LDtk grid in ROM.
 
+## FixedList
+
+`FixedList<T>` is a list whose capacity is set when it is created: the enemies of a level, the shots on screen, the particles of an explosion. The elements follow each other in one array, allocated once on the heap, so adding or removing an element never allocates memory.
+
+```csharp
+struct Shot { public int X, Y; }
+
+var shots = new FixedList<Shot>(16);     // room for 16 shots, empty at first
+if (!shots.Add(new Shot { X = 120, Y = 200 })) { /* full: drop the shot */ }
+
+for (int i = 0; i < shots.Count; i++)
+{
+    shots[i].Y -= 4;                     // changes the shot in the list
+    if (shots[i].Y < 0) { shots.RemoveAtSwapBack(i); i--; }
+}
+```
+
+| Call | Behavior |
+|---|---|
+| `new FixedList<T>(capacity)` | Creates an empty list for up to `capacity` elements. `T` can be a struct, a class, `int`, `bool`, `byte` or `ushort`. |
+| `Count`, `Capacity`, `IsFull` | The number of elements, the capacity, and `Count == Capacity`. |
+| `list[i]` | The element at index `i`, from `0` to `Count - 1`. It is a reference: for a struct, `list[i].X += 1` and `ref var shot = ref list[i]` change the element in the list. Any other index stops the game, like an index outside an array. |
+| `Add(item)` | Adds the element at the end. Returns `false` without adding anything when the list is full. |
+| `RemoveAt(i)` | Removes the element; the following ones move back by one place, so the order is kept. |
+| `RemoveAtSwapBack(i)` | Removes the element and puts the last one in its place: faster, for lists whose order does not matter. |
+| `Clear()` | Empties the list. The capacity does not change. |
+
+A list takes 8 bytes for the object plus its array: 92 bytes of heap for 10 two-field structs. The compiler reads `list[i]` without a call: it checks the list and the index against `Count`, then goes straight to the element, and keeps its address for the fields that follow, until the index changes or a method is called. Measured in Mesen PAL, 100 `list[i].X += dx; list[i].Y += dy;` take 6.27 ms, against 5.84 ms for an array of structs; with `ref var e = ref list[i]`, 7.20 ms. `RemoveAt` copies the elements that follow, `RemoveAtSwapBack` copies one element.
+
 ## IndexPool
 
 `IndexPool` hands out integer indices to access reusable slots. The game chooses what each slot contains and allocates its arrays or objects separately. The same index can thus refer to a position, a speed and a state in three separate arrays.
@@ -1355,6 +1384,10 @@ var copy = enemies[2];             // a copy of the element
 
 The compiler flattens the struct: each field takes the place of a separate `int` variable, in the frame of the method, in the static fields or inside the object. A field of a local or static struct is read and written like a variable. Measured in Mesen PAL, 100 additions to the two fields of a local struct take 3.73 ms, against 3.46 ms for two static `int` variables and 9.51 ms for the two fields of an object. A copy of a two-field struct takes 0.024 ms. 100 `new Position(i, y)` take 8.26 ms, against 13.34 ms for 100 objects, which also use up 800 bytes of heap. A call to a method of the struct, such as `Move`, passes the address of the struct and costs about as much as a method of an object. In an array, the elements follow each other, so an array of 10 two-field structs takes 84 bytes, against 44 bytes for an array of references plus 80 bytes for 10 objects. 100 additions to the two fields of an element take 5.84 ms, against 7.81 ms for an array of objects and 7.30 ms for two `int` arrays: the address of the element is computed once and kept for the fields that follow, as long as the array and index variables do not change. Reading or writing a whole element takes 0.046 ms. Games without a `struct` keep exactly the same code.
 
+### Generic classes
+
+A class declared with type parameters, such as `FixedList<T>` or a `Pool<T>` written in the game, is compiled once for each type used with it: `Pool<Shot>` and `Pool<Enemy>` become two separate classes, with no conversion to `object`. A generic class must derive directly from `object`; generic methods, generic structs and generic interfaces are not available.
+
 ### Choosing between Standard and FastROM
 
 `Standard` is the default LoROM profile. Use it if the read speed supported by the cartridge is unknown. The optional `LoROM-FastROM` profile suits emulators that reproduce FastROM accesses, such as Mesen, and physical cartridges whose maker confirms FastROM support for the model used.
@@ -1389,7 +1422,7 @@ VS Code, Rider and Visual Studio underline the line and open the file when you c
 | --- | --- | --- |
 | `SNES010` | .NET function: `Console`, `Math`, `File`… | SDK tools, or a calculation written with an `if` |
 | `SNES011` | `float`, `double`, `decimal`, `long`, `ulong` | `int`, and [Subpixel](#subpixel) for fine movement |
-| `SNES012` | Type not available: `List<T>`, `Random`, `char`, two-dimensional array of structs, interface… | Fixed-size array, [GameRandom](#gamerandom), class, `virtual` method |
+| `SNES012` | Type not available: `List<T>`, `Random`, `char`, two-dimensional array of structs, interface… | [FixedList](#fixedlist) or fixed-size array, [GameRandom](#gamerandom), class, `virtual` method |
 | `SNES013` | Lambda, `Func`, `Action`, event | Direct method call |
 | `SNES014` | `try`, `catch`, `finally`, `using` | Check error cases with `if` |
 | `SNES015` | Method that calls itself | `for` or `while` loop |

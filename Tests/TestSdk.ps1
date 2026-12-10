@@ -251,6 +251,28 @@ try {
         }
         Write-Host 'Structs: copies, parameters, results, static and object fields, nested structs, struct arrays, methods, operators and refusal of 2D struct arrays verified.'
     }
+
+    Section 'fixed-list' {
+        [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Compiler\FixedList.cs.txt"))
+        Copy-Item "$PSScriptRoot\Shared\success-marker.lua" success-marker.lua
+        Build-Rom
+        Test-Rom 'success-marker.lua'
+        # An index equal to Count stops the game: right after a call that lowered Count, then on a list of int.
+        $fault = [IO.File]::ReadAllText("$PSScriptRoot\Compiler\FixedListFault.cs.txt")
+        Copy-Item "$PSScriptRoot\Shared\fault-marker.lua" fault-marker.lua
+        foreach ($access in 'shots[k].X += 1;', 'var ids = new FixedList<int>(2); ids.Add(1); int beyond = ids[ids.Count];') {
+            [IO.File]::WriteAllText("$project\Game.cs", $fault.Replace('shots[k].X += 1; // fault', $access))
+            Build-Rom
+            Test-Rom 'fault-marker.lua'
+        }
+        # List<T> is refused with a pointer to FixedList<T>.
+        [IO.File]::WriteAllText("$project\Game.cs", "using System.Collections.Generic;`nclass Game`n{`n    static void Main() { var items = new List<int>(); items.Add(1); }`n}`n")
+        $diagnostic = & $dotnet build SnesGame.csproj -nodeReuse:false --nologo
+        if ($LASTEXITCODE -eq 0 -or ($diagnostic -join ' ') -notmatch 'error SNES012: Type not available on the Super NES: List<int>\. Use FixedList<int>') {
+            throw "Expected diagnostic SNES012 with FixedList<int>.`n$($diagnostic -join "`n")"
+        }
+        Write-Host 'FixedList: lists of structs, objects, int, bool and byte, Add, RemoveAt, RemoveAtSwapBack, Clear, ref elements and index checks verified.'
+    }
     Section 'tilemap' {
         [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Graphics\Tilemap.cs.txt"))
         Copy-Item "$PSScriptRoot\Graphics\tilemap.lua" tilemap.lua

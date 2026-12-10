@@ -68,7 +68,7 @@ sealed partial class Translator
     bool TryRangeBoundary(byte[] il, BinaryReader r, MethodBase caller, int address)
     {
         int pos = (int)r.BaseStream.Position;
-        var target = caller.Module.ResolveMethod(BitConverter.ToInt32(il, pos + 1))!;
+        var target = caller.ResolveMethod(BitConverter.ToInt32(il, pos + 1))!;
         if (target.DeclaringType?.FullName != "SuperNes.SpriteRange" || target.IsStatic ||
             target.Name is not ("BeginFrame" or "EndFrame") || target.GetParameters().Length != 0) return false;
         var fields = Fields(target.DeclaringType);

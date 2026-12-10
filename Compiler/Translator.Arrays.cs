@@ -79,6 +79,12 @@ sealed partial class Translator
         Code($"ldx {element.Array}"); Require("bne");
         if (element.High != null) { Code($"lda {element.High}"); Require("beq"); }
         Code($"lda {element.Low}|cmp.l $7e0000,x"); Require("bcc");
+        ScaleIndex(stride);
+    }
+
+    // A = index, X = array: leaves X on the element, whose data starts at $7e0004,x.
+    void ScaleIndex(int stride)
+    {
         if (stride <= 4)
         {
             if (stride >= 2) Code("asl");
@@ -93,6 +99,39 @@ sealed partial class Translator
             Code("asl|asl");
         }
         Code("stx $000a|clc|adc $000a|tax");
+    }
+
+    // FixedList<T>: list[index] is a reference to items[index], for an index below Count.
+    static bool IsListIndexer(MethodBase target, out Type list, out Type item)
+    {
+        list = item = null!;
+        if (target.Name != "get_Item" || target.DeclaringType is not { IsConstructedGenericType: true } type ||
+            type.GetGenericTypeDefinition().FullName != "SuperNes.FixedList`1") return false;
+        list = type;
+        item = type.GetGenericArguments()[0];
+        return true;
+    }
+
+    // Checks the list and the index against Count, then leaves X on the element of items: its data starts
+    // at $7e0004,x. Count never exceeds the length of items, so the array needs no other check.
+    void ListElementAt((string Array, int ArrayAddress, string Low, string? High) element, Type list, int stride)
+    {
+        const BindingFlags field = BindingFlags.Instance | BindingFlags.NonPublic;
+        int count = FieldOffset(list.GetField("count", field)!), items = FieldOffset(list.GetField("items", field)!);
+        Code($"ldx {element.Array}"); Require("bne");
+        if (element.High != null) { Code($"lda {element.High}"); Require("beq"); }
+        Code($"lda {element.Low}|cmp.l ${0x7e0000 + count:x6},x"); Require("bcc");
+        Code($"tay|lda.l ${0x7e0000 + items:x6},x|tax|tya");
+        ScaleIndex(stride);
+    }
+
+    // The list and the index of list[index]: variables or a constant still waiting, else popped to $0c and $08.
+    (string Array, int ArrayAddress, string Low, string? High) ListOperands()
+    {
+        if (TakeElementOperands(0, out var element)) return element;
+        Store(8);
+        Store(12);
+        return (Hex(12), -1, Hex(8), Hex(10));
     }
 
     static (string Low, string High) Operand((bool Literal, int Value) value) => value.Literal
@@ -195,9 +234,9 @@ sealed partial class Translator
     // Roslyn emits ldtoken + InitializeArray for constant numeric array literals.
     void InitializeArrayLiteral(MethodBase method, BinaryReader il)
     {
-        var field = method.Module.ResolveField(il.ReadInt32())!;
+        var field = method.ResolveField(il.ReadInt32())!;
         if (!field.Attributes.HasFlag(FieldAttributes.HasFieldRVA) || il.ReadByte() != 0x28 ||
-            method.Module.ResolveMethod(il.ReadInt32()) is not MethodInfo initializer ||
+            method.ResolveMethod(il.ReadInt32()) is not MethodInfo initializer ||
             initializer.DeclaringType != typeof(RuntimeHelpers) || initializer.Name != "InitializeArray")
             throw new NotSupportedException("Unsupported array initializer.");
         int length = Marshal.SizeOf(field.FieldType);

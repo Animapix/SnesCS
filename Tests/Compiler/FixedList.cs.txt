@@ -1,0 +1,123 @@
+using SuperNes;
+
+struct Shot
+{
+    public int X;
+    public int Y;
+    public byte Power;
+    public Shot(int x, int y) { X = x; Y = y; Power = 1; }
+}
+
+sealed class Enemy
+{
+    public int Life;
+    public Enemy(int life) { Life = life; }
+}
+
+sealed class Squad
+{
+    public FixedList<Shot> Shots = new FixedList<Shot>(3);
+    public FixedList<int> Scores = new FixedList<int>(3);
+}
+
+static class Game
+{
+    static void Fail(int id)
+    {
+        Bus.Write8(0x7f0001, id);
+        while (true) SnesConsole.WaitForFrame();
+    }
+
+    static FixedList<Shot> shots = new FixedList<Shot>(4);
+    static int cursor;
+
+    static int Total(FixedList<int> values)
+    {
+        int total = 0;
+        for (int i = 0; i < values.Count; i++) total += values[i];
+        return total;
+    }
+
+    static void Main()
+    {
+        Bus.Write8(0x7f0001, 0);
+        if (shots.Count != 0 || shots.Capacity != 4 || shots.IsFull) Fail(1);
+        for (int i = 0; i < 4; i++) if (!shots.Add(new Shot(i * 10, 100 + i))) Fail(2);
+        if (shots.Add(new Shot(99, 99)) || !shots.IsFull || shots.Count != 4) Fail(3);
+        shots[1].X += 5;
+        shots[2].Y -= 50;
+        shots[3].Power = 7;
+        if (shots[1].X != 15 || shots[2].Y != 52 || shots[3].Power != 7 || shots[0].Power != 1) Fail(4);
+        var copy = shots[1];
+        copy.X = 1000;
+        if (shots[1].X != 15) Fail(5);
+        shots[0] = new Shot(-70000, 3);
+        if (shots[0].X != -70000 || shots[0].Y != 3) Fail(6);
+        shots.RemoveAt(1);
+        if (shots.Count != 3 || shots[0].X != -70000 || shots[1].X != 20 || shots[2].X != 30 || shots[2].Power != 7) Fail(7);
+        shots.RemoveAtSwapBack(0);
+        if (shots.Count != 2 || shots[0].X != 30 || shots[1].X != 20) Fail(8);
+        for (int i = 0; i < shots.Count; i++) { ref var shot = ref shots[i]; shot.X += 1; shot.Y += 1; }
+        if (shots[0].X != 31 || shots[1].Y != 53) Fail(9);
+        shots.Clear();
+        if (shots.Count != 0 || !shots.Add(new Shot(5, 5)) || shots[0].X != 5) Fail(10);
+
+        var enemies = new FixedList<Enemy>(3);
+        enemies.Add(new Enemy(3));
+        enemies.Add(new Enemy(5));
+        enemies[1].Life -= 2;
+        enemies[0] = new Enemy(9);
+        if (enemies[0].Life != 9 || enemies[1].Life != 3 || enemies.Count != 2) Fail(11);
+        enemies.RemoveAt(0);
+        if (enemies.Count != 1 || enemies[0].Life != 3) Fail(12);
+
+        var values = new FixedList<int>(5);
+        values.Add(70000);
+        values.Add(-3);
+        values.Add(10);
+        values[1] += 4;
+        values[2]++;
+        if (Total(values) != 70012 || values[1] != 1) Fail(13);
+
+        var flags = new FixedList<bool>(2);
+        flags.Add(true);
+        flags.Add(false);
+        var small = new FixedList<byte>(2);
+        small.Add(200);
+        small[0] += 100;
+        if (!flags[0] || flags[1] || small[0] != 44) Fail(14);
+
+        // A static list and a static index keep the element address until the index changes or a call.
+        shots.Clear();
+        shots.Add(new Shot(1, 1));
+        shots.Add(new Shot(2, 2));
+        cursor = 0;
+        shots[cursor].X += 10;
+        cursor = 1;
+        shots[cursor].X += 20;
+        shots[cursor].Y -= shots[0].X;
+        if (shots[0].X != 11 || shots[1].X != 22 || shots[1].Y != -9) Fail(15);
+        for (int i = 0; i < shots.Count; i++) { if (shots[i].X == 11) shots.Add(new Shot(7, 7)); shots[i].Power += 1; }
+        if (shots.Count != 3 || shots[2].Power != 2 || shots[0].Power != 2) Fail(16);
+        var ids = new FixedList<int>(3);
+        ids.Add(5);
+        ids.Add(6);
+        ids.RemoveAtSwapBack(0);
+        ids[0] -= 1;
+        if (ids.Count != 1 || ids[0] != 5) Fail(17);
+
+        // Lists read from an object field: the list and the index go through the stack.
+        var squad = new Squad();
+        squad.Shots.Add(new Shot(4, 5));
+        squad.Shots.Add(new Shot(6, 7));
+        squad.Scores.Add(100);
+        squad.Scores.Add(200);
+        int one = 1;
+        squad.Shots[one].Y += 3;
+        squad.Scores[one] -= 50;
+        if (squad.Shots[one].Y != 10 || squad.Shots[0].X != 4 || squad.Scores[one] != 150 || squad.Scores[0] != 100) Fail(18);
+
+        Bus.Write8(0x7f0000, 0xaa);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

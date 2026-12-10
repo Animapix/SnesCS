@@ -56,7 +56,9 @@ static class ProfileCodes
     {
         var (code, description) = ForType(t);
         return code == Text ? new(code, $"Text built while the game runs is not available on the Super NES: {description}")
-            : new(code, $"Type not available on the Super NES: {description}");
+            : t.IsGenericType && t.GetGenericTypeDefinition() == typeof(List<>)
+                ? new(code, $"Type not available on the Super NES: {description}. Use FixedList<{Friendly(t.GetGenericArguments()[0])}>, a list whose capacity is set when it is created.")
+                : new(code, $"Type not available on the Super NES: {description}");
     }
 
     /// <summary>Calls that build text while the game runs: ToString, string.Concat, $"...".</summary>
@@ -214,7 +216,7 @@ static class SourceLocations
             ushort id = il[at++];
             if (id == 0xfe) id = (ushort)(0xfe00 | il[at++]);
             if (id is 0x28 or 0x6f or 0x73) // call, callvirt, newobj
-                try { found.Add(method.Module.ResolveMethod(BitConverter.ToInt32(il, at))!); }
+                try { found.Add(method.ResolveMethod(BitConverter.ToInt32(il, at))!); }
                 catch (ArgumentException) { }
             at += OperandSize(id, il, at);
         }
@@ -232,7 +234,7 @@ static class SourceLocations
             if (id == 0xfe) id = (ushort)(0xfe00 | il[at++]);
             if (id is 0x28 or 0x6f or 0x73) // call, callvirt, newobj
             {
-                try { var target = method.Module.ResolveMethod(BitConverter.ToInt32(il, at)); return target?.DeclaringType?.FullName == type && target.Name == name; }
+                try { var target = method.ResolveMethod(BitConverter.ToInt32(il, at)); return target?.DeclaringType?.FullName == type && target.Name == name; }
                 catch (ArgumentException) { return false; }
             }
             // ldstr, stores, pop, ret and branches end the arguments of a call.

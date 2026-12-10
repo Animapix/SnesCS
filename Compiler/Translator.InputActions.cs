@@ -73,7 +73,7 @@ sealed partial class Translator
         int call = (int)reader.BaseStream.Position, branch = call + 5;
         if (branch >= il.Length || targets.Contains(branch) ||
             il[branch] is not (0x2c or 0x2d or 0x39 or 0x3a)) return false;
-        var method = caller.Module.ResolveMethod(BitConverter.ToInt32(il, call + 1))!;
+        var method = caller.ResolveMethod(BitConverter.ToInt32(il, call + 1))!;
         if (!TryInputQuery(method, out var query) ||
             (query.Mapped && (value < 0 || value > 32765))) return false;
 

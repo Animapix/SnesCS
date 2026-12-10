@@ -49,13 +49,78 @@ sealed partial class Translator
         return true;
     }
 
+    // list[index] on a FixedList of int, bool, byte, ushort or objects: the element address without a call,
+    // then the read that follows (ldind), or x += operand on an int, or the address for a later store.
+    bool TryListElement(byte[] il, BinaryReader r, HashSet<int> targets, Frame f, MethodBase callee)
+    {
+        if (!IsListIndexer(callee, out var list, out var item) || IsGameStruct(item)) return false;
+        TypeCheck(list);
+        int bytes = ElementBytes(item);
+        var element = ListOperands();
+        ListElementAt(element, list, bytes);
+        int p = (int)r.BaseStream.Position;
+        if (bytes == 4 && p + 1 < il.Length && il[p] == 0x25 && il[p + 1] == 0x4a && !targets.Contains(p) && !targets.Contains(p + 1) &&
+            InPlaceTail(il, p + 2, targets, f, at => at < il.Length && il[at] == 0x54 ? at + 1 : -1,
+                out string low, out string high, out bool add, out int end))
+        {
+            UpdateInPlace(4, true, low, high, add);
+            r.BaseStream.Position = end;
+            return true;
+        }
+        // ldind.u1, ldind.u2, ldind.i4, ldind.ref
+        if (p < il.Length && !targets.Contains(p) && il[p] is 0x47 or 0x49 or 0x4a or 0x50)
+        {
+            Code(bytes == 4 ? "lda.l $7e0006,x|pha" : "lda #$0000|pha");
+            Code("lda.l $7e0004,x");
+            if (bytes == 1) Code("and #$00ff");
+            Code("pha");
+            r.BaseStream.Position = p + 1;
+            return true;
+        }
+        Code("lda #$007e|pha|txa|clc|adc #$0004|pha");
+        return true;
+    }
+
+    // At dup, with a ref variable waiting: dup; ldfld F; operand; add|sub; stfld F, on an int field of a struct.
+    bool TryInPlacePointer(byte[] il, BinaryReader r, HashSet<int> targets, MethodBase m, Frame f)
+    {
+        int p = (int)r.BaseStream.Position;
+        if (p + 5 > il.Length || il[p] != 0x7b || targets.Contains(p)) return false;
+        int token = BitConverter.ToInt32(il, p + 1);
+        var field = m.ResolveField(token)!;
+        if (field.FieldType != typeof(int) || !IsGameStruct(field.DeclaringType!)) return false;
+        if (!InPlaceTail(il, p + 5, targets, f,
+                at => at + 5 <= il.Length && il[at] == 0x7d && BitConverter.ToInt32(il, at + 1) == token ? at + 5 : -1,
+                out string low, out string high, out bool add, out int end)) return false;
+        var pointer = waiting[^1];
+        waiting.RemoveAt(waiting.Count - 1);
+        LoadX(Hex(pointer.Value));
+        UpdateInPlace(FieldOffset(field), true, low, high, add);
+        r.BaseStream.Position = end;
+        return true;
+    }
+
+    // ldflda F on a ref variable, then dup; ldind.i4; operand; add|sub; stind.i4: x.F += operand.
+    bool TryInPlaceThrough(byte[] il, BinaryReader r, HashSet<int> targets, Frame f, int p, int offset)
+    {
+        if (p + 1 >= il.Length || il[p] != 0x25 || il[p + 1] != 0x4a || targets.Contains(p) || targets.Contains(p + 1)) return false;
+        if (!InPlaceTail(il, p + 2, targets, f, at => at < il.Length && il[at] == 0x54 ? at + 1 : -1,
+                out string low, out string high, out bool add, out int end)) return false;
+        var pointer = waiting[^1];
+        waiting.RemoveAt(waiting.Count - 1);
+        LoadX(Hex(pointer.Value));
+        UpdateInPlace(offset, true, low, high, add);
+        r.BaseStream.Position = end;
+        return true;
+    }
+
     // After an object reference read from an array, with X on the element:
     // dup; ldfld F; operand; add|sub; stfld F, on an int field of a class.
     bool TryInPlaceObjectField(byte[] il, BinaryReader r, HashSet<int> targets, MethodBase m, Frame f, int p)
     {
         if (p + 5 >= il.Length || il[p] != 0x25 || il[p + 1] != 0x7b || targets.Contains(p) || targets.Contains(p + 1)) return false;
         int token = BitConverter.ToInt32(il, p + 2);
-        var field = m.Module.ResolveField(token)!;
+        var field = m.ResolveField(token)!;
         if (field.FieldType != typeof(int) || IsStruct(field.DeclaringType!)) return false;
         if (!InPlaceTail(il, p + 6, targets, f,
                 at => at + 5 <= il.Length && il[at] == 0x7d && BitConverter.ToInt32(il, at + 1) == token ? at + 5 : -1,

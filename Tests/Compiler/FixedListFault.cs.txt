@@ -1,0 +1,26 @@
+using SuperNes;
+
+struct Shot
+{
+    public int X;
+    public int Y;
+}
+
+// An index equal to Count must stop the game, even right after a call that changed Count.
+// The test script expects the 0xbb marker and never the 0xaa one.
+static class Game
+{
+    static void Main()
+    {
+        var shots = new FixedList<Shot>(4);
+        shots.Add(new Shot());
+        shots.Add(new Shot());
+        int k = 1;
+        shots[k].X += 1;
+        shots.RemoveAt(0);
+        Bus.Write8(0x7f0000, 0xbb);
+        shots[k].X += 1; // fault
+        Bus.Write8(0x7f0000, 0xaa);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

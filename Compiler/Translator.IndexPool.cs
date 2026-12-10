@@ -30,7 +30,7 @@ sealed partial class Translator
         bool hasId = il[pos] != 0x6f;
         if (hasId && !SimpleSource(il, ref pos, frames[caller], out low, out high)) return false;
         if (pos + 5 > il.Length || targets.Contains(pos) || il[pos] != 0x6f) return false;
-        var target = caller.Module.ResolveMethod(BitConverter.ToInt32(il, pos + 1))!;
+        var target = caller.ResolveMethod(BitConverter.ToInt32(il, pos + 1))!;
         if (!UsesNativeIndexPool(target) || hasId != (target.Name == "Release")) return false;
         Register(target);
         calls[caller].Add(target);

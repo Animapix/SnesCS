@@ -88,7 +88,18 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if(!tags.TryGetValue(type,out int tag)) tags[type]=tag=checked(tags.Count+1);
         return tag;
     }
-    static string Name(MethodBase m) => "fn_" + m.MetadataToken;
+    // The methods of FixedList<int> and FixedList<Position> share their token: a number per closed class
+    // tells them apart.
+    static readonly Dictionary<Type, int> closedClasses = [];
+    static string Name(MethodBase m)
+    {
+        if (m.DeclaringType is not { IsGenericType: true } type) return "fn_" + m.MetadataToken;
+        lock (closedClasses)
+        {
+            if (!closedClasses.TryGetValue(type, out int number)) closedClasses[type] = number = closedClasses.Count;
+            return "fn_" + m.MetadataToken + "_" + number;
+        }
+    }
     static bool Result(MethodBase m) => m is MethodInfo info && info.ReturnType != typeof(void);
     static string Hex(int n) => "$" + n.ToString("x4");
     readonly LoRom parent=output;
@@ -156,6 +167,18 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (t.IsSZArray && !t.GetElementType()!.IsArray) { TypeCheck(t.GetElementType()!); return; }
         if (AcceptStruct(t)) return;
         if (t == typeof(string) || t == typeof(int) || t == typeof(bool) || t == typeof(void)) return;
+        // A reference returned by a method or kept in a ref local: a 4-byte address, like a struct address.
+        if (t.IsByRef) { TypeCheck(t.GetElementType()!); return; }
+        // A closed generic class, such as FixedList<Position>, derived directly from object.
+        if (t.IsClass && t.IsConstructedGenericType && t.Assembly == assembly && t.BaseType == typeof(object) && !typeof(Delegate).IsAssignableFrom(t))
+        {
+            foreach (var argument in t.GetGenericArguments())
+            {
+                if (argument.IsArray) throw ProfileCodes.TypeError(t);
+                TypeCheck(argument);
+            }
+            return;
+        }
         if (t.IsClass && t.Assembly == assembly && !t.IsGenericType && !typeof(Delegate).IsAssignableFrom(t)
             && !t.IsExplicitLayout && t.GetMethod("Finalize",
                 BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly) == null) { if(t.BaseType != typeof(object)) TypeCheck(t.BaseType!); return; }
@@ -395,12 +418,12 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         int next = il[pos];
         if (literal && next == 0x6f && TryInputBranch(il, r, targets, method, value)) return true;
         if (literal && next == 0x28 &&
-            TryCameraViewport(method.Module.ResolveMethod(BitConverter.ToInt32(il, pos + 1))!, value))
+            TryCameraViewport(method.ResolveMethod(BitConverter.ToInt32(il, pos + 1))!, value))
         {
             r.BaseStream.Position += 5;
             return true;
         }
-        if (next == 0x28 && IsCameraProjection(method.Module.ResolveMethod(BitConverter.ToInt32(il, pos + 1))!))
+        if (next == 0x28 && IsCameraProjection(method.ResolveMethod(BitConverter.ToInt32(il, pos + 1))!))
         {
             string rightLow = literal ? "#" + Hex(value & 65535) : Hex(value);
             string rightHigh = literal ? "#" + Hex((int)((uint)value >> 16)) : Hex(value + 2);
@@ -416,8 +439,8 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (!literal && next is 0x7b or 0x28 or 0x6f)
         {
             int token = BitConverter.ToInt32(il, pos + 1);
-            var field = next == 0x7b ? method.Module.ResolveField(token) :
-                AccessorField(method.Module.ResolveMethod(token)!, false);
+            var field = next == 0x7b ? method.ResolveField(token) :
+                AccessorField(method.ResolveMethod(token)!, false);
             // A plain call such as ToPixels(local) can consume the scalar below.
             if (field == null)
                 return next == 0x28 && TryScalarTail(il, r, targets, method, pos,
@@ -497,7 +520,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         // A nonvirtual getter returning this.vector[index] can share the same
         // checked array read without passing the receiver and index on the stack.
         if (bytes == 0 && field < 0 && il[pos] is 0x28 or 0x6f &&
-            method.Module.ResolveMethod(BitConverter.ToInt32(il, pos + 1)) is MethodInfo getter &&
+            method.ResolveMethod(BitConverter.ToInt32(il, pos + 1)) is MethodInfo getter &&
             getter.Module.Assembly == assembly && !getter.IsStatic && !getter.IsVirtual &&
             !getter.IsGenericMethod && getter.DeclaringType!.TypeInitializer == null &&
             getter.ReturnType == typeof(int) && getter.GetParameters() is [{ ParameterType: var indexType }] &&
@@ -505,7 +528,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             getter.GetMethodBody() is MethodBody body && body.ExceptionHandlingClauses.Count == 0 &&
             body.GetILAsByteArray() is [0x02, 0x7b, _, _, _, _, 0x03, 0x94, 0x2a] getterIl)
         {
-            var vector = getter.Module.ResolveField(BitConverter.ToInt32(getterIl, 2))!;
+            var vector = getter.ResolveField(BitConverter.ToInt32(getterIl, 2))!;
             if (vector.FieldType != typeof(int[])) return false;
             field = FieldOffset(vector);
             if (field < 0) return false;
@@ -708,7 +731,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                 else if (n == "stloc" || n.StartsWith("stloc.")) Store(f.Base + 4*(f.Args + Index()));
                 else if (n is "ldsfld" or "stsfld")
                 {
-                    var field=m.Module.ResolveField(r.ReadInt32())!;
+                    var field=m.ResolveField(r.ReadInt32())!;
                     if(field.Module.Assembly!=assembly || field.IsDefined(typeof(ThreadStaticAttribute),false) ||
                        field.Attributes.HasFlag(FieldAttributes.HasFieldRVA)) throw new NotSupportedException(field.ToString());
                     TypeCheck(field.FieldType);
@@ -720,7 +743,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                 }
                 else if (n is "ldfld" or "stfld")
                 {
-                    var field = m.Module.ResolveField(r.ReadInt32())!;
+                    var field = m.ResolveField(r.ReadInt32())!;
                     TypeCheck(field.FieldType);
                     TypeCheck(field.DeclaringType!);
                     int at = FieldOffset(field);
@@ -732,7 +755,11 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                     else Code($"lda $0000|sta.l {Addr(0)}|lda $0002|sta.l {Addr(2)}");
                 }
                 else if (n is "call" or "newobj" or "callvirt")
-                    Call(m, m.Module.ResolveMethod(r.ReadInt32())!, n);
+                {
+                    var callee = m.ResolveMethod(r.ReadInt32())!;
+                    if (n == "newobj" || !TryListElement(il, r, targets, f, callee))
+                        Call(m, callee, n);
+                }
                 else if (op.OperandType is OperandType.InlineBrTarget or OperandType.ShortInlineBrTarget)
                 {
                     int delta = op.OperandType == OperandType.InlineBrTarget ? r.ReadInt32() : r.ReadSByte();
@@ -768,7 +795,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                         Code("pha");
                         break;
                     case "newarr":
-                        var element = m.Module.ResolveType(r.ReadInt32())!;
+                        var element = m.ResolveType(r.ReadInt32())!;
                         TypeCheck(element);
                         if (element.IsArray) throw new NotSupportedException("Nested arrays are not supported.");
                         AllocateArray(ElementBytes(element), false);
@@ -781,7 +808,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                         ArrayAccess(width, false, n.StartsWith("stelem"));
                         break;
                     case "ldelema":
-                        var item = m.Module.ResolveType(r.ReadInt32())!;
+                        var item = m.ResolveType(r.ReadInt32())!;
                         TypeCheck(item);
                         if (item == typeof(int) && TryInPlaceElement(il, r, targets, f)) break;
                         ArrayAccess(ElementBytes(item), false, false, addressOnly: true);
@@ -790,10 +817,21 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                     case "stind.i1": case "stind.i2": case "stind.i4":
                         IndirectElement(n[^1] - '0', n.StartsWith("stind"));
                         break;
+                    case "ldind.ref": case "stind.ref":
+                        IndirectElement(4, n.StartsWith("stind"));
+                        break;
+                    // The element type is a type argument: FixedList<int> reads items[i] with ldelem T.
+                    case "ldelem": case "stelem":
+                        var generic = m.ResolveType(r.ReadInt32());
+                        TypeCheck(generic);
+                        ArrayAccess(ElementBytes(generic), false, n == "stelem");
+                        break;
                     case "ldtoken":
                         InitializeArrayLiteral(m, r);
                         break;
                     case "nop": break;
+                    // readonly. only lets ldelema skip a type check that the Super NES never does.
+                    case "readonly.": break;
                     // Copy the high word first. The push then puts the low word at +3.
                     case "dup": Code("lda $03,s|pha|lda $03,s|pha"); break;
                     case "pop": Code("pla|pla"); break;
@@ -944,7 +982,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         else if (il.Length == 9 && il[7] == OpCodes.Add.Value && il[5] == OpCodes.Ldc_I4_S.Value)
             inset = (sbyte)il[6];
         else return false;
-        var field = info.Module.ResolveField(BitConverter.ToInt32(il, 1))!;
+        var field = info.ResolveField(BitConverter.ToInt32(il, 1))!;
         if (field.DeclaringType != info.DeclaringType || field.FieldType != typeof(int) || !field.IsStatic ||
             field.IsDefined(typeof(ThreadStaticAttribute), false) || field.Attributes.HasFlag(FieldAttributes.HasFieldRVA)) return false;
         InitializeType(info.DeclaringType!, caller);
@@ -968,7 +1006,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (!vector && il is not [0x02, 0x7b, _, _, _, _, 0x2a]) return false;
         var args = info.GetParameters();
         if (vector ? args.Length != 1 || args[0].ParameterType != typeof(int) : args.Length != 0) return false;
-        var field = info.Module.ResolveField(BitConverter.ToInt32(il!, 2))!;
+        var field = info.ResolveField(BitConverter.ToInt32(il!, 2))!;
         if (field.FieldType != (vector ? typeof(int[]) : typeof(int))) return false;
         int offset = FieldOffset(field);
         if (offset < 0) return false;
@@ -1181,7 +1219,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                         && method.GetBaseDefinition().Module==slot.GetBaseDefinition().Module);
                 string next=Fresh();
                 Code($"cmp #{Hex(Tag(concrete))}"); Require("beq",next);
-                Call(caller,implementation.Module.ResolveMethod(implementation.MetadataToken)!,"call");
+                Call(caller,implementation.ResolveMethod(implementation.MetadataToken)!,"call");
                 Code($"jmp {end}|{next}:");
             }
             Code($"jmp fault|{end}:");

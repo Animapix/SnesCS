@@ -37,7 +37,7 @@ sealed partial class Translator
         int start = (int)r.BaseStream.Position, pos = start;
         if (pos >= il.Length || il[pos] != 0x7e) return false;
         if (pos + 5 > il.Length) return false;
-        var rangeField = caller.Module.ResolveField(BitConverter.ToInt32(il,pos+1))!;
+        var rangeField = caller.ResolveField(BitConverter.ToInt32(il,pos+1))!;
         if (rangeField.DeclaringType != caller.DeclaringType || rangeField.FieldType.FullName != "SuperNes.SpriteRange" ||
             rangeField.IsDefined(typeof(ThreadStaticAttribute), false) || rangeField.Attributes.HasFlag(FieldAttributes.HasFieldRVA))
             return false;
@@ -61,7 +61,7 @@ sealed partial class Translator
         if (palette < 0 || palette > 7 || il[pos] < 0x16 || il[pos] > 0x19 ||
             il[pos+1] is not (0x16 or 0x17) || il[pos+2] is not (0x16 or 0x17) || il[pos+3] != 0x6f) return false;
         for (int i = start; i <= pos+3; i++) if (targets.Contains(i)) return false;
-        var m = caller.Module.ResolveMethod(BitConverter.ToInt32(il, pos+4))!;
+        var m = caller.ResolveMethod(BitConverter.ToInt32(il, pos+4))!;
         if (m.DeclaringType?.FullName != "SuperNes.Metasprite" || m.Name != "TryDraw" ||
             m.IsStatic || m is not MethodInfo info || info.ReturnType != typeof(bool)) return false;
         var args = m.GetParameters();

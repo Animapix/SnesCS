@@ -23,7 +23,7 @@ sealed partial class Translator
     // other types still go through their normal static initialization guard.
     bool OwnStatic(byte[] il, int token, MethodBase method, out int address)
     {
-        var field = method.Module.ResolveField(BitConverter.ToInt32(il, token))!;
+        var field = method.ResolveField(BitConverter.ToInt32(il, token))!;
         address = 0;
         if (field.DeclaringType != method.DeclaringType || !field.IsStatic ||
             field.IsDefined(typeof(ThreadStaticAttribute), false) ||
@@ -67,7 +67,7 @@ sealed partial class Translator
         var f = frames[method];
         int branch = il[pos];
         bool IsSubpixelCall(int offset, string name) =>
-            il[offset] == 0x28 && method.Module.ResolveMethod(BitConverter.ToInt32(il, offset + 1)) is MethodInfo target &&
+            il[offset] == 0x28 && method.ResolveMethod(BitConverter.ToInt32(il, offset + 1)) is MethodInfo target &&
             target.Module.Assembly == assembly && target.DeclaringType?.FullName == "SuperNes.Subpixel" && target.Name == name;
         if (IsSubpixelCall(pos, "ToPixels"))
         {
@@ -116,7 +116,7 @@ sealed partial class Translator
             return true;
         }
         int op = il[p++];
-        if (op == 0x28 && IsCameraProjection(method.Module.ResolveMethod(BitConverter.ToInt32(il, p))!))
+        if (op == 0x28 && IsCameraProjection(method.ResolveMethod(BitConverter.ToInt32(il, p))!))
         {
             // Share the normal subtraction path, including a following local store.
             op = 0x59;
@@ -230,8 +230,8 @@ sealed partial class Translator
             if (at + 5 > il.Length) return null;
             int op = il[at], token = BitConverter.ToInt32(il, at + 1);
             at += 5;
-            if (op == (write ? 0x7d : 0x7b)) return method.Module.ResolveField(token);
-            return op is 0x28 or 0x6f ? AccessorField(method.Module.ResolveMethod(token)!, write) : null;
+            if (op == (write ? 0x7d : 0x7b)) return method.ResolveField(token);
+            return op is 0x28 or 0x6f ? AccessorField(method.ResolveMethod(token)!, write) : null;
         }
         var dest = ReadField(ref p, false);
         if (dest?.FieldType != typeof(int) || !SimpleSource(il, ref p, frame, out var rhs, out var upper)) return false;
@@ -278,7 +278,7 @@ sealed partial class Translator
             m.GetMethodBody() is not MethodBody body || body.ExceptionHandlingClauses.Count != 0) return null;
         var bytes = body.GetILAsByteArray();
         if (setter ? bytes is not [0x02,0x03,0x7d,_,_,_,_,0x2a] : bytes is not [0x02,0x7b,_,_,_,_,0x2a]) return null;
-        var field = m.Module.ResolveField(BitConverter.ToInt32(bytes!, setter ? 3 : 2))!;
+        var field = m.ResolveField(BitConverter.ToInt32(bytes!, setter ? 3 : 2))!;
         if (IsStruct(field.FieldType)) return null;
         if (setter ? m.ReturnType != typeof(void) || m.GetParameters() is not [{ } arg] || arg.ParameterType != field.FieldType
                    : m.GetParameters().Length != 0 || m.ReturnType != field.FieldType) return null;

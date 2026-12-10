@@ -32,7 +32,7 @@ sealed partial class Translator
             max = ReadRandomBound(il, ref pos);
         }
         if (pos + 5 > il.Length || il[pos] is not (0x28 or 0x6f) || targets.Contains(pos)) return false;
-        var method = caller.Module.ResolveMethod(BitConverter.ToInt32(il, pos + 1))!;
+        var method = caller.ResolveMethod(BitConverter.ToInt32(il, pos + 1))!;
         if (method.DeclaringType?.FullName != "SuperNes.GameRandom" || method.Module.Assembly != assembly ||
             method.Name != "Next" || method.GetParameters().Length != (pair ? 2 : 1)) return false;
         if (min < 0 || max > 65536 || max <= min) return false;

@@ -110,12 +110,12 @@ sealed partial class Translator
         var il = body.GetILAsByteArray()!;
         foreach (var (offset, op, _) in Decode(il))
             if (op.Value == OpCodes.Newobj.Value &&
-                m.Module.ResolveMethod(BitConverter.ToInt32(il, offset + op.Size))!.DeclaringType is Type built &&
+                m.ResolveMethod(BitConverter.ToInt32(il, offset + op.Size))!.DeclaringType is Type built &&
                 IsGameStruct(built) && !temps.ContainsKey(built))
             { temps[built] = at; at += 4 * Slots(built); }
             // A word per element address of a struct array, in case it stays hidden.
             else if (op.Value == OpCodes.Ldelema.Value &&
-                IsGameStruct(m.Module.ResolveType(BitConverter.ToInt32(il, offset + op.Size))))
+                IsGameStruct(m.ResolveType(BitConverter.ToInt32(il, offset + op.Size))) || IsStructListIndexer(m, il, offset, op))
             { slots[-1 - offset] = at; at += 2; }
         return (slots, temps, at - start);
     }
@@ -203,7 +203,7 @@ sealed partial class Translator
                 OperandType.InlineVar => BitConverter.ToUInt16(il, operand),
                 _ => name[^1] - '0',
             };
-            var callee = op.OperandType == OperandType.InlineMethod ? m.Module.ResolveMethod(Token()) : null;
+            var callee = op.OperandType == OperandType.InlineMethod ? m.ResolveMethod(Token()) : null;
             void Use(int depth)
             {
                 int producer = origin[^depth];
@@ -249,8 +249,8 @@ sealed partial class Translator
                         int arg = Variable();
                         pushed = arg < first ? null : parameters[arg - first].ParameterType;
                     }
-                    else if (name is "ldfld" or "ldsfld") pushed = m.Module.ResolveField(Token())!.FieldType;
-                    else if (name is "ldobj" or "ldelem") pushed = m.Module.ResolveType(Token());
+                    else if (name is "ldfld" or "ldsfld") pushed = m.ResolveField(Token())!.FieldType;
+                    else if (name is "ldobj" or "ldelem") pushed = m.ResolveType(Token());
                     if (pushed != typeof(void)) { stack.Add(IsGameStruct(pushed) ? pushed : null); origin.Add(offset); }
                 }
             }
@@ -283,7 +283,8 @@ sealed partial class Translator
                 list.Any(u => u is not ("ldfld" or "stfld" or "ldflda" or "ldobj" or "stobj" or "initobj" or "dup" or
                     "ldind.i4" or "ldind.u1" or "ldind.u2" or "stind.i4" or "stind.i1" or "stind.i2"))) continue;
             if (name.StartsWith("ldloca") || name.StartsWith("ldarga") || name == "ldsflda" ||
-                name == "ldelema" && IsGameStruct(m.Module.ResolveType(BitConverter.ToInt32(il, offset + op.Size))) ||
+                name == "ldelema" && IsGameStruct(m.ResolveType(BitConverter.ToInt32(il, offset + op.Size))) ||
+                IsStructListIndexer(m, il, offset, op) ||
                 name == "ldflda" && flow.Receivers.TryGetValue(offset, out int source) && flow.Hidden.Contains(source))
                 flow.Hidden.Add(offset);
         }
@@ -334,9 +335,32 @@ sealed partial class Translator
         }
         switch (n)
         {
+            case "call" or "callvirt" when IsStructListIndexer(m, il, at, n == "call" ? OpCodes.Call : OpCodes.Callvirt):
+            {
+                IsListIndexer(m.ResolveMethod(BitConverter.ToInt32(il, operand))!, out var list, out var item);
+                int slots = Slots(item);
+                var element = ListOperands();
+                bool direct = element.ArrayAddress >= 0;
+                int word = Storage(-1 - at);
+                r.BaseStream.Position = operand + 4;
+                // The same element of the same list, with no call since: Count has not changed.
+                if (direct && hidden && elementCache is (var cachedList, var cachedIndex, var cachedSlots, var cachedWord, true) &&
+                    cachedList == element.Array && cachedIndex == element.Low && cachedSlots == slots)
+                {
+                    flow.Addresses[at] = (cachedWord, 4);
+                    return true;
+                }
+                ListElementAt(element, list, 4 * slots);
+                Code($"stx {Hex(word)}");
+                // Valid until a label, a call, or a write to the list or index variable.
+                elementCache = direct && KeptOperands(element, f, flow, true) ? (element.Array, element.Low, slots, word, true) : null;
+                if (hidden) flow.Addresses[at] = (word, 4);
+                else Code("lda #$007e|pha|txa|clc|adc #$0004|pha");
+                return true;
+            }
             case "ldfld" or "stfld" or "ldflda":
             {
-                var field = m.Module.ResolveField(BitConverter.ToInt32(il, operand))!;
+                var field = m.ResolveField(BitConverter.ToInt32(il, operand))!;
                 var owner = field.DeclaringType!;
                 if (!IsGameStruct(owner) && !IsGameStruct(field.FieldType)) return false;
                 TypeCheck(field.FieldType);
@@ -384,6 +408,8 @@ sealed partial class Translator
                         waiting.RemoveAt(waiting.Count - 1);
                         Constant(0x7e0000 + address + offset);
                     }
+                    else if (PointerVariable(il, flow, at) && field.FieldType == typeof(int) &&
+                        TryInPlaceThrough(il, r, targets, f, operand + 4, offset)) return true;
                     else
                     {
                         Reference();
@@ -399,7 +425,14 @@ sealed partial class Translator
                     }
                     else
                     {
-                        Reference();
+                        // A ref local or parameter: its low word is the address in bank $7e, never null.
+                        if (PointerVariable(il, flow, at))
+                        {
+                            var pointer = waiting[^1];
+                            waiting.RemoveAt(waiting.Count - 1);
+                            LoadX(Hex(pointer.Value));
+                        }
+                        else Reference();
                         for (int k = 0; k < slots; k++)
                             Code($"lda.l ${0x7e0002 + offset + 4 * k:x6},x|pha|lda.l ${0x7e0000 + offset + 4 * k:x6},x|pha");
                     }
@@ -410,7 +443,7 @@ sealed partial class Translator
             }
             case "ldsfld" or "stsfld" or "ldsflda":
             {
-                var field = m.Module.ResolveField(BitConverter.ToInt32(il, operand))!;
+                var field = m.ResolveField(BitConverter.ToInt32(il, operand))!;
                 if (n != "ldsflda" && !IsGameStruct(field.FieldType)) return false;
                 if (field.Module.Assembly != assembly || field.IsDefined(typeof(ThreadStaticAttribute), false) ||
                     field.Attributes.HasFlag(FieldAttributes.HasFieldRVA)) throw new NotSupportedException(field.ToString());
@@ -429,7 +462,7 @@ sealed partial class Translator
             }
             case "initobj" or "ldobj" or "stobj":
             {
-                var type = m.Module.ResolveType(BitConverter.ToInt32(il, operand))!;
+                var type = m.ResolveType(BitConverter.ToInt32(il, operand))!;
                 if (!IsGameStruct(type)) return false;
                 TypeCheck(type);
                 int slots = Slots(type);
@@ -463,7 +496,7 @@ sealed partial class Translator
             }
             case "newobj":
             {
-                var ctor = m.Module.ResolveMethod(BitConverter.ToInt32(il, operand))!;
+                var ctor = m.ResolveMethod(BitConverter.ToInt32(il, operand))!;
                 var type = ctor.DeclaringType!;
                 if (!IsGameStruct(type)) return false;
                 TypeCheck(type);
@@ -481,7 +514,7 @@ sealed partial class Translator
             }
             case "newarr" or "ldelema" or "ldelem" or "stelem":
             {
-                var type = m.Module.ResolveType(BitConverter.ToInt32(il, operand))!;
+                var type = m.ResolveType(BitConverter.ToInt32(il, operand))!;
                 if (!IsGameStruct(type)) return false;
                 TypeCheck(type);
                 int slots = Slots(type);
@@ -509,7 +542,7 @@ sealed partial class Translator
                     bool direct = TakeElementOperands(0, out var element);
                     int word = n == "ldelema" ? Storage(-1 - at) : -1;
                     // The same element of the same array, whose address is still in a word: no new check.
-                    if (direct && hidden && elementCache is var (cachedArray, cachedIndex, cachedSlots, cachedWord) &&
+                    if (direct && hidden && elementCache is var (cachedArray, cachedIndex, cachedSlots, cachedWord, _) &&
                         cachedArray == element.Array && cachedIndex == element.Low && cachedSlots == slots)
                     {
                         flow.Addresses[at] = (cachedWord, 4);
@@ -522,14 +555,7 @@ sealed partial class Translator
                     {
                         Code($"stx {Hex(word)}");
                         // Valid until a label or a write to the array or index variable.
-                        bool Kept(int address)
-                        {
-                            int number = (address - f.Base) / 4;
-                            if (address < f.Base || number >= f.Args + f.Body.LocalVariables.Count || (address - f.Base) % 4 != 0) return false;
-                            return !flow.Escaped.Contains(number < f.Args ? (true, number) : (false, number - f.Args));
-                        }
-                        elementCache = direct && Kept(element.ArrayAddress) && (element.High == null || Kept(Convert.ToInt32(element.Low[1..], 16)))
-                            ? (element.Array, element.Low, slots, word) : null;
+                        elementCache = direct && KeptOperands(element, f, flow, false) ? (element.Array, element.Low, slots, word, false) : null;
                     }
                     // A hidden element address stays in its WRAM word for the uses that follow.
                     if (hidden) flow.Addresses[at] = (word, 4);
@@ -569,6 +595,8 @@ sealed partial class Translator
             }
             case "dup" when LiteralAddress(1, out _):
                 waiting.Add(waiting[^1]);
+                return true;
+            case "dup" when PointerVariable(il, flow, at) && TryInPlacePointer(il, r, targets, m, f):
                 return true;
             case "ret" when m is MethodInfo info && IsGameStruct(info.ReturnType):
                 StoreStruct(ReturnBuffer(info.ReturnType), Slots(info.ReturnType));
@@ -618,8 +646,40 @@ sealed partial class Translator
         for (int i = 0; i < 4 * slots; i += 2) Code($"sta.l ${0x7e0000 + offset + i:x6},x");
     }
 
-    // The last element address kept in a word: array and index operands, slots, word.
-    (string Array, string Index, int Slots, int Word)? elementCache;
+    // The last element address kept in a word: array or list and index operands, slots, word, list.
+    (string Array, string Index, int Slots, int Word, bool List)? elementCache;
+
+    // The address this instruction uses comes straight from ldloc or ldarg of a ref variable, and still waits:
+    // the variable holds 0x7e0000 + address.
+    bool PointerVariable(byte[] il, StructFlow flow, int at)
+    {
+        if (!flow.Receivers.TryGetValue(at, out int producer) || flow.Hidden.Contains(producer)) return false;
+        if (waiting.Count == 0 || waiting[^1].Literal || ScratchValue(waiting[^1])) return false;
+        int code = il[producer];
+        if (code == 0xfe) code = 0xfe00 | il[producer + 1];
+        return code is >= 0x02 and <= 0x09 or 0x0e or 0x11 or 0xfe09 or 0xfe0c;
+    }
+
+    // A call to FixedList<S>.get_Item, S a struct: its result can stay hidden like ldelema S.
+    bool IsStructListIndexer(MethodBase m, byte[] il, int offset, OpCode op) =>
+        (op.Value == OpCodes.Call.Value || op.Value == OpCodes.Callvirt.Value) &&
+        IsListIndexer(m.ResolveMethod(BitConverter.ToInt32(il, offset + op.Size))!, out _, out var item) && IsGameStruct(item);
+
+    // The array (or list) and index variables of a kept element address. A variable whose address reached
+    // the stack can change unseen. A static field can change only in another method: a list address is
+    // dropped at every call, so a static list or index can keep it.
+    static bool KeptOperands((string Array, int ArrayAddress, string Low, string? High) element, Frame f, StructFlow flow, bool list)
+    {
+        bool Kept(int address)
+        {
+            int number = (address - f.Base) / 4;
+            bool inFrame = address >= f.Base && number < f.Args + f.Body.LocalVariables.Count;
+            if (!inFrame) return list;
+            if ((address - f.Base) % 4 != 0) return false;
+            return !flow.Escaped.Contains(number < f.Args ? (true, number) : (false, number - f.Args));
+        }
+        return Kept(element.ArrayAddress) && (element.High == null || Kept(Convert.ToInt32(element.Low[1..], 16)));
+    }
 
     // The variable that X holds, when the code since it was loaded or stored has not changed X or it.
     string? xHolds;
@@ -648,7 +708,7 @@ sealed partial class Translator
     // A write to the array or index variable, or a label that a branch can reach, ends the cache.
     void WatchElementCache(string line, string previous, string beforePrevious)
     {
-        if (elementCache is not var (array, index, _, _)) return;
+        if (elementCache is not var (array, index, _, _, list)) return;
         if (line.EndsWith(':'))
         {
             // Require: "bxx ok", "jmp destination", "ok:". Only the branch above reaches ok.
@@ -659,6 +719,7 @@ sealed partial class Translator
         int space = line.IndexOf(' ');
         if (space < 0) return;
         string mnemonic = line[..space], target = line[(space + 1)..];
+        if (list && mnemonic is "jsr" or "jsl" or "jmp" or "jml") { elementCache = null; return; }
         if (mnemonic is not ("sta" or "stx" or "sty" or "stz" or "inc" or "dec" or "asl" or "lsr" or "rol" or "ror" or "tsb" or "trb")) return;
         if (!target.StartsWith('$') || target.Contains(',')) return;
         int written;
