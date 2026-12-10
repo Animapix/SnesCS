@@ -14,7 +14,7 @@ Public types belong to the `SuperNes` namespace. Coordinates and sizes are in pi
 | Pseudo-random numbers | [GameRandom](#gamerandom) |
 | Timing | [GameClock](#gameclock), [FrameCadence](#framecadence) |
 | Audio | [Audio](#audio), [Music](#music) |
-| Hardware | [Hardware ownership](#hardware-ownership), [Bus](#bus), [MemoryView](#memoryview), [Dma](#dma), [Sdd1](#sdd1), [Spc7110](#spc7110), [Registers](#registers) |
+| Hardware | [Hardware ownership](#hardware-ownership), [Bus](#bus), [MemoryView](#memoryview), [Dma](#dma), [Sdd1](#sdd1), [Spc7110](#spc7110), [Msu1](#msu1), [Registers](#registers) |
 | Compilation and execution | [Resources](#resources), [Packed files](#packed-files), [Attributes](#attributes), [Compilation](#compilation), [Memory](#memory), [Debugging in Mesen](#debugging-in-mesen) |
 
 ## SnesConsole
@@ -1022,6 +1022,29 @@ Measured in Mesen PAL on 256 sequential bytes of work RAM: a loop of `Bus.Read8`
 
 - `void StartBlock(int directory, int index, int offset)` — Selects the chip's data directory (24-bit address), the entry index and the 16-bit start position. Waits until the decompressor is ready. Use an SPC7110 or SPC7110-RTC cartridge and data in the chip's format.
 - `int ReadByte()` — Returns the next byte of the decompression stream started by StartBlock.
+
+## Msu1
+
+The MSU-1 adds recorded audio tracks and a large data file to any profile. It exists on modern flash cartridges (FXPak) and in emulators such as Mesen. Its files sit next to the ROM and share its name: `game.msu` for data, `game-1.pcm`, `game-2.pcm`… for tracks (44.1 kHz stereo 16-bit PCM after an 8-byte header "MSU1" + loop sample).
+
+```csharp
+if (!Msu1.Detect() || !Msu1.PlayTrack(1, loop: true))
+    Music.Play("theme.mid", true);     // no MSU-1 or no track: standard driver
+```
+
+| Member | Role |
+|---|---|
+| `bool Detect()` | Looks for the identifier "S-MSU1" and remembers the answer. Reads nothing else, so the data stream stays untouched. |
+| `bool IsPresent` | Answer of the last `Detect`. |
+| `bool PlayTrack(int track, bool loop = true, int volume = 255)` | Loads and starts a track. False, without playing, without an MSU-1 or when the track file is missing. |
+| `void Stop()`, `void SetVolume(int volume)` | Stops the track; changes its volume from 0 to 255. |
+| `bool IsPlaying` | True while a track started by `PlayTrack` plays. A track without loop stops at its end. |
+| `void Seek(int offset)` | Moves the data stream to a byte offset of `game.msu`. |
+| `int ReadByte()` | Next byte of the stream, or -1 without an MSU-1. |
+| `bool Read(byte[] destination, int offset, int count)` | Reads bytes into an array by DMA (channel 1). False when the range leaves the array. |
+| `bool ReadToVram(int vramWordAddress, int count)` | Copies an even number of bytes of the stream to VRAM by DMA (channel 1), during forced blank or VBlank. |
+
+Without an MSU-1, every call does nothing and returns false or -1. Call `Seek` before the first read: in Mesen, a read of the data port before any seek leaves the stream unreadable. The [test](../Tests/Hardware/Msu1.cs.txt) runs in Mesen with a looped track, a short track, a missing track and a data file, then without any MSU-1 file. A run on an FXPak remains to be done (see [hardware coverage](HARDWARE-COVERAGE.md)).
 
 ## Registers
 

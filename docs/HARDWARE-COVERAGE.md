@@ -38,6 +38,7 @@ The name in the **Profile** column is used as the value of the **SnesCartridge**
 | ST011 | Reaction of the response RAM to command 4 in the Snes9x high-level model. | Snes9x |
 | ST018 | Response $81 to a command sequence. The Snes9x high-level model can also return $81 when idle. This run does not prove that the ARM firmware runs. | Snes9x |
 | SRTC | Clock read protocol, delimiter and seconds digit. | Snes9x |
+| MSU-1 (any profile) | Detection by identifier, track missing, looped and one-shot tracks, stop, volume, data stream read byte by byte and by DMA to WRAM and VRAM; without the files, every call refused. A run on an FXPak is still to be done. | Mesen |
 
 The **Standard** profile is the base LoROM. The optional **LoROM-FastROM** profile enables fast ROM accesses. The SDK test checks the header and runs the ROM in Mesen. See [the FastROM setting and compatible hardware](SDK.md#choosing-between-standard-and-fastrom). The other profiles without a coprocessor are **HiROM**, **ExHiROM**, **LoROM-SRAM** and **HiROM-SRAM**. The kit can produce the headers and call the interfaces above. Per-command tests and more advanced examples are still to be written, in particular Super FX polygon drawing, Cx4 operations, SA-1 transfers, the other S-DD1/SPC7110 decompression streams and the DSP variants. Super Game Boy, Satellaview, specialized accessories and unofficial boards have no validation chain in this version.
 

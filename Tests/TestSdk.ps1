@@ -260,6 +260,17 @@ try {
         Build-Rom
         Test-Rom 'bus-access.lua'
     }
+    Section 'msu1' {
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Hardware/Msu1.cs.txt"))
+        Build-Rom
+        $msuLua = [IO.File]::ReadAllText("$PSScriptRoot/Hardware/msu1.lua")
+        & "$PSScriptRoot/Hardware/Msu1Files.ps1" -Folder "$project/bin/Debug/net10.0" -Name SnesGame
+        [IO.File]::WriteAllText("$project/msu1.lua", $msuLua.Replace('local present = PRESENT', 'local present = true'))
+        Test-Rom 'msu1.lua'
+        Remove-Item -LiteralPath "$project/bin/Debug/net10.0/SnesGame.msu", "$project/bin/Debug/net10.0/SnesGame-1.pcm", "$project/bin/Debug/net10.0/SnesGame-3.pcm"
+        [IO.File]::WriteAllText("$project/msu1.lua", $msuLua.Replace('local present = PRESENT', 'local present = false'))
+        Test-Rom 'msu1.lua'
+    }
     Section 'memory-view' {
         Copy-Item "$PSScriptRoot/Storage/memory-view.bin" Resources/
         [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Storage/MemoryView.cs.txt"))

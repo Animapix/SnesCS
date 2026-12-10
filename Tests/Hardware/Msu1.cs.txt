@@ -1,0 +1,46 @@
+using SuperNes;
+
+// MSU-1 next to the ROM (SnesGame.msu, SnesGame-1.pcm looped, SnesGame-3.pcm short) or absent. msu1.lua checks the
+// results below. The data file holds byte i = i * 13 + 1.
+static class Game
+{
+    static void Result(int index, int value) => Bus.Write8(0x7f0010 + index, value);
+    static void Wait(int frames) { for (int i = 0; i < frames; i++) SnesConsole.WaitForFrame(); }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        for (int i = 0; i < 0x30; i++) Bus.Write8(0x7f0010 + i, 0);
+        SnesConsole.WaitForFrame();
+        Result(1, Msu1.Detect() ? 1 : 2);
+        // Missing track: the game falls back to its standard driver.
+        bool recorded = Msu1.PlayTrack(2);
+        Result(2, recorded ? 1 : 2);
+        Result(3, recorded ? 1 : 2);   // 2 = standard driver kept
+
+        Result(4, Msu1.PlayTrack(3, loop: false) ? 1 : 2);
+        Wait(2);
+        Result(5, Msu1.IsPlaying ? 1 : 2);
+        Wait(30);                       // track 3 lasts 0.1 s
+        Result(6, Msu1.IsPlaying ? 1 : 2);
+        Result(7, Msu1.PlayTrack(1, loop: true, volume: 128) ? 1 : 2);
+        Wait(70);                       // track 1 lasts 0.5 s: still playing after its loop
+        Result(8, Msu1.IsPlaying ? 1 : 2);
+        Msu1.SetVolume(64);
+        Msu1.Stop();
+        Result(9, Msu1.IsPlaying ? 1 : 2);
+
+        Msu1.Seek(2);
+        for (int i = 0; i < 4; i++) Result(0x10 + i, Msu1.ReadByte());
+        var bytes = new byte[10];
+        bytes[0] = 0x77; bytes[9] = 0x77;
+        Result(10, Msu1.Read(bytes, 1, 8) ? 1 : 2);   // continues at offset 6
+        for (int i = 0; i < 10; i++) Result(0x18 + i, bytes[i]);
+        Result(11, Msu1.Read(bytes, 4, 7) || Msu1.ReadToVram(0x1000, 3) ? 1 : 2);   // refused: past the array, odd count
+        Video.ForceBlank();
+        Msu1.Seek(16);
+        Result(12, Msu1.ReadToVram(0x1000, 16) ? 1 : 2);
+        Bus.Write8(0x7f0000, 0xaa);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}
