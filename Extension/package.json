@@ -10,6 +10,15 @@
     "url": "https://github.com/Animapix/SnesCS",
     "directory": "Extension"
   },
+  "homepage": "https://github.com/Animapix/SnesCS/tree/main/Extension#readme",
+  "bugs": {
+    "url": "https://github.com/Animapix/SnesCS/issues"
+  },
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#222430",
+    "theme": "dark"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },

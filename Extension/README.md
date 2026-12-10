@@ -1,42 +1,25 @@
 # SnesCS for VS Code
 
-Build your SnesCS game and open the ROM in your Super NES emulator, in one click.
+Program a Super Nintendo game in C#, then play it in one click. This extension works with [SnesCS](https://github.com/Animapix/SnesCS), which compiles C# into a Super NES ROM.
+
+- **Play**: build the game and open it in the emulator of your choice.
+- **Understand errors**: every line the console cannot run gets an explanation and an example.
+- **Check your images** and see them as the Super NES shows them.
+- **Watch the cartridge fill up**: code, graphics, levels, sound and memory.
+- **Switch between PAL and NTSC**, export the ROM, keep SnesCS up to date.
+
+## Requirements
+
+- the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0);
+- a Super NES emulator, such as [Mesen](https://www.mesen.ca/).
+
+Node.js is not needed. The **Get started** guide helps you install both.
 
 ## Get started
 
 On first launch, the **Get started** walkthrough opens. Its steps check themselves: install .NET 10, install an emulator, create a first game, run it, then understand an error. To open it again, use **SnesCS: Get started** from the Command Palette or the SnesCS panel.
 
 **SnesCS: Create a new game…** creates a playable game from the SnesCS template. The template is installed from NuGet the first time.
-
-## Understand errors
-
-A line the Super NES cannot run is underlined with its code, from `SNES010` to `SNES018`. Hover over it to read a summary, or click the **Why this error?** light bulb to open the full explanation with an example of how to fix it.
-
-## Image preview
-
-Hover over an image path in the code, such as `"Resources/Player.png"`, to see it enlarged with its colors as the Super NES shows them, and its palette. After the path, a small hint shows the number of colors, for example `10/15`.
-
-The extension checks the same rules as the compiler: dimensions that are multiples of 8, 65,536 pixels at most, pixels that are either opaque or fully transparent, 15 opaque colors at most. An image that breaks them is underlined before you even build, and the faulty 8 × 8 tile is framed in red in the preview.
-
-## PAL or NTSC region
-
-The PAL/NTSC switch of the SnesCS panel and the 🌐 button of the status bar, next to **Play**, show the game's region: PAL (Europe, 50 frames per second) or NTSC (Japan and America, 60 frames per second). One click changes it, so you can compare the speed of the game on both consoles. The **Use the project's region** link goes back to the `<SnesRegion>` setting of the .csproj file.
-
-The choice is saved in the `snescs.region` setting of the open folder and passed to `dotnet build` with `-p:SnesRegion`. The `.csproj` file is not changed. **The project's region** uses the project's `<SnesRegion>`, or NTSC by default. Emulators read the region from the ROM header.
-
-## Cartridge budget
-
-After each successful build, the **Cartridge budget** section of the SnesCS panel shows four gauges: the cartridge (with the share of code, graphics, levels, sound and text), variables, stack and audio RAM. A gauge turns yellow at 75% and red at 90%. Click it to learn what it measures. After a new build, the bars slide to their new size.
-
-The figures come from the `snes-budget.json` file written by the SnesCS compiler in the `obj` folder. The panel also updates after a `dotnet build` run from the terminal.
-
-## Export my game
-
-**SnesCS: Export my game (.sfc ROM)…**, or the **Export** button of the SnesCS panel, builds the game in the Release configuration, in the chosen region, then copies the ROM to the place and name you choose. The file is ready to share, to open in another emulator or to copy to a flash cartridge.
-
-## Keep SnesCS up to date
-
-When a newer SnesCS is on NuGet, the SnesCS panel says so and shows the version the game uses. **Update the game**, or **SnesCS: Update the game to the latest SnesCS**, changes the version in the `.csproj`; the next build downloads it. **What's new** opens the list of changes. A game created with **SnesCS: Create a new game…** always starts on the latest version. Without an Internet connection, nothing is shown.
 
 ## Play
 
@@ -75,52 +58,38 @@ Example for RetroArch with the Snes9x core, in `settings.json`:
 "snescs.emulator.arguments": ["-L", "cores/snes9x_libretro.dll", "${rom}"]
 ```
 
-## Requirements
+## Understand errors
 
-- the .NET 10 SDK, already needed to build a SnesCS game;
-- a Super NES emulator.
+A line the Super NES cannot run is underlined with its code, from `SNES010` to `SNES018`. Hover over it to read a summary, or click the **Why this error?** light bulb to open the full explanation with an example of how to fix it.
 
-Node.js is not needed.
+## Image preview
 
-## Developing the extension
+Hover over an image path in the code, such as `"Resources/Player.png"`, to see it enlarged with its colors as the Super NES shows them, and its palette. After the path, a small hint shows the number of colors, for example `10/15`.
 
-The extension is written in JavaScript, with no build step.
+The extension checks the same rules as the compiler: dimensions that are multiples of 8, 65,536 pixels at most, pixels that are either opaque or fully transparent, 15 opaque colors at most. An image that breaks them is underlined before you even build, and the faulty 8 × 8 tile is framed in red in the preview.
 
-Logic tests, without VS Code. On Windows, the VS Code runtime can stand in for Node:
+## PAL or NTSC region
 
-```powershell
-$env:ELECTRON_RUN_AS_NODE = 1; & "$env:LOCALAPPDATA\Programs\Microsoft VS Code\Code.exe" test/unit.js
-```
+The PAL/NTSC switch of the SnesCS panel and the 🌐 button of the status bar, next to **Play**, show the game's region: PAL (Europe, 50 frames per second) or NTSC (Japan and America, 60 frames per second). One click changes it, so you can compare the speed of the game on both consoles. The **Use the project's region** link goes back to the `<SnesRegion>` setting of the .csproj file.
 
-`test/sdk.js` checks that the extension still matches the rest of the repository: an explanation for each error code of the compiler, documentation links to existing pages and headings, and the gauges of the budget report written by a real build. Build `Templates/Game` once before running it. The CI runs both files and builds the `.vsix`.
+The choice is saved in the `snescs.region` setting of the open folder and passed to `dotnet build` with `-p:SnesRegion`. The `.csproj` file is not changed. **The project's region** uses the project's `<SnesRegion>`, or NTSC by default. Emulators read the region from the ROM header.
 
-Install it in VS Code, without Node.js: `Package.ps1` builds `snescs-<version>.vsix` from the files of this folder, without the tests.
+## Cartridge budget
 
-```powershell
-.\Package.ps1
-code --install-extension snescs-0.1.0.vsix
-```
+After each successful build, the **Cartridge budget** section of the SnesCS panel shows four gauges: the cartridge (with the share of code, graphics, levels, sound and text), variables, stack and audio RAM. A gauge turns yellow at 75% and red at 90%. Click it to learn what it measures. After a new build, the bars slide to their new size.
 
-After a change, build and install the package again, then reload the VS Code window. Raise `version` in `package.json` when the package goes to other people.
+The figures come from the `snes-budget.json` file written by the SnesCS compiler in the `obj` folder. The panel also updates after a `dotnet build` run from the terminal.
 
-Try the extension on a game, in a development window:
+## Export my game
 
-```powershell
-code --extensionDevelopmentPath="$PWD" "..\Examples\TheCrossing"
-```
+**SnesCS: Export my game (.sfc ROM)…**, or the **Export** button of the SnesCS panel, builds the game in the Release configuration, in the chosen region, then copies the ROM to the place and name you choose. The file is ready to share, to open in another emulator or to copy to a flash cartridge.
 
-Full test in VS Code (builds the game and starts the emulator):
+## Keep SnesCS up to date
 
-```powershell
-code --user-data-dir "$env:TEMP\snescs-test" --extensionDevelopmentPath="$PWD" --extensionTestsPath="$PWD\test\integration" "..\Examples\TheCrossing"
-```
+When a newer SnesCS is on NuGet, the SnesCS panel says so and shows the version the game uses. **Update the game**, or **SnesCS: Update the game to the latest SnesCS**, changes the version in the `.csproj`; the next build downloads it. **What's new** opens the list of changes. A game created with **SnesCS: Create a new game…** always starts on the latest version. Without an Internet connection, nothing is shown.
 
-Other tests in VS Code, each with an empty profile (`--user-data-dir`):
+## Learn more
 
-- `test/errors`: on a game that uses a `float` on line 5 of `Enemy.cs`, checks the error code, the hover and the explanation;
-- `test/images`: on a game whose `Game.cs` loads a correct image, a 16-color image and a missing image, checks the hover, the hints and the warnings;
-- `test/region`: on a game without `<SnesRegion>`, with a fake emulator in the folder settings, chooses PAL, NTSC then the project's region and reads the region byte of the ROM produced;
-- `test/budget`: on a game that has already been built, such as The Crossing, reads the panel gauges then checks that they follow a new report;
-- `test/export`: on the same game, exports in PAL to the folder given by `SNESCS_TEST_EXPORT` and checks that the copy is the Release ROM, with the PAL region byte;
-- `test/update`: on a game whose `.csproj` names an older SnesCS, checks the panel notice, updates the game from it and checks the `.csproj`; needs an Internet connection;
-- `test/start`: in an empty folder, checks the walkthrough on first launch, creates a game in the folder given by `SNESCS_TEST_PARENT`, then builds it.
+- [SnesCS SDK reference](https://github.com/Animapix/SnesCS/blob/main/docs/SDK.md)
+- [Report a problem](https://github.com/Animapix/SnesCS/issues)
+- [Developing the extension](https://github.com/Animapix/SnesCS/blob/main/Extension/DEVELOPMENT.md)
