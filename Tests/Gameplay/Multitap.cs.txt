@@ -1,0 +1,38 @@
+using SuperNes;
+
+// Five players through a multitap in port 2, checked by multitap.lua. Each frame the game writes the
+// buttons of the five Controller instances from 0x7f1000 (2 bytes each) and counts frames in 0x7f0010.
+// 0x7f0011 holds the result of Multitap.Detect.
+static class Game
+{
+    static readonly int[] buttons = {
+        Button.B, Button.Y, Button.Select, Button.Start, Button.Up, Button.Down,
+        Button.Left, Button.Right, Button.A, Button.X, Button.L, Button.R
+    };
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        var players = new Controller[5];
+        for (int p = 0; p < 5; p++) players[p] = new Controller(p);
+        SnesConsole.WaitForFrame();
+        Bus.Write8(0x7f0011, Multitap.Detect() ? 1 : 0);
+        int frame = 0;
+        while (true)
+        {
+            SnesConsole.WaitForFrame();
+            Multitap.Read();
+            for (int p = 0; p < 5; p++)
+            {
+                players[p].Read();
+                int mask = 0;
+                for (int b = 0; b < buttons.Length; b++)
+                    if (players[p].IsButtonDown(buttons[b])) mask |= buttons[b];
+                Bus.Write8(0x7f1000 + p * 2, mask);
+                Bus.Write8(0x7f1001 + p * 2, mask >> 8);
+            }
+            frame++;
+            Bus.Write8(0x7f0010, frame);
+        }
+    }
+}

@@ -59,6 +59,8 @@ try
             rom.Emit(source.Replace("{budget}", settings[1] == "PAL" ? "$1000" : "$0800"));
         }
         else rom.Emit("frame_transfers:\n rts");
+        if (rom.References("multitap_sockets"))
+            rom.Emit(File.ReadAllText(Path.Combine(native, "multitap.asm")));
         if (rom.References("unpack_expand"))
             rom.Emit(File.ReadAllText(Path.Combine(native, "unpack.asm")));
         if (rom.References("write_packed_blocks"))

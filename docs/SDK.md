@@ -6,7 +6,7 @@ Public types belong to the `SuperNes` namespace. Coordinates and sizes are in pi
 
 | Area | Types and topics |
 |---|---|
-| Initialization and input | [SnesConsole](#snesconsole), [Controller](#controller), [InputActions](#inputactions), [Button](#button), [Input](#input), [SnesMouse](#snesmouse) |
+| Initialization and input | [SnesConsole](#snesconsole), [Controller](#controller), [InputActions](#inputactions), [Button](#button), [Input](#input), [SnesMouse](#snesmouse), [Multitap](#multitap) |
 | Video | [Graphics](#graphics), [Video](#video), [Transfer queue](#transfer-queue), [Palette](#palette), [Ppu](#ppu), [Color math and windows](#color-math-and-windows), [Raster effects](#raster-effects), [Text](#text), [Tilemap](#tilemap), [EditableTilemap](#editabletilemap) |
 | LDtk import | [Format](#ldtk-import), [LdtkBackground](#ldtkbackground), [LdtkIntGrid](#ldtkintgrid), [LdtkLayer](#ldtklayer), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
 | Geometry and spatial selection | [Camera2D](#camera2d), [Subpixel](#subpixel), [GameMath](#gamemath), [Collision](#collision), [CollisionGrid](#collisiongrid), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
@@ -37,7 +37,7 @@ Load graphics while the screen is still black at startup. To animate a sprite al
 
 Each instance matches a port and remembers two successive readings to tell a held button from a new press.
 
-- `Controller(int port = 0)` selects the first controller by default. Port 1 is the second controller.
+- `Controller(int port = 0)` selects the first controller by default. Port 1 is the second controller. With a [multitap](#multitap), ports 2 to 4 are players 3 to 5.
 - `void Read()` takes a new sample. Call this method once per frame, after `SnesConsole.WaitForFrame()`.
 - `bool IsButtonDown(int button)` is true as long as the button is held.
 - `bool IsButtonPressed(int button)` is true on the first reading where the button is held after being released. Buttons start released. Several calls between two readings give the same result.
@@ -74,6 +74,35 @@ In a Standard PAL ROM, in Mesen, a conditional test on a constant action cost 27
 - `LeftDown` and `RightDown` follow the held buttons. `LeftPressed` and `RightPressed` report a new press in the last sample.
 
 In Mesen, select **SNES Mouse** on port 1 to test SDK port 0, or on port 2 to test SDK port 1. The PC mouse provides the movement and the clicks. The properties can be read several times between two calls to `Read()` and return the same sample.
+
+## Multitap
+
+A multitap in port 2 brings the game to five players. `Controller` ports 1 to 4 then read players 2 to 5; port 0 stays player 1.
+
+```csharp
+var players = new Controller[5];
+for (int p = 0; p < 5; p++) players[p] = new Controller(p);
+SnesConsole.WaitForFrame();
+int count = Multitap.Detect() ? 5 : 2;
+while (true)
+{
+    SnesConsole.WaitForFrame();
+    Multitap.Read();                    // players 4 and 5
+    for (int p = 0; p < count; p++) players[p].Read();
+}
+```
+
+| Call | Role |
+|---|---|
+| `bool Detect()` | Looks for a multitap in port 2 and remembers the answer. Call it after `WaitForFrame`, at load time and on a "press Start" screen where a player may plug the device. |
+| `bool IsConnected` | Answer of the last `Detect`. |
+| `void Read()` | Reads players 4 and 5 through the serial port, once per frame after `WaitForFrame` and before the `Controller.Read` calls. Does nothing without a multitap. |
+
+Players 2 and 3 come from the automatic reading of the console: with bit 7 of WRIO ($4201) high, the two data lines of port 2 carry sockets A and B (JOY2 and JOY4). `Read` lowers that bit, reads sockets C and D on the two data lines of $4017, then raises it again for the next automatic reading. `Detect` holds the latch and reads data line 2: it stays high on a multitap and low on a controller. Without a multitap, ports 2 to 4 read no button, and port 1 is a controller plugged directly into port 2.
+
+The compiler keeps the usual two-port reading in games that never call `Multitap.Detect`: their code and their time do not change. In a game that uses the multitap, measured in Mesen PAL: `Detect` 0.69 ms, `Read` 0.27 ms per frame (the serial reading is a 65816 routine of 40 bytes), `Controller.Read` 0.12 ms for player 1 and 0.14 ms for player 4.
+
+The [test](../Tests/Gameplay/Multitap.cs.txt) runs Mesen with its multitap in port 2, then with a plain controller. Mesen's Lua scripts cannot press the buttons of its multitap sockets, so the test script answers the reads of port 2 itself, following the documented wiring, and checks that each player lands on the right `Controller`. `Detect` is checked on Mesen's own devices. A test on a real multitap remains to be done (see [hardware coverage](HARDWARE-COVERAGE.md)).
 
 ## Button
 

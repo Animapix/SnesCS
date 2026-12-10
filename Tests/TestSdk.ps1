@@ -345,6 +345,14 @@ try {
         Copy-Item "$PSScriptRoot/Gameplay/input-actions.lua" .
         Build-Rom
         Test-Rom 'input-actions.lua'
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/Multitap.cs.txt"))
+        Build-Rom
+        $multitapLua = [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/multitap.lua")
+        foreach ($device in 'Multitap', 'SnesController') {
+            [IO.File]::WriteAllText("$project/multitap.lua", $multitapLua.Replace('local multitap = MULTITAP', "local multitap = $(($device -eq 'Multitap').ToString().ToLower())"))
+            $p = Start-Process -FilePath $Mesen -WorkingDirectory $project -WindowStyle Hidden -Wait -PassThru -ArgumentList "--testRunner --timeout=12 --Snes.Port1.Type=SnesController --Snes.Port2.Type=$device bin/Debug/net10.0/SnesGame.sfc multitap.lua"
+            if ($p.ExitCode -ne 0) { throw "Mesen: code $($p.ExitCode) (multitap.lua, $device)" }
+        }
         [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/SnesMouse.cs.txt"))
         Copy-Item "$PSScriptRoot/Gameplay/snes-mouse.lua" .
         Build-Rom

@@ -207,6 +207,10 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         // callers so ordinary controllers retain the original sampling-only code.
         var controller = assembly.GetType("SuperNes.Controller");
         var read = controller?.GetMethod("Read", Type.EmptyTypes);
+        var sample = controller?.GetMethod("Sample", BindingFlags.NonPublic | BindingFlags.Instance);
+        var twoPorts = controller?.GetMethod("SampleTwoPorts", BindingFlags.NonPublic | BindingFlags.Instance);
+        // Read is emitted last, so every game call to Multitap.Detect is known by then.
+        bool UsesMultitap() => frames.Keys.Any(m => m.DeclaringType?.FullName == "SuperNes.Multitap" && m.Name == "Detect");
         bool readPending = false;
         while (pending.Count != 0 || readPending)
         {
@@ -215,18 +219,19 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                 if (method == read) { readPending = true; continue; }
                 rom = parent.SectionMethode();
                 int start = rom.Position;
-                Emit(method);
+                if (method == sample && twoPorts != null && !UsesMultitap()) Emit(method, twoPorts.GetMethodBody());
+                else Emit(method);
                 if (waiting.Count != 0) throw new InvalidOperationException($"Values left on the IL stack after {method}.");
                 RecordSize(method, rom.Position - start);
             }
             else
             {
                 readPending = false;
-                var sample = controller!.GetMethod("Sample", BindingFlags.NonPublic | BindingFlags.Instance);
+                var body = (UsesMultitap() || twoPorts == null ? sample : twoPorts)?.GetMethodBody();
                 bool repeats = frames.Keys.Any(m => m.DeclaringType == controller && m.Name == "IsButtonRepeated");
                 rom = parent.SectionMethode();
                 int start = rom.Position;
-                Emit(read!, repeats ? null : sample?.GetMethodBody());
+                Emit(read!, repeats ? null : body);
                 RecordSize(read!, rom.Position - start);
             }
         }

@@ -123,6 +123,11 @@ sealed partial class Translator
             });
             return true;
         }
+        if (type == "SuperNes.Multitap" && m.Name == "ReadSockets")
+        {
+            Code("jsr multitap_sockets|rts");
+            return true;
+        }
         if (type == "SuperNes.Packed" && m.Name == "Expand")
         {
             Code($"ldx #{Hex(f.Base)}|jsr unpack_expand|rts");

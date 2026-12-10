@@ -11,7 +11,7 @@ public sealed class Controller
     int[]? pressTimes;
 
     /// <summary>Creates a controller with all buttons initially up.</summary>
-    /// <param name="port">Controller port, 0 for player one (default) or 1 for player two.</param>
+    /// <param name="port">Controller port, 0 for player one (default) or 1 for player two. With a Multitap, 2 to 4 for players three to five.</param>
     public Controller(int port = 0)
     {
         this.port = port;
@@ -26,6 +26,13 @@ public sealed class Controller
 
     // The ROM compiler uses this body directly when repetition is unused.
     void Sample()
+    {
+        previous = current;
+        current = port < 2 ? SnesConsole.ReadController(port) : Multitap.Buttons(port);
+    }
+
+    // The ROM compiler uses this body instead of Sample when the game never calls Multitap.Detect.
+    void SampleTwoPorts()
     {
         previous = current;
         current = SnesConsole.ReadController(port);
