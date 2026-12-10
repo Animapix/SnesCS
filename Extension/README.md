@@ -17,7 +17,7 @@ Node.js is not needed. The **Get started** guide helps you install both.
 
 ## Get started
 
-On first launch, the **Get started** walkthrough opens. Its steps check themselves: install .NET 10, install an emulator, create a first game, run it, then understand an error. A finished step turns into a ✅ step with a big green check, and a message tells you which step comes next. To open it again, use **SnesCS: Get started** from the Command Palette or the SnesCS panel.
+On first launch, the **Get started** walkthrough opens. Its steps check themselves: install .NET 10, install an emulator, create a first game, run it, then understand an error. A finished step is ticked, shows a big green check and tells you what it unlocked, and a message tells you which step comes next. To open it again, use **SnesCS: Get started** from the Command Palette or the SnesCS panel.
 
 **SnesCS: Create a new game…** creates a playable game from the latest SnesCS template, downloaded from NuGet. The extension keeps its own copy of the template, so a template installed earlier on the computer does not get in the way.
 

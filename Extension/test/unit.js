@@ -398,7 +398,7 @@ test('the guide steps match the walkthrough, each with its done twin', () => {
     assert.strictEqual(todo.when, `!${key}`);
     assert.strictEqual(done.when, key);
     assert.deepStrictEqual(done.completionEvents, todo.completionEvents);
-    assert.ok(done.title.startsWith('✅'), `${step.id}: the done title has no check mark`);
+    assert.ok(!/[✅✔]/.test(done.title), `${step.id}: VS Code already draws the check mark of a done step`);
     assert.ok(fs.existsSync(path.join(__dirname, '..', done.media.image)));
   }
 });

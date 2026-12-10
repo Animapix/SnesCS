@@ -262,7 +262,7 @@
           },
           {
             "id": "dotnetDone",
-            "title": "✅ .NET 10 is installed",
+            "title": ".NET 10 is installed",
             "description": "Done! .NET 10 was found on this computer: your C# code can now become a Super NES cartridge.\nNext step: install an emulator to play it.",
             "when": "snescs.dotnetReady",
             "media": {
@@ -287,7 +287,7 @@
           },
           {
             "id": "emulatorDone",
-            "title": "✅ Your emulator is ready",
+            "title": "Your emulator is ready",
             "description": "Done! The extension found your Super NES emulator and will open your games in it.\nTo use another emulator later:\n[Choose my emulator](command:snescs.chooseEmulator)",
             "when": "snescs.emulatorReady",
             "media": {
@@ -312,7 +312,7 @@
           },
           {
             "id": "newGameDone",
-            "title": "✅ Your game is open",
+            "title": "Your game is open",
             "description": "Done! This folder holds a SnesCS game. Its code starts in Game.cs: open it to read how the mushrooms move.\nNext step: run it.",
             "when": "snescs.projectOpen",
             "media": {
@@ -337,7 +337,7 @@
           },
           {
             "id": "playDone",
-            "title": "✅ Your game runs",
+            "title": "Your game runs",
             "description": "Done! Your game runs in the emulator. Each click on ▷ saves your files, builds the game again and opens it.\nChange a number in Game.cs, then play again to see the difference.\nTo add code, type **snes** in a C# file: a list of ready-made pieces appears, such as a sprite, a button, a collision or a sound.\n[Play](command:snescs.play)",
             "when": "snescs.hasPlayed",
             "media": {
@@ -362,7 +362,7 @@
           },
           {
             "id": "errorDone",
-            "title": "✅ You know how to read an error",
+            "title": "You know how to read an error",
             "description": "Done! You finished the guide. When a line is underlined, hover over it and click \"Why?\".\nThe SnesCS panel, on the left, keeps the Play button, the region and the cartridge budget at hand.\n[Open the SDK reference](https://github.com/Animapix/SnesCS/blob/main/docs/SDK.md)",
             "when": "snescs.errorExplained",
             "media": {

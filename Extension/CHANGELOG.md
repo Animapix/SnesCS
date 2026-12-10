@@ -3,6 +3,7 @@
 ## 0.2.1
 
 - **Time per frame** is much faster on busy games: about 6 seconds instead of 2 minutes for a full platformer, with the same figures.
+- **Get started guide**: a finished step no longer shows a second check mark next to the one VS Code draws.
 
 ## 0.2.0
 
