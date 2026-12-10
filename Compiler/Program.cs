@@ -68,11 +68,27 @@ try
         if (wave) rom.Emit(File.ReadAllText(Path.Combine(native, "raster-wave.asm")));
         if (rom.References("raster_scroll") || rom.References("raster_rectangle") || rom.References("raster_circle"))
             rom.Emit(File.ReadAllText(Path.Combine(native, "raster-effect.asm")));
-        if (camera || wave)
+        bool arcTangent = rom.References("game_angle"), distance = rom.References("game_distance"), velocity = rom.References("game_velocity");
+        if (arcTangent || distance || velocity || rom.References("game_sqrt"))
+            rom.Emit(File.ReadAllText(Path.Combine(native, "game-math.asm")));
+        if (arcTangent)
         {
-            // One sine table for the Mode 7 camera and the RasterEffect waves.
+            // Arc tangent of q / 128 in steps of 1/256 turn, q from 0 to 128.
+            rom.Label("game_atan");
+            rom.Data(Enumerable.Range(0, 129).Select(q => (byte)Math.Round(Math.Atan(q / 128.0) * 128 / Math.PI)).ToArray());
+        }
+        if (distance)
+        {
+            // (sqrt(1 + (q / 128)²) - 1) × 256, q from 0 to 128.
+            rom.Label("game_hypot");
+            rom.Data(Enumerable.Range(0, 129).Select(q => (byte)Math.Round((Math.Sqrt(1 + q * q / 16384.0) - 1) * 256)).ToArray());
+        }
+        if (camera || wave || velocity)
+        {
+            // One sine table for the Mode 7 camera, the RasterEffect waves and the GameMath speeds.
             rom.Label("mode7_camera_sine");
             rom.Label("raster_sine");
+            rom.Label("game_sine");
             var sine = new byte[256 * sizeof(short)];
             for (int angle = 0; angle < 256; angle++)
             {

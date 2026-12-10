@@ -23,7 +23,7 @@ if (-not $filter -and -not $Serial) {
     # Full run: each section runs in its own copy of this script, with its own work folder,
     # several at a time. The longest sections start first.
     $names = @([regex]::Matches([IO.File]::ReadAllText($PSCommandPath), "(?m)^\s+Section '([^']+)'") | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
-    $longest = 'ldtk','gameplay','sram','audio','input','mode7','sprites','screen-fade','raster-effect','ownership','text','color-math','diagnostics','players'
+    $longest = 'ldtk','gameplay','sram','audio','input','mode7','sprites','screen-fade','raster-effect','ownership','game-math','text','color-math','diagnostics','players'
     $names = @($longest | Where-Object { $names -contains $_ }) + @($names | Where-Object { $longest -notcontains $_ })
     $limit = [Math]::Max(2, [Math]::Min(16, [Environment]::ProcessorCount / 2))
     $logs = Join-Path ([IO.Path]::GetTempPath()) ("SnesCS logs " + [guid]::NewGuid())
@@ -290,6 +290,16 @@ try {
         if ($LASTEXITCODE) { throw 'Diagnostic ownership build failed' }
         Test-Rom 'ownership.lua'
         Write-Host 'Ownership: game HDMA next to an SDK effect and the transfer queue, overlaps of channels, sprite slots and video memory reported, safety stop in a diagnostic build.'
+    }
+    Section 'game-math' {
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/GameMath.cs.txt"))
+        Copy-Item "$PSScriptRoot/Gameplay/game-math.lua" .
+        Build-Rom
+        Test-Rom 'game-math.lua'
+        & $dotnet build SnesGame.csproj -p:SnesCode=MultiBank -nodeReuse:false --nologo
+        if ($LASTEXITCODE) { throw 'Multi-bank game math build failed' }
+        Test-Rom 'game-math.lua'
+        Write-Host 'GameMath: angle, distance, square root and speeds compared with exact references in 256 directions, at four scales and at the bounds, single and multi-bank.'
     }
     Section 'input' {
         [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/ButtonRepeat.cs.txt"))

@@ -196,6 +196,17 @@ sealed partial class Translator
             Code($"{loop}:|lda [$10],y|sta.l $7e0000,x|inx|inx|iny|iny|cpy $08|bcc {loop}|rts");
             return true;
         }
+        if (type == "SuperNes.GameMath" && m.Name is "Sqrt" or "Angle" or "Distance")
+        {
+            Code($"ldx #{Hex(f.Base)}|jsr game_{m.Name.ToLowerInvariant()}|rts");
+            return true;
+        }
+        if (type == "SuperNes.GameMath" && m.Name is "VelocityX" or "VelocityY")
+        {
+            // The horizontal part is the sine a quarter turn later.
+            Code($"ldx #{Hex(f.Base)}|lda #$00{(m.Name == "VelocityX" ? "40" : "00")}|jsr game_velocity|rts");
+            return true;
+        }
         if (type == "SuperNes.Ownership" && m.Name == "Stop")
         {
             // Diagnostic builds: an overlap stops the ROM like the other safety checks.

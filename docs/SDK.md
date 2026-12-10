@@ -9,7 +9,7 @@ Public types belong to the `SuperNes` namespace. Coordinates and sizes are in pi
 | Initialization and input | [SnesConsole](#snesconsole), [Controller](#controller), [InputActions](#inputactions), [Button](#button), [Input](#input), [SnesMouse](#snesmouse) |
 | Video | [Graphics](#graphics), [Video](#video), [Transfer queue](#transfer-queue), [Palette](#palette), [Ppu](#ppu), [Color math and windows](#color-math-and-windows), [Raster effects](#raster-effects), [Text](#text), [Tilemap](#tilemap), [EditableTilemap](#editabletilemap) |
 | LDtk import | [Format](#ldtk-import), [LdtkBackground](#ldtkbackground), [LdtkIntGrid](#ldtkintgrid), [LdtkLayer](#ldtklayer), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
-| Geometry and spatial selection | [Camera2D](#camera2d), [Subpixel](#subpixel), [Collision](#collision), [CollisionGrid](#collisiongrid), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
+| Geometry and spatial selection | [Camera2D](#camera2d), [Subpixel](#subpixel), [GameMath](#gamemath), [Collision](#collision), [CollisionGrid](#collisiongrid), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
 | Slot management | [IndexPool](#indexpool) |
 | Pseudo-random numbers | [GameRandom](#gamerandom) |
 | Timing | [FrameCadence](#framecadence) |
@@ -570,7 +570,7 @@ A subpixel position or speed fits in a 4-byte signed `int`. `Subpixel.One` is 25
 | `FromPixels(pixels)` | Converts a whole number of pixels into subpixel units. An input out of range gives the nearest representable bound. |
 | `Add(position, delta)` | Adds two values in subpixel units. An overflow gives `int.MinValue` or `int.MaxValue`. |
 | `ToPixels(position)` | Returns the integer coordinate rounded down. So −½ pixel belongs to pixel −1. |
-| `Cos(angle)`, `Sin(angle)` | X and Y components of a unit direction, in the range −256 to 256. One turn is 256 clockwise steps. Angle 0 points right and 64 points down. The values use a precomputed table of 65 words, loaded once on the first use of angles. |
+| `Cos(angle)`, `Sin(angle)` | X and Y components of a unit direction, in the range −256 to 256. One turn is 256 clockwise steps. Angle 0 points right and 64 points down. The values use a precomputed table of 65 words, loaded once on the first use of angles. For the angle toward a target and a speed along it, see [GameMath](#gamemath). |
 
 Keep the subpixel position between frames. To move it by half a pixel, write `x = Subpixel.Add(x, Subpixel.One / 2)`. Convert with `Subpixel.ToPixels(x)` when drawing. To query `CollisionGrid`, ask for the movement between the start and end pixels. If a wall shortens the movement, snap the subpixel position to the contact pixel with `FromPixels`. The usual integer coordinates can still be used directly for drawing and collisions.
 
@@ -589,6 +589,33 @@ Average time per frame measured in Mesen 2.2.1, in PAL, over 60 frames per scena
 
 With 12 projectiles, this loop uses about **19% of the 20 ms budget** of a frame at 50 fps. The optimization saves **0.65 ms per frame** on the same trajectory by avoiding trips through the processor stack. The measured gap with whole pixels is specific to this loop.
 
+
+## GameMath
+
+An enemy that shoots at the player needs the direction from the enemy to the player, then a speed along that direction. `GameMath` gives these calculations with integers only, using ROM tables and the console's hardware multiplier and divider. Angles follow `Subpixel.Sin` and `Subpixel.Cos`: 256 steps per turn, 0 points right, 64 down, 128 left and 192 up.
+
+```csharp
+// When the enemy fires: aim at the player, then move the bullet by a constant speed.
+int angle = GameMath.Angle(Player.X - enemyX, Player.Y - enemyY);
+bulletSpeedX = GameMath.VelocityX(angle, 384);   // 1.5 pixels per frame, in subpixels
+bulletSpeedY = GameMath.VelocityY(angle, 384);
+// Each frame:
+bulletX = Subpixel.Add(bulletX, bulletSpeedX);
+bulletY = Subpixel.Add(bulletY, bulletSpeedY);
+```
+
+| Call | Result |
+|---|---|
+| `int Angle(int dx, int dy)` | Direction from a point to a target `dx`, `dy` away, from 0 to 255. Within one step of the exact angle: 0.11 step at worst over the 1,024 test vectors. A zero vector gives 0. |
+| `int Distance(int dx, int dy)` | Length of the vector, within 1 % and one unit: 0.38 % at worst above 1,000 in the test. Exact on the axes. Each component up to ±1,073,741,823. |
+| `int Sqrt(int value)` | Square root rounded down, exact for every value from 0 to `int.MaxValue`. A negative value gives 0. |
+| `int VelocityX(int angle, int speed)`, `int VelocityY(int angle, int speed)` | `speed × Cos(angle) / 256` and `speed × Sin(angle) / 256`, rounded toward zero, so that opposite directions give opposite speeds. `speed` up to ±8,388,607. |
+
+### Cost
+
+Measured in Mesen PAL, call included: `Angle` 0.16 ms for a short vector, 0.47 ms for a vector of several million; `Distance` 0.21 and 0.57 ms; `VelocityX` or `VelocityY` 0.15 ms; `Sqrt` 0.29 ms for 200 and 0.78 ms for `int.MaxValue`. In a copy of Mushroom Quest where eight enemies call `Angle`, `Distance`, `VelocityX` and `VelocityY` every frame, the average frame goes from 4.82 to 11.79 ms and the worst from 8.72 to 15.77 ms, with the loop: about 0.9 ms per enemy. Aim when an enemy fires or every few frames rather than every frame.
+
+The routines are 65816 code, 744 bytes for the four of them, emitted only in games that call `GameMath`. `Angle` adds a 129-byte arc tangent table, `Distance` a 129-byte table, and the speeds use the 512-byte sine table shared with Mode 7 and raster waves. [Test](../Tests/Gameplay/GameMath.cs.txt)
 
 ## CollisionGrid
 
