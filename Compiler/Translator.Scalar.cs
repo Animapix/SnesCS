@@ -236,7 +236,7 @@ sealed partial class Translator
         var dest = ReadField(ref p, false);
         if (dest?.FieldType != typeof(int) || !SimpleSource(il, ref p, frame, out var rhs, out var upper)) return false;
         string Word(FieldInfo field, int extra) => "$" +
-            (0x7e0000 + 4 * Array.IndexOf(Fields(field.DeclaringType!), field) + extra).ToString("x6") + ",x";
+            (0x7e0000 + FieldOffset(field) + extra).ToString("x6") + ",x";
         if (rhs == Hex(receiver))
         {
             var other = ReadField(ref p, false);
@@ -279,6 +279,7 @@ sealed partial class Translator
         var bytes = body.GetILAsByteArray();
         if (setter ? bytes is not [0x02,0x03,0x7d,_,_,_,_,0x2a] : bytes is not [0x02,0x7b,_,_,_,_,0x2a]) return null;
         var field = m.Module.ResolveField(BitConverter.ToInt32(bytes!, setter ? 3 : 2))!;
+        if (IsStruct(field.FieldType)) return null;
         if (setter ? m.ReturnType != typeof(void) || m.GetParameters() is not [{ } arg] || arg.ParameterType != field.FieldType
                    : m.GetParameters().Length != 0 || m.ReturnType != field.FieldType) return null;
         return field;

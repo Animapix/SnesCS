@@ -1,0 +1,192 @@
+using SuperNes;
+
+struct Position
+{
+    public int X;
+    public int Y;
+    public Position(int x, int y) { X = x; Y = y; }
+    public void Move(int dx, int dy) { X += dx; Y += dy; }
+    public int Sum() => X + Y;
+    public Position Moved(int dx) => new Position(X + dx, Y);
+    public static Position operator +(Position a, Position b) => new Position(a.X + b.X, a.Y + b.Y);
+    public static bool operator ==(Position a, Position b) => a.X == b.X && a.Y == b.Y;
+    public static bool operator !=(Position a, Position b) => !(a == b);
+    public override bool Equals(object other) => false;
+    public override int GetHashCode() => X;
+}
+
+struct Box
+{
+    public Position Min;
+    public Position Max;
+    public byte Layer;
+    public bool Solid;
+    public ushort Frames;
+    public int[] Tags;
+    public int Width => Max.X - Min.X;
+    public void Shift(int dx) { Min.Move(dx, 0); Max.X += dx; }
+}
+
+struct Counter
+{
+    public int Value { get; set; }
+    public void Increment() => Value++;
+}
+
+class Actor
+{
+    public int Before;
+    public Position Place;
+    public int After;
+    public virtual int Score(Position p, int bonus) => p.X + bonus;
+}
+
+sealed class Hero : Actor
+{
+    public Position Speed;
+    public int Lives;
+    public override int Score(Position p, int bonus) => p.Y * 2 + bonus + Lives;
+}
+
+static class Game
+{
+    static Position origin;
+    static Box area = new Box { Min = new Position(1, 2), Max = new Position(30, 40) };
+
+    static void Fail(int check)
+    {
+        Bus.Write8(0x7f0001, check);
+        while (true) SnesConsole.WaitForFrame();
+    }
+
+    static Position Make(int x, int y) => new Position(x, y);
+
+    static int Consume(Position p)
+    {
+        p.X = 1000;
+        return p.X + p.Y;
+    }
+
+    static Box Grow(Box box, int amount)
+    {
+        box.Max.X += amount;
+        box.Max.Y += amount;
+        return box;
+    }
+
+    static Position Pick(bool first, Position a, Position b) => (first ? a : b);
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Bus.Write8(0x7f0001, 0);
+
+        // Locals, constructor, fields, compound assignment and copies.
+        var p = new Position(3, -4);
+        if (p.X != 3 || p.Y != -4) Fail(1);
+        p.X += 10;
+        p.Y--;
+        if (p.X != 13 || p.Y != -5) Fail(2);
+        var copy = p;
+        copy.X = 99;
+        if (p.X != 13 || copy.X != 99 || copy.Y != -5) Fail(3);
+        Position empty = default;
+        var fresh = new Position();
+        if (empty.X != 0 || empty.Y != 0 || fresh.X != 0 || fresh.Y != 0) Fail(4);
+
+        // Methods on this, results, operators.
+        p.Move(1, 2);
+        if (p.X != 14 || p.Y != -3 || p.Sum() != 11) Fail(5);
+        if (p.Moved(6).X != 20 || p.X != 14) Fail(6);
+        var total = p + new Position(1, 1);
+        if (total.X != 15 || total.Y != -2) Fail(7);
+        if (!(total == new Position(15, -2)) || total != new Position(15, -2)) Fail(8);
+
+        // Arguments are copies; results come back whole.
+        if (Consume(p) != 997 || p.X != 14) Fail(9);
+        if (Make(7, 8).Y != 8) Fail(10);
+        var made = Make(70000, -70000);
+        if (made.X != 70000 || made.Y != -70000) Fail(11);
+        if (Pick(true, made, p).X != 70000 || Pick(false, made, p).X != 14) Fail(12);
+        Make(1, 2);
+
+        // Nested structs, mixed field types and references.
+        var box = new Box { Min = new Position(2, 3), Max = new Position(10, 20), Layer = 200, Solid = true, Tags = new int[3] };
+        box.Tags[1] = 5;
+        if (box.Width != 8 || box.Layer != 200 || !box.Solid || box.Tags[1] != 5) Fail(13);
+        box.Shift(4);
+        if (box.Min.X != 6 || box.Max.X != 14 || box.Width != 8 || box.Min.Y != 3) Fail(14);
+        var grown = Grow(box, 5);
+        if (grown.Max.X != 19 || grown.Max.Y != 25 || box.Max.X != 14 || grown.Tags != box.Tags) Fail(15);
+        box.Max = box.Min;
+        if (box.Max.X != 6 || box.Max.Y != 3) Fail(16);
+
+        // Properties of a struct.
+        var counter = new Counter();
+        counter.Increment();
+        counter.Increment();
+        counter.Value += 5;
+        if (counter.Value != 7) Fail(17);
+
+        // Static fields.
+        origin.X = 5;
+        origin.Move(1, 1);
+        if (origin.X != 6 || origin.Y != 1) Fail(18);
+        origin = p;
+        p.X = 0;
+        if (origin.X != 14) Fail(19);
+        if (area.Width != 29 || area.Min.Y != 2) Fail(20);
+        area.Shift(-1);
+        if (area.Min.X != 0 || area.Max.X != 29) Fail(21);
+
+        // Struct fields of classes, inherited, and a virtual call with a struct argument.
+        var player = new Hero { Before = 11, After = 22, Lives = 3 };
+        player.Place = new Position(4, 5);
+        player.Place.X++;
+        player.Speed.Move(2, 3);
+        if (player.Before != 11 || player.After != 22 || player.Place.X != 5 || player.Place.Y != 5) Fail(22);
+        if (player.Speed.X != 2 || player.Speed.Y != 3 || player.Lives != 3) Fail(23);
+        var saved = player.Place;
+        player.Place.Y = 50;
+        if (saved.Y != 5) Fail(24);
+        Actor actor = player;
+        if (actor.Score(new Position(1, 6), 100) != 115) Fail(25);
+        if (new Actor().Score(new Position(1, 6), 100) != 101) Fail(26);
+
+        // A loop that accumulates in a struct.
+        var sum = new Position();
+        for (int i = 1; i <= 10; i++) sum += new Position(i, -i);
+        if (sum.X != 55 || sum.Y != -55) Fail(27);
+
+        // default clears a struct that already holds values, in a local and in an object.
+        sum = default;
+        if (sum.X != 0 || sum.Y != 0) Fail(28);
+        player.Place = default;
+        if (player.Place.X != 0 || player.Place.Y != 0 || player.After != 22) Fail(29);
+        box = new Box();
+        if (box.Min.X != 0 || box.Max.Y != 0 || box.Layer != 0 || box.Solid || box.Tags != null) Fail(30);
+
+        // Compound assignments on narrow fields keep the range of their type.
+        var flags = new Box();
+        flags.Layer += 250;
+        flags.Layer += 10;
+        flags.Frames = 65535;
+        flags.Frames++;
+        flags.Min.X += 7;
+        flags.Min.X *= 3;
+        if (flags.Layer != 4 || flags.Frames != 0 || flags.Min.X != 21) Fail(31);
+        area.Max.Y -= 50;
+        if (area.Max.Y != -10) Fail(32);
+
+        // Two branches that provide different struct addresses.
+        var left = new Position(1, 1);
+        var right = new Position(2, 2);
+        bool pickLeft = player.Lives == 3;
+        (pickLeft ? ref left : ref right).X = 70;
+        (!pickLeft ? ref left : ref right).Y = 80;
+        if (left.X != 70 || left.Y != 1 || right.X != 2 || right.Y != 80) Fail(33);
+
+        Bus.Write8(0x7f0000, 0xaa);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

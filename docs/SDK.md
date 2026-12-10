@@ -15,7 +15,7 @@ Public types belong to the `SuperNes` namespace. Coordinates and sizes are in pi
 | Timing | [GameClock](#gameclock), [FrameCadence](#framecadence) |
 | Audio | [Audio](#audio), [Music](#music) |
 | Hardware | [Hardware ownership](#hardware-ownership), [Bus](#bus), [MemoryView](#memoryview), [Dma](#dma), [Sdd1](#sdd1), [Spc7110](#spc7110), [Msu1](#msu1), [Registers](#registers) |
-| Compilation and execution | [Resources](#resources), [Packed files](#packed-files), [Attributes](#attributes), [Compilation](#compilation), [Memory](#memory), [Debugging in Mesen](#debugging-in-mesen) |
+| Compilation and execution | [Resources](#resources), [Packed files](#packed-files), [Attributes](#attributes), [Compilation](#compilation), [Structs](#structs), [Memory](#memory), [Debugging in Mesen](#debugging-in-mesen) |
 
 ## SnesConsole
 
@@ -1002,7 +1002,7 @@ int first = level.Read8(0);                        // -1 past the end
 | `bool Write8(int index, int value)` | Writes a byte; false outside the window or on a read-only window. |
 | `bool CopyTo(int index, MemoryView target, int targetIndex, int count)` | Copies count bytes, also inside one window: overlapping ranges are copied as through a buffer. False, with nothing copied, when a range leaves its window or the target is read-only. A count of 0 succeeds. |
 
-The window uses the integers of the current profile; it is a class, not a `Span<T>`. Passing views by reference, user structs and `Span<T>` would be separate work.
+The window uses the integers of the current profile; it is a class, not a `Span<T>`. Passing views by reference and `Span<T>` would be separate work.
 
 Measured in Mesen PAL on 256 sequential bytes of work RAM: a loop of `Bus.Read8` 14.5 ms, a loop of `MemoryView.Read8` 27.4 ms (the bounds checks double the cost), `CopyTo` 2.3 ms (a 65816 byte loop). `new MemoryView` costs 0.34 ms. For sequential work, copy the bytes into an array once, then read the array. The [test](../Tests/Storage/MemoryView.cs.txt) checks zero bytes, bank ends, overlapping copies both ways, read-only ROM and invalid addresses.
 
@@ -1328,6 +1328,27 @@ In the game's `.csproj` file, the following properties go in `<PropertyGroup>`. 
 | `SnesCartridge` | `Standard` | Chooses the cartridge profile. The list gives the memory maps, the coprocessors and the operations actually tested for each one. [Profiles and hardware coverage](HARDWARE-COVERAGE.md) |
 | `SnesCode` | Automatic selection | `MultiBank` forces the code to be placed over several banks. A single method must fit in 32 KB. |
 
+### Structs
+
+A `struct` declared in the game is a value: assigning it, passing it to a method or returning it copies its fields, and no memory is allocated on the heap.
+
+```csharp
+struct Position
+{
+    public int X, Y;
+    public Position(int x, int y) { X = x; Y = y; }
+    public void Move(int dx, int dy) { X += dx; Y += dy; }
+}
+
+var start = new Position(16, 32);
+var current = start;      // a copy: start keeps 16, 32
+current.Move(4, 0);
+```
+
+A struct can hold `int`, `bool`, `byte`, `ushort`, references (arrays, objects, strings) and other structs, up to 16 values in all. It can be a local variable, a parameter, a return value, a static field or a field of a class. Constructors, methods, properties and operators such as `+` or `==` work as in C#. Arrays of structs, `ref` and `out` parameters, interfaces and conversions to `object` are not available: use an array of a class, or one array per field.
+
+The compiler flattens the struct: each field takes the place of a separate `int` variable, in the frame of the method, in the static fields or inside the object. A field of a local or static struct is read and written like a variable. Measured in Mesen PAL, 100 additions to the two fields of a local struct take 3.73 ms, against 3.46 ms for two static `int` variables and 9.51 ms for the two fields of an object. A copy of a two-field struct takes 0.024 ms. 100 `new Position(i, y)` take 8.26 ms, against 13.34 ms for 100 objects, which also use up 800 bytes of heap. A call to a method of the struct, such as `Move`, passes the address of the struct and costs about as much as a method of an object. Games without a `struct` keep exactly the same code.
+
 ### Choosing between Standard and FastROM
 
 `Standard` is the default LoROM profile. Use it if the read speed supported by the cartridge is unknown. The optional `LoROM-FastROM` profile suits emulators that reproduce FastROM accesses, such as Mesen, and physical cartridges whose maker confirms FastROM support for the model used.
@@ -1362,7 +1383,7 @@ VS Code, Rider and Visual Studio underline the line and open the file when you c
 | --- | --- | --- |
 | `SNES010` | .NET function: `Console`, `Math`, `File`… | SDK tools, or a calculation written with an `if` |
 | `SNES011` | `float`, `double`, `decimal`, `long`, `ulong` | `int`, and [Subpixel](#subpixel) for fine movement |
-| `SNES012` | Type not available: `List<T>`, `Random`, `char`, `struct`, interface… | Fixed-size array, [GameRandom](#gamerandom), class, `virtual` method |
+| `SNES012` | Type not available: `List<T>`, `Random`, `char`, array of struct, interface… | Fixed-size array, [GameRandom](#gamerandom), class, `virtual` method |
 | `SNES013` | Lambda, `Func`, `Action`, event | Direct method call |
 | `SNES014` | `try`, `catch`, `finally`, `using` | Check error cases with `if` |
 | `SNES015` | Method that calls itself | `for` or `while` loop |

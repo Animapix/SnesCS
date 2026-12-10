@@ -12,7 +12,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     static readonly Dictionary<ushort, OpCode> Codes = typeof(OpCodes).GetFields()
         .Where(f => f.FieldType == typeof(OpCode)).Select(f => (OpCode)f.GetValue(null)!)
         .ToDictionary(op => (ushort)op.Value);
-    record Frame(int Base, int Args, MethodBody Body);
+    record Frame(int Base, int Args, MethodBody Body, Dictionary<int, int>? Structs = null, Dictionary<Type, int>? Temps = null);
     /// <summary>Addresses of the method frames, planned after a first translation. Static fields
     /// keep the first StaticBytes bytes.</summary>
     public sealed record FrameLayout(int StaticBytes, IReadOnlyDictionary<MethodBase, int> Bases, int DirectPageBytes);
@@ -72,7 +72,11 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     int StaticAddress(FieldInfo field)
     {
         if (!staticFields.TryGetValue(field, out int address))
+        {
             staticFields[field] = address = ReserveStatic();
+            // The other slots of a struct follow; the startup code clears them all.
+            for (int k = 1; k < Slots(field.FieldType); k++) clearedStatics.Add(ReserveStatic());
+        }
         return address;
     }
     int serial;
@@ -143,7 +147,10 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     {
         if (t == typeof(byte) || t == typeof(ushort)) return;
         if (t.IsArray && t.GetArrayRank() == 2 && IsPackedNumber(t.GetElementType()!)) return;
+        if (t.IsSZArray && IsStruct(t.GetElementType()!))
+            throw new ProfileException(ProfileCodes.Type, $"Array of struct not available on the Super NES yet: {t.GetElementType()!.Name}[]. Use an array of a class, or one array per field.");
         if (t.IsSZArray && !t.GetElementType()!.IsArray) { TypeCheck(t.GetElementType()!); return; }
+        if (AcceptStruct(t)) return;
         if (t == typeof(string) || t == typeof(int) || t == typeof(bool) || t == typeof(void)) return;
         if (t.IsClass && t.Assembly == assembly && !t.IsGenericType && !typeof(Delegate).IsAssignableFrom(t)
             && !t.IsExplicitLayout && t.GetMethod("Finalize",
@@ -176,7 +183,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         int start = nextFrame;
         if (frameLayout != null && !frameLayout.Bases.TryGetValue(m, out start))
             throw new InvalidOperationException($"The second translation found a new method: {m}");
-        var frame = new Frame(start, args, body);
+        Frame frame;
         // The native sprite-range writer uses the evaluation stack; the index pool
         // uses registers. Neither needs a static frame for arguments or locals.
         int size = 0;
@@ -185,6 +192,9 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             int locals = UsesNativeAreaTraversal(m) || UsesNativeTileLookup(m) ? 0 : body.LocalVariables.Count;
             size = 4 * (args + locals);
         }
+        var (structs, temps, structBytes) = size == 0 ? (new Dictionary<int, int>(), new Dictionary<Type, int>(), 0) : StructStorage(m, body, args, size);
+        size += structBytes;
+        frame = new Frame(start, args, body, structs, temps);
         nextFrame = Math.Max(nextFrame, start + size);
         if (!firstPass && nextFrame > FrameLimit) throw new NotSupportedException("Out of memory for method frames.");
         frameBytes.Add(m, size);
@@ -254,7 +264,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             if (!visiting.Add(m)) throw new SourceException(ProfileCodes.Recursion, "Recursive call outside the profile: a method cannot call itself, directly or through other methods.", m, -1);
             int below = calls[m].Select(StackBytes).DefaultIfEmpty().Max();
             visiting.Remove(m);
-            return lengths[m] = 4 * frames[m].Body.MaxStackSize + 8 + below;
+            return lengths[m] = 4 * Math.Max(frames[m].Body.MaxStackSize, stackSlots.GetValueOrDefault(m)) + 8 + below;
         }
         Stack = (StackBytes(main), Math.Min(4096, 0x2000 - nextFrame - 8));
         if (!firstPass && Stack.Used > Stack.Limit) throw new NotSupportedException("Not enough hardware stack.");
@@ -410,7 +420,8 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                     Hex(value), Hex(value + 2), Hex(value + 1));
             TypeCheck(field.FieldType);
             TypeCheck(field.DeclaringType!);
-            int offset = 4 * Array.IndexOf(Fields(field.DeclaringType!), field);
+            if (IsStruct(field.FieldType)) return false;
+            int offset = FieldOffset(field);
             if (offset < 0) throw new NotSupportedException(field.Name);
             if (field.FieldType.IsSZArray && TryReadVector(il, r, targets, pos + 5, method, value, offset))
                 return true;
@@ -492,7 +503,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         {
             var vector = getter.Module.ResolveField(BitConverter.ToInt32(getterIl, 2))!;
             if (vector.FieldType != typeof(int[])) return false;
-            field = 4 * Array.IndexOf(Fields(getter.DeclaringType!), vector);
+            field = FieldOffset(vector);
             if (field < 0) return false;
             bytes = 4;
             end = pos + 5;
@@ -651,8 +662,16 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         var il = f.Body.GetILAsByteArray()!;
         var targets = BranchTargets(il, f.Body.LocalVariables.Count, out _);
         var zero = LocalsNeedingZero(il, f.Body.LocalVariables.Count);
+        StructFlow? structFlow = null;
+        if (UsesStructs)
+        {
+            structFlow = StructStacks(m, f.Body);
+            stackSlots[m] = structFlow.MaxSlots;
+        }
         for (int i = 0; i < f.Body.LocalVariables.Count; i++)
-            if (zero.Contains(i))
+            if (zero.Contains(i) && f.Structs != null && f.Structs.TryGetValue(f.Args + i, out int rel))
+                for (int b = 0; b < 4 * Slots(f.Body.LocalVariables[i].LocalType); b += 2) Code($"stz {Hex(f.Base + rel + b)}");
+            else if (zero.Contains(i))
                 Code($"stz {Hex(f.Base + 4*(f.Args+i))}|stz {Hex(f.Base + 4*(f.Args+i)+2)}");
         using var r = new BinaryReader(new MemoryStream(il));
         while (r.BaseStream.Position < r.BaseStream.Length)
@@ -669,6 +688,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             int Index() => n.EndsWith(".s") ? r.ReadByte() : char.IsDigit(n[^1]) ? n[^1]-'0' : r.ReadUInt16();
             try
             {
+                if (structFlow != null && TryStruct(n, il, r, m, f, structFlow, (int)offset)) continue;
                 if (n.StartsWith("ldc.i4"))
                 {
                     int value = n switch { "ldc.i4" => r.ReadInt32(), "ldc.i4.s" => r.ReadSByte(),
@@ -698,7 +718,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                     var field = m.Module.ResolveField(r.ReadInt32())!;
                     TypeCheck(field.FieldType);
                     TypeCheck(field.DeclaringType!);
-                    int at = 4*Array.IndexOf(Fields(field.DeclaringType!), field);
+                    int at = FieldOffset(field);
                     if (at < 0) throw new NotSupportedException(field.Name);
                     string Addr(int delta) => "$" + (0x7e0000 + at + delta).ToString("x6") + ",x";
                     if (n == "stfld") Store(0);
@@ -944,7 +964,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (vector ? args.Length != 1 || args[0].ParameterType != typeof(int) : args.Length != 0) return false;
         var field = info.Module.ResolveField(BitConverter.ToInt32(il!, 2))!;
         if (field.FieldType != (vector ? typeof(int[]) : typeof(int))) return false;
-        int offset = 4 * Array.IndexOf(Fields(field.DeclaringType!), field);
+        int offset = FieldOffset(field);
         if (offset < 0) return false;
         TypeCheck(info.DeclaringType!);
         InitializeType(info.DeclaringType!, caller);
@@ -1143,7 +1163,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         }
         if (opcode=="callvirt" && target is MethodInfo { IsVirtual:true } slot)
         {
-            int receiverOffset=1+4*slot.GetParameters().Length;
+            int receiverOffset=1+4*slot.GetParameters().Sum(p=>Slots(p.ParameterType));
             if(receiverOffset>255) throw new NotSupportedException("Too many parameters for a virtual call.");
             Code($"lda {"$"+receiverOffset.ToString("x2")},s"); Require("bne");
             Code("sec|sbc #$0004|tax|lda.l $7e0000,x");
@@ -1167,7 +1187,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (opcode is "call" or "callvirt" && AccessorField(target, true) is FieldInfo written)
         {
             TypeCheck(written.FieldType);
-            int offset = 4 * Array.IndexOf(Fields(written.DeclaringType!), written);
+            int offset = FieldOffset(written);
             Store(0); Reference();
             Code($"lda $00|sta.l ${0x7e0000 + offset:x6},x|lda $02|sta.l ${0x7e0002 + offset:x6},x");
             return;
@@ -1183,13 +1203,13 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             return;
         }
         bool create = opcode == "newobj";
-        for (int i = f.Args-1; i >= (create ? 1 : 0); i--) Store(f.Base + 4*i);
+        for (int i = f.Args-1; i >= (create ? 1 : 0); i--) StoreArgument(f, target, i);
         if (create)
         {
             var fields = Fields(target.DeclaringType);
             foreach (var field in fields) TypeCheck(field.FieldType);
             bool tagged=HasTag(target.DeclaringType);
-            int size = Math.Max(4, checked(fields.Length * 4))+(tagged?4:0);
+            int size = Math.Max(4, ObjectBytes(target.DeclaringType))+(tagged?4:0);
             if (size > 0xdffc) throw new NotSupportedException("Object too large.");
             Code($"lda $0004|tax|clc|adc #{Hex(size)}");
             Require("bcc");
@@ -1203,7 +1223,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             Code($"lda {Hex(f.Base)}|sec|sbc #$0004|tax|lda #{Hex(Tag(target.DeclaringType))}|sta.l $7e0000,x");
         if (opcode == "callvirt") { Code("lda " + Hex(f.Base)); Require("bne"); }
         Code("jsr " + Name(target));
-        if (Result(target)) Load(0);
+        if (Result(target)) LoadResult(target);
     }
     void Intrinsic(MethodBase method)
     {
