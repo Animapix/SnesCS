@@ -52,8 +52,87 @@ sealed partial class Translator
         Code($"bra {loop}|{done}:");
     }
 
+    static bool ScratchValue((bool Literal, int Value) value) => !value.Literal && value.Value < 0x20;
+
+    // An element access whose array and index are still waiting at the given depth below the top: variables,
+    // or a constant index. Removes them and gives their operands, so the access reads them where they are
+    // instead of going through the stack.
+    bool TakeElementOperands(int depth, out (string Array, int ArrayAddress, string Low, string? High) element)
+    {
+        element = default;
+        if (waiting.Count < depth + 2) return false;
+        var array = waiting[^(depth + 2)];
+        var index = waiting[^(depth + 1)];
+        if (array.Literal || ScratchValue(array) || ScratchValue(index)) return false;
+        if (index.Literal && (uint)index.Value > 0xffff) return false;
+        for (int k = 1; k <= depth; k++) if (ScratchValue(waiting[^k])) return false;
+        element = (Hex(array.Value), array.Value, index.Literal ? "#" + Hex(index.Value) : Hex(index.Value),
+            index.Literal ? null : Hex(index.Value + 2));
+        waiting.RemoveRange(waiting.Count - depth - 2, 2);
+        return true;
+    }
+
+    // Checks the array and the index, then leaves X on the element: its data starts at $7e0004,x.
+    // The stride is 1, 2 or 4 bytes, or 4 bytes per slot of a struct.
+    void ElementAt((string Array, int ArrayAddress, string Low, string? High) element, int stride)
+    {
+        Code($"ldx {element.Array}"); Require("bne");
+        if (element.High != null) { Code($"lda {element.High}"); Require("beq"); }
+        Code($"lda {element.Low}|cmp.l $7e0000,x"); Require("bcc");
+        if (stride <= 4)
+        {
+            if (stride >= 2) Code("asl");
+            if (stride == 4) Code("asl");
+        }
+        else
+        {
+            // index * slots by shifts and additions, then * 4. The allocation has checked that it fits.
+            string bits = Convert.ToString(stride / 4, 2);
+            if (bits.Contains('1', StringComparison.Ordinal) && bits.LastIndexOf('1') > 0) Code("sta $0008");
+            for (int i = 1; i < bits.Length; i++) Code(bits[i] == '1' ? "asl|clc|adc $0008" : "asl");
+            Code("asl|asl");
+        }
+        Code("stx $000a|clc|adc $000a|tax");
+    }
+
+    static (string Low, string High) Operand((bool Literal, int Value) value) => value.Literal
+        ? ("#" + Hex(value.Value & 65535), "#" + Hex((int)((uint)value.Value >> 16)))
+        : (Hex(value.Value), Hex(value.Value + 2));
+
     void ArrayAccess(int bytes, bool rectangular, bool write, bool addressOnly = false)
     {
+        if (!rectangular)
+        {
+            (bool Literal, int Value)? value = null;
+            if (write && waiting.Count >= 3 && !ScratchValue(waiting[^1]))
+            {
+                value = waiting[^1];
+                waiting.RemoveAt(waiting.Count - 1);
+            }
+            if ((!write || value != null) && TakeElementOperands(0, out var element))
+            {
+                ElementAt(element, bytes);
+                if (addressOnly) Code("lda #$007e|pha|txa|clc|adc #$0004|pha");
+                else if (write)
+                {
+                    var (valueLow, valueHigh) = Operand(value!.Value);
+                    if (bytes == 1)
+                        Code(value.Value.Literal ? $"sep #$20|lda #${value.Value.Value & 255:x2}|sta.l $7e0004,x|rep #$20"
+                            : $"sep #$20|lda {valueLow}|sta.l $7e0004,x|rep #$20");
+                    else Code($"lda {valueLow}|sta.l $7e0004,x");
+                    if (bytes == 4) Code($"lda {valueHigh}|sta.l $7e0006,x");
+                }
+                else
+                {
+                    Code(bytes == 4 ? "lda.l $7e0006,x|pha" : "lda #$0000|pha");
+                    Code("lda.l $7e0004,x");
+                    if (bytes == 1) Code("and #$00ff");
+                    Code("pha");
+                }
+                return;
+            }
+            if (value != null) waiting.Add(value.Value);
+        }
         if (write) Store(12);
         if (rectangular)
         {

@@ -112,7 +112,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         }
     }
     /// <summary>Places a label after pushing the waiting values.</summary>
-    void Place(string label) { Settle(); rom.Label(label); }
+    void Place(string label) { Settle(); elementCache = null; xHolds = null; rom.Label(label); }
     void Code(string instructions)
     {
         Settle();
@@ -123,6 +123,9 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         foreach(string instruction in instructions.Split('|'))
         {
             string line=instruction;
+            WatchElementCache(line, lastLines.Previous, lastLines.BeforePrevious);
+            WatchX(line, line.EndsWith(':') && lastLines.Previous.StartsWith("jmp ") && lastLines.BeforePrevious.EndsWith(" " + line[..^1]));
+            lastLines = (line, lastLines.Previous);
             if(parent.MultiBank && rom!=parent)
             {
                 if(line=="rts") line="rtl";
@@ -137,6 +140,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             rom.Queue(line);
         }
     }
+    (string Previous, string BeforePrevious) lastLines = ("", "");
     string Fresh() => "internal_" + serial++;
     void Require(string condition, string destination = "fault")
     {
@@ -524,6 +528,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (bytes >= 2) Code("asl");
         if (bytes == 4) Code("asl");
         Code($"clc|adc {array}|tax");
+        if (il[pos] == 0x9a && field < 0 && TryInPlaceObjectField(il, r, targets, method, frame, end)) return true;
         if (bytes == 4 && TryScalarTail(il, r, targets, method, end, "$7e0004,x", "$7e0006,x", "$7e0005,x"))
             return true;
         Code(bytes == 4 ? "lda.l $7e0006,x|pha" : "pea $0000");
@@ -688,7 +693,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             int Index() => n.EndsWith(".s") ? r.ReadByte() : char.IsDigit(n[^1]) ? n[^1]-'0' : r.ReadUInt16();
             try
             {
-                if (structFlow != null && TryStruct(n, il, r, m, f, structFlow, (int)offset)) continue;
+                if (structFlow != null && TryStruct(n, il, r, m, f, structFlow, (int)offset, targets)) continue;
                 if (n.StartsWith("ldc.i4"))
                 {
                     int value = n switch { "ldc.i4" => r.ReadInt32(), "ldc.i4.s" => r.ReadSByte(),
@@ -778,6 +783,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                     case "ldelema":
                         var item = m.Module.ResolveType(r.ReadInt32())!;
                         TypeCheck(item);
+                        if (item == typeof(int) && TryInPlaceElement(il, r, targets, f)) break;
                         ArrayAccess(ElementBytes(item), false, false, addressOnly: true);
                         break;
                     case "ldind.u1": case "ldind.u2": case "ldind.i4":

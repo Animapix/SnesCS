@@ -155,6 +155,9 @@ sealed partial class Translator
         // Each hidden address: a WRAM word that holds its base at run time (-1: none), plus an offset.
         public readonly Dictionary<int, (int Cell, int Offset)> Addresses = [];
         public int MaxSlots;
+        // Arguments and locals whose address reaches the stack: (argument, number). Writes through such an
+        // address are not seen, so an element address computed from them is not kept.
+        public readonly HashSet<(bool Argument, int Number)> Escaped = [];
     }
 
     /// <summary>For each instruction, the IL stack before it, deepest first: the struct type of each
@@ -284,6 +287,14 @@ sealed partial class Translator
                 name == "ldflda" && flow.Receivers.TryGetValue(offset, out int source) && flow.Hidden.Contains(source))
                 flow.Hidden.Add(offset);
         }
+        foreach (var (offset, op, _) in steps)
+        {
+            string name = op.Name!;
+            if (flow.Hidden.Contains(offset) || !(name.StartsWith("ldloca") || name.StartsWith("ldarga"))) continue;
+            int operand = offset + (op.Size);
+            int number = name.EndsWith(".s") ? il[operand] : BitConverter.ToUInt16(il, operand);
+            flow.Escaped.Add((name.StartsWith("ldarga"), number));
+        }
         return flow;
     }
 
@@ -291,7 +302,7 @@ sealed partial class Translator
 
     /// <summary>Translates an instruction that reads, writes or moves a struct, or the address of one.
     /// Returns false for the other instructions, without reading their operand.</summary>
-    bool TryStruct(string n, byte[] il, BinaryReader r, MethodBase m, Frame f, StructFlow flow, int at)
+    bool TryStruct(string n, byte[] il, BinaryReader r, MethodBase m, Frame f, StructFlow flow, int at, HashSet<int> targets)
     {
         int operand = (int)r.BaseStream.Position;
         var stack = flow.Stacks.GetValueOrDefault(at);
@@ -339,6 +350,8 @@ sealed partial class Translator
                         else if (cell >= 0) Code($"lda #$007e|pha|lda {Hex(cell)}|clc|adc #{Hex(known + offset)}|pha");
                         else Constant(0x7e0000 + known + offset);
                     }
+                    else if (n == "ldfld" && field.FieldType == typeof(int) &&
+                        TryInPlaceHidden(il, r, targets, f, flow, at, cell, known + offset, BitConverter.ToInt32(il, operand))) return true;
                     else if (n == "ldfld") LoadAt(cell, known + offset, slots);
                     else StoreAt(cell, known + offset, slots);
                 }
@@ -473,6 +486,17 @@ sealed partial class Translator
                 TypeCheck(type);
                 int slots = Slots(type);
                 if (n == "newarr") AllocateStructArray(4 * slots);
+                else if (n == "stelem" && TakeElementOperands(slots, out var written))
+                {
+                    var values = waiting.GetRange(waiting.Count - slots, slots);
+                    waiting.RemoveRange(waiting.Count - slots, slots);
+                    ElementAt(written, 4 * slots);
+                    for (int k = 0; k < slots; k++)
+                    {
+                        var (low, high) = Operand(values[k]);
+                        Code($"lda {low}|sta.l ${0x7e0004 + 4 * k:x6},x|lda {high}|sta.l ${0x7e0006 + 4 * k:x6},x");
+                    }
+                }
                 else if (n == "stelem")
                 {
                     StructElement(4 * slots, slots);
@@ -482,15 +506,33 @@ sealed partial class Translator
                 }
                 else
                 {
-                    StructElement(0, slots);
-                    DropSlots(2);
-                    // A hidden element address stays in its WRAM word for the uses that follow.
-                    if (hidden)
+                    bool direct = TakeElementOperands(0, out var element);
+                    int word = n == "ldelema" ? Storage(-1 - at) : -1;
+                    // The same element of the same array, whose address is still in a word: no new check.
+                    if (direct && hidden && elementCache is var (cachedArray, cachedIndex, cachedSlots, cachedWord) &&
+                        cachedArray == element.Array && cachedIndex == element.Low && cachedSlots == slots)
                     {
-                        int word = Storage(-1 - at);
-                        Code($"txa|clc|adc #$0004|sta {Hex(word)}");
-                        flow.Addresses[at] = (word, 0);
+                        flow.Addresses[at] = (cachedWord, 4);
+                        r.BaseStream.Position = operand + 4;
+                        return true;
                     }
+                    if (direct) ElementAt(element, 4 * slots);
+                    else { StructElement(0, slots); DropSlots(2); }
+                    if (word >= 0)
+                    {
+                        Code($"stx {Hex(word)}");
+                        // Valid until a label or a write to the array or index variable.
+                        bool Kept(int address)
+                        {
+                            int number = (address - f.Base) / 4;
+                            if (address < f.Base || number >= f.Args + f.Body.LocalVariables.Count || (address - f.Base) % 4 != 0) return false;
+                            return !flow.Escaped.Contains(number < f.Args ? (true, number) : (false, number - f.Args));
+                        }
+                        elementCache = direct && Kept(element.ArrayAddress) && (element.High == null || Kept(Convert.ToInt32(element.Low[1..], 16)))
+                            ? (element.Array, element.Low, slots, word) : null;
+                    }
+                    // A hidden element address stays in its WRAM word for the uses that follow.
+                    if (hidden) flow.Addresses[at] = (word, 4);
                     else if (n == "ldelema") Code("lda #$007e|pha|txa|clc|adc #$0004|pha");
                     else
                         for (int k = 0; k < slots; k++)
@@ -510,6 +552,8 @@ sealed partial class Translator
             case "dup" when known >= 0:
                 return true;
             // Each field of a struct takes a whole slot, already in the range of its type.
+            case "ldind.i4" when known >= 0 && TryInPlaceHidden(il, r, targets, f, flow, at, cell, known, 0):
+                return true;
             case "ldind.i4" or "ldind.u1" or "ldind.u2" when known >= 0:
                 LoadAt(cell, known, 1);
                 return true;
@@ -541,7 +585,7 @@ sealed partial class Translator
     void LoadAt(int cell, int offset, int slots)
     {
         if (cell < 0) { LoadStruct(offset, slots); return; }
-        Code($"ldx {Hex(cell)}");
+        LoadX(Hex(cell));
         for (int k = 0; k < slots; k++)
             Code($"lda.l ${0x7e0002 + offset + 4 * k:x6},x|pha|lda.l ${0x7e0000 + offset + 4 * k:x6},x|pha");
     }
@@ -554,10 +598,11 @@ sealed partial class Translator
             waiting.RemoveAt(waiting.Count - 1);
             string low = literal ? "#" + Hex(value & 65535) : Hex(value);
             string high = literal ? "#" + Hex((int)((uint)value >> 16)) : Hex(value + 2);
-            Code($"ldx {Hex(cell)}|lda {low}|sta.l ${0x7e0000 + offset:x6},x|lda {high}|sta.l ${0x7e0002 + offset:x6},x");
+            LoadX(Hex(cell));
+            Code($"lda {low}|sta.l ${0x7e0000 + offset:x6},x|lda {high}|sta.l ${0x7e0002 + offset:x6},x");
             return;
         }
-        Code($"ldx {Hex(cell)}");
+        LoadX(Hex(cell));
         for (int k = slots - 1; k >= 0; k--)
             Code($"pla|sta.l ${0x7e0000 + offset + 4 * k:x6},x|pla|sta.l ${0x7e0002 + offset + 4 * k:x6},x");
     }
@@ -568,8 +613,59 @@ sealed partial class Translator
             for (int k = 0; k < slots; k++) { Constant(0); Store(offset + 4 * k); }
             return;
         }
-        Code($"ldx {Hex(cell)}|lda #$0000");
+        LoadX(Hex(cell));
+        Code("lda #$0000");
         for (int i = 0; i < 4 * slots; i += 2) Code($"sta.l ${0x7e0000 + offset + i:x6},x");
+    }
+
+    // The last element address kept in a word: array and index operands, slots, word.
+    (string Array, string Index, int Slots, int Word)? elementCache;
+
+    // The variable that X holds, when the code since it was loaded or stored has not changed X or it.
+    string? xHolds;
+    void LoadX(string operand)
+    {
+        Settle();
+        if (xHolds != operand) Code($"ldx {operand}");
+    }
+    void WatchX(string line, bool requireLabel)
+    {
+        if (line.EndsWith(':')) { if (!requireLabel) xHolds = null; return; }
+        int space = line.IndexOf(' ');
+        string mnemonic = space < 0 ? line : line[..space], target = space < 0 ? "" : line[(space + 1)..];
+        bool variable = target.StartsWith('$') && !target.Contains(',');
+        if (mnemonic is "stx" or "ldx" && variable) { xHolds = target; return; }
+        if (mnemonic is "ldx" or "tax" or "tsx" or "tyx" or "inx" or "dex" or "plx" or "jsr" or "jsl" or
+            "rep" or "sep" or "mvn" or "mvp" or "brk" or "cop") { xHolds = null; return; }
+        if (xHolds != null && variable && mnemonic is "sta" or "sty" or "stz" or "inc" or "dec" or "asl" or "lsr" or "rol" or
+            "ror" or "tsb" or "trb")
+        {
+            int written = Convert.ToInt32(target[1..], 16), held = Convert.ToInt32(xHolds[1..], 16);
+            if (written >= held - 1 && written <= held + 1) xHolds = null;
+        }
+    }
+
+    // A write to the array or index variable, or a label that a branch can reach, ends the cache.
+    void WatchElementCache(string line, string previous, string beforePrevious)
+    {
+        if (elementCache is not var (array, index, _, _)) return;
+        if (line.EndsWith(':'))
+        {
+            // Require: "bxx ok", "jmp destination", "ok:". Only the branch above reaches ok.
+            string label = line[..^1];
+            if (!(previous.StartsWith("jmp ") && beforePrevious.EndsWith(" " + label))) elementCache = null;
+            return;
+        }
+        int space = line.IndexOf(' ');
+        if (space < 0) return;
+        string mnemonic = line[..space], target = line[(space + 1)..];
+        if (mnemonic is not ("sta" or "stx" or "sty" or "stz" or "inc" or "dec" or "asl" or "lsr" or "rol" or "ror" or "tsb" or "trb")) return;
+        if (!target.StartsWith('$') || target.Contains(',')) return;
+        int written;
+        try { written = Convert.ToInt32(target[1..], 16); } catch (FormatException) { return; }
+        bool Hits(string operand) => operand.StartsWith('$') && Convert.ToInt32(operand[1..], 16) is int at &&
+            written >= at - 1 && written <= at + 3;
+        if (Hits(array) || Hits(index)) elementCache = null;
     }
 
     // A struct array: the element count, a zero word, then the elements, cleared.

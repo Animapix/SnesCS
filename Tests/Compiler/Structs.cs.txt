@@ -229,6 +229,42 @@ static class Game
         points[2] = default;
         if (points[2].X != 0 || points[2].Y != 0 || points[3].X != 31) Fail(43);
 
+        // In-place updates and kept element addresses.
+        var counts = new int[4];
+        int step = 70000, at = 2;
+        counts[at] += step;
+        counts[at] -= 5;
+        counts[3] += -1;
+        counts[at] += counts[3];
+        if (counts[2] != 69994 || counts[3] != -1 || counts[1] != 0) Fail(44);
+        var actors = new Actor[3];
+        for (int i = 0; i < actors.Length; i++) actors[i] = new Actor();
+        actors[1].After += step;
+        actors[1].After -= 3;
+        actors[1].Before -= -2;
+        if (actors[1].After != 69997 || actors[1].Before != 2 || actors[0].After != 0) Fail(45);
+        int k = 1;
+        points[k].X += 1;
+        k++;
+        points[k].X += 1;
+        if (points[1].X != -69999 || points[2].X != 1) Fail(46);
+        var other = new Position[3];
+        var current = points;
+        current[k].Y += 3;
+        current = other;
+        current[k].Y += 4;
+        if (points[2].Y != 3 || other[2].Y != 4) Fail(47);
+        points[k].X += 10;
+        k = 3;
+        points[k].X += 100;
+        if (points[2].X != 11 || points[3].X != 131) Fail(48);
+        for (int i = 0; i < 3; i++) { points[i].Y += i; if (i == 1) i++; points[i].Y += 1; }
+        if (points[0].Y != 1 || points[1].Y != 8 || points[2].Y != 4 || points[3].Y != -2) Fail(49);
+        k = 0;
+        points[k].Y += 1;
+        while (k < 2) { points[k].Y += 1; k++; }
+        if (points[0].Y != 3 || points[1].Y != 9 || points[2].Y != 4) Fail(50);
+
         Bus.Write8(0x7f0000, 0xaa);
         while (true) SnesConsole.WaitForFrame();
     }
