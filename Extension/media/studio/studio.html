@@ -562,7 +562,7 @@
             </div>
           </div>
           <div class="section spread">
-            <span class="hint">SnesCS · 7 music voices + 1 sound effect</span
+            <span class="hint" id="aram"></span
             ><span class="actions"
               ><button id="midi">↓ Export MIDI</button
               ><button class="primary" id="snes">↓ Export for SnesCS</button></span
@@ -1078,7 +1078,28 @@
         oct = clamp(Math.floor((first?.pitch ?? ins().root) / 12) - 1, 0, 7);
         render();
       }
+      // Audio memory the instruments of the music take in the game: 9 bytes per block
+      // of 16 samples after BRR compression, as the compiler counts them. The console
+      // has 64 KB; without echo, 63,671 bytes remain for all the WAVs of the game.
+      const AUDIO_RAM = 63671;
+      function audioBytes() {
+        let bytes = 0;
+        for (const id of new Set(p.tracks)) {
+          const s = consoleSample(p.instruments[id]);
+          bytes += Math.ceil(s.pcm.length / 16) * 9;
+        }
+        return bytes;
+      }
+      const kb = (bytes) => (bytes / 1024).toFixed(1) + " KB";
+      function memory() {
+        const bytes = audioBytes(),
+          el = $("aram");
+        el.textContent = "Instruments: " + kb(bytes) + " of audio memory, out of " + kb(AUDIO_RAM);
+        el.title = "The console's audio memory is shared by the music and the sound effects of the whole game. Shorter samples take less.";
+        el.style.color = bytes > AUDIO_RAM ? "var(--vscode-errorForeground, #f14c4c)" : bytes > AUDIO_RAM * 0.75 ? "var(--warn)" : "";
+      }
       function budget() {
+        memory();
         let max = peak(events()),
           el = $("budget");
         el.classList.toggle("warn", max > 7);
@@ -1248,6 +1269,7 @@
           }
         }
         $("duration").textContent = i.length + " ms";
+        memory();
       }
       function editor() {
         let i = ins();
@@ -1796,6 +1818,8 @@
           const s = peak(ev, 7);
           return { error: "Bar " + (1 + Math.floor(s / 16)) + ", step " + (1 + (s % 16)) + ": SnesCS plays at most 7 notes at once. Shorten or move a note." };
         }
+        if (audioBytes() > AUDIO_RAM)
+          return { error: "The instruments take " + kb(audioBytes()) + " of audio memory, more than the " + kb(AUDIO_RAM) + " of the console. Shorten their samples (Sample length) or share instruments between tracks." };
         for (const n of ev) {
           const i = p.instruments[p.tracks[n.track]];
           if (n.pitch - i.root > 24)

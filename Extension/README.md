@@ -118,6 +118,8 @@ Music.Update();                        // in the game loop, after SnesConsole.Wa
 
 The studio refuses to export a music with more than 7 notes at once, or a note more than two octaves above the root note of its instrument: the console cannot play them.
 
+Under the sequencer, the studio shows how much of the console's audio memory the instruments take, and refuses to export when they do not fit. That memory, about 62 KB, is shared with the sound effects of the game.
+
 **What you hear is the game.** The studio plays the samples exactly as the game gets them, after the BRR compression of the SnesCS compiler, and ends notes as the console does, in 8 ms. The release only shapes the end of a sound played once and of a sound effect. The remaining difference is small: the console smooths the sound a little when it changes its pitch. **Sound effect to the game** saves the sound of the selected instrument in the `Sounds` folder of your game, for example `Sounds/Coin.wav`, played with `Audio.Play("Sounds/Coin.wav")`. Click it again after changing the sound. If a WAV of the same name that the studio did not make is already there, the studio asks before replacing it. See the [audio page](https://github.com/Animapix/SnesCS/blob/main/docs/sdk/audio.md) of the SDK reference.
 
 ## Export my game

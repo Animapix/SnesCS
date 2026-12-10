@@ -293,6 +293,17 @@ test('the studio hears the BRR compression of the compiler', () => {
   assert.match(script, /const KEY_OFF = 0\.008;/);
 });
 
+test('the studio counts audio memory as the compiler lays it out', () => {
+  const compiler = fs.readFileSync(path.join(__dirname, '..', '..', 'Compiler', 'Resources', 'AudioCompiler.cs'), 'utf8');
+  // Samples start after the driver page and the DSP directory ($0200 + $500), end below
+  // the IPL window ($FFC0) without echo, after the 9-byte built-in instrument.
+  assert.match(compiler, /new byte\[0x500\]/);
+  assert.match(compiler, /steps == 0 \? 0xffc0/);
+  const script = /<script>([\s\S]*)<\/script>/.exec(studioPage)[1];
+  assert.strictEqual(Number(/const AUDIO_RAM = (\d+);/.exec(script)[1]), 0xffc0 - 0x700 - 9);
+  assert.match(script, /Math\.ceil\(s\.pcm\.length \/ 16\) \* 9/);
+});
+
 test('a MIDI the studio exported opens again as the same project', () => {
   const project = songProject();
   const midi = studioMidi(project);
