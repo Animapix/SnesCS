@@ -535,7 +535,8 @@ test('the guide steps match the walkthrough, each with its done twin', () => {
 test('a step just done names the next step still to do', () => {
   assert.deepStrictEqual(celebration('dotnet', {}), { text: '✅ .NET 10 is installed! Next step: install a Super NES emulator.', button: 'Next step', next: 'emulator' });
   assert.strictEqual(celebration('dotnet', { emulator: true }).next, 'newGame', 'an emulator already found is skipped');
-  const last = celebration('error', { dotnet: true, emulator: true, newGame: true, play: true });
+  assert.deepStrictEqual(celebration('error', { dotnet: true, emulator: true, newGame: true, play: true }).next, 'music');
+  const last = celebration('music', { dotnet: true, emulator: true, newGame: true, play: true, error: true });
   assert.strictEqual(last.next, null);
   assert.match(last.text, /finished the Get started guide/);
   assert.strictEqual(nextStep({ dotnet: true }).id, 'emulator');

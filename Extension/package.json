@@ -402,7 +402,7 @@
           {
             "id": "errorDone",
             "title": "You know how to read an error",
-            "description": "Done! You finished the guide. When a line is underlined, hover over it and click \"Why?\".\nThe SnesCS panel, on the left, keeps the Play button, the region and the cartridge budget at hand.\n[Open the SDK reference](https://github.com/Animapix/SnesCS/blob/main/docs/SDK.md)",
+            "description": "Done! When a line is underlined, hover over it and click \"Why?\".\nNext step: add music to your game.",
             "when": "snescs.errorExplained",
             "media": {
               "image": "media/walkthrough/done.svg",
@@ -410,6 +410,31 @@
             },
             "completionEvents": [
               "onContext:snescs.errorExplained"
+            ]
+          },
+          {
+            "id": "music",
+            "title": "Add music to your game",
+            "description": "StudioSNES, the music studio of the extension, composes music made for the Super NES and exports it to your game in one click.\n[Create a music](command:snescs.newMusic)\nPlace a few notes, click ▶ Play to listen, then click Export to the game.",
+            "media": {
+              "markdown": "media/walkthrough/music.md"
+            },
+            "completionEvents": [
+              "onContext:snescs.musicExported"
+            ],
+            "when": "!snescs.musicExported"
+          },
+          {
+            "id": "musicDone",
+            "title": "Your game has music",
+            "description": "Done! The music is in the Music folder of your game, with its instruments. Each Ctrl+S in the studio exports it again.\nYou finished the guide. The SnesCS panel, on the left, keeps the Play button, the cartridge budget and your musics at hand.\n[Open the SDK reference](https://github.com/Animapix/SnesCS/blob/main/docs/SDK.md)",
+            "when": "snescs.musicExported",
+            "media": {
+              "image": "media/walkthrough/done.svg",
+              "altText": "A big green check mark: this step is done."
+            },
+            "completionEvents": [
+              "onContext:snescs.musicExported"
             ]
           }
         ]

@@ -23,7 +23,7 @@ const wait = async (condition, what, ms = 15000) => {
 };
 
 exports.run = async function () {
-  const { studio, view } = await vscode.extensions.getExtension('animapix.snescs').activate();
+  const { studio, view, setup } = await vscode.extensions.getExtension('animapix.snescs').activate();
   const project = (await vscode.workspace.findFiles('*.csproj'))[0].fsPath;
   const folder = path.dirname(project);
   fs.rmSync(path.join(folder, 'Music'), { recursive: true, force: true });
@@ -110,6 +110,7 @@ exports.run = async function () {
   assert.ok(loop && loop.start % 16 === 0 && (loop.end + 1) % 16 === 0 && loop.end === loop.samples - 1, 'the flute loop is not on BRR blocks');
   assert.strictEqual(loopOf('Moon-Bass.wav'), null);
   assert.ok(view.state().music.find(m => m.name === 'Moon').exported, 'the panel does not show the music as exported');
+  assert.strictEqual(setup.status().steps.music, true, 'exporting a music did not tick the guide step');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 
   // Round trip: without its project, the MIDI is listed, and opening it brings the project back.

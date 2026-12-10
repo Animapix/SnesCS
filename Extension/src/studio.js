@@ -15,8 +15,9 @@ const VIEW_TYPE = 'snescs.studio';
 const sessions = new Map();
 
 class StudioEditor {
-  constructor(context) {
+  constructor(context, onExport) {
     this.context = context;
+    this.onExport = onExport;
   }
 
   resolveCustomTextEditor(document, panel) {
@@ -68,6 +69,7 @@ class StudioEditor {
         } else if (message.type === 'exportForSnes' && Array.isArray(message.files)) {
           await exportForSnes(document, panel, message.files);
           session.exports++;
+          if (this.onExport) this.onExport();
         } else if (message.type === 'exportSound' && typeof message.data === 'string') {
           if (await exportSound(document, panel, message)) session.sounds++; else session.kept++;
         } else if (message.type === 'export') {
@@ -223,8 +225,9 @@ async function openInStudio(file) {
   return target;
 }
 
-function register(context) {
-  return vscode.window.registerCustomEditorProvider(VIEW_TYPE, new StudioEditor(context), {
+/** `onExport` runs after each export of a music to the game (it ticks the guide step). */
+function register(context, onExport) {
+  return vscode.window.registerCustomEditorProvider(VIEW_TYPE, new StudioEditor(context, onExport), {
     webviewOptions: { retainContextWhenHidden: true },
     supportsMultipleEditorsPerDocument: false,
   });

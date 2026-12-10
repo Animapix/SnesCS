@@ -9,6 +9,7 @@ const STEPS = [
   { id: 'newGame', done: 'Your game is open', todo: 'create your first game' },
   { id: 'play', done: 'Your game runs', todo: 'run your game' },
   { id: 'error', done: 'You know how to read an error', todo: 'understand an error' },
+  { id: 'music', done: 'Your game has music', todo: 'add music to your game' },
 ];
 
 /** The first step not done yet, or null when the guide is finished. `done` maps step ids to booleans. */

@@ -2,7 +2,7 @@
 'use strict';
 // "Get started": checks the tools, creates a new game, and keeps the context keys
 // that tick the walkthrough steps (snescs.dotnetReady, snescs.emulatorReady, snescs.hasPlayed,
-// snescs.errorExplained). Each step has a "done" twin in package.json, shown once its key is true,
+// snescs.errorExplained, snescs.musicExported). Each step has a "done" twin in package.json, shown once its key is true,
 // and a notification congratulates the student when a step gets done during the session.
 const vscode = require('vscode');
 const childProcess = require('child_process');
@@ -52,7 +52,7 @@ function doneSteps() {
   const state = key => !!(extensionContext && extensionContext.globalState.get(key, false));
   return {
     dotnet: !!(dotnet && dotnet.ready), emulator: emulatorReady, newGame: hasProject(),
-    play: state('snescs.hasPlayed'), error: state('snescs.errorExplained'),
+    play: state('snescs.hasPlayed'), error: state('snescs.errorExplained'), music: state('snescs.musicExported'),
   };
 }
 
@@ -184,6 +184,14 @@ async function markExplained(context) {
   if (first) celebrate('error');
 }
 
+/** Ticks the "Add music to your game" step, now and in the next sessions. */
+async function markMusic(context) {
+  const first = !context.globalState.get('snescs.musicExported', false);
+  await context.globalState.update('snescs.musicExported', true);
+  await vscode.commands.executeCommand('setContext', 'snescs.musicExported', true);
+  if (first) celebrate('music');
+}
+
 function register(context, channel, detectEmulator, onChange, projectOpen) {
   output = channel;
   extensionContext = context;
@@ -199,6 +207,7 @@ function register(context, channel, detectEmulator, onChange, projectOpen) {
   );
   vscode.commands.executeCommand('setContext', 'snescs.hasPlayed', context.globalState.get('snescs.hasPlayed', false));
   vscode.commands.executeCommand('setContext', 'snescs.errorExplained', context.globalState.get('snescs.errorExplained', false));
+  vscode.commands.executeCommand('setContext', 'snescs.musicExported', context.globalState.get('snescs.musicExported', false));
 
   // Show the walkthrough once, the first time the extension starts.
   if (!context.globalState.get('snescs.walkthroughShown')) {
@@ -211,4 +220,4 @@ function register(context, channel, detectEmulator, onChange, projectOpen) {
 /** What the last check found, for the integration test. */
 function status() { return { dotnet, steps: doneSteps() }; }
 
-module.exports = { status, register, checkSetup, dotnetCommand, requireDotnet, markPlayed, markExplained, newGame, openWalkthrough };
+module.exports = { status, register, checkSetup, dotnetCommand, requireDotnet, markPlayed, markExplained, markMusic, newGame, openWalkthrough };
