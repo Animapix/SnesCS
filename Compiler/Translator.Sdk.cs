@@ -155,6 +155,7 @@ sealed partial class Translator
         }
         if (type == "SuperNes.Metasprite" && m.Name == "TryDraw") EmitMetaspriteFastPath(m, f);
         if (type == "SuperNes.CollisionGrid" && m.Name is "MoveX" or "MoveY" or "MoveYOneWay") EmitShortGridMove(m, f);
+        if (type == "SuperNes.CollisionGrid" && m.Name == "MoveYSlopes") EmitSlopesFastPath(m, f);
         if (type == "SuperNes.CollisionGrid" && m.Name == "CellValue" && m.IsPrivate)
         {
             EmitPathCellValue(m, f);

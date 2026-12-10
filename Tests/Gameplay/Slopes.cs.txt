@@ -97,6 +97,18 @@ static class Game
             if (imported.MoveYSlopes(px, -20, 1, 4, 60, full) != oneWay) Fail(12);
             if (slopes.MoveYSlopes(px, 40, 1, 16, 60, heights) != slopes.MoveYOneWay(px, 40, 1, 16, 60)) Fail(13);
         }
+        // The compiler runs non-negative calls as 65816 code and the others through the C# body. A hitbox 129 pixels
+        // wide starting 64 pixels left has the same foot but a negative x, so each pair compares both paths.
+        for (int px = 0; px < 48; px += 3)
+            for (int py = 0; py < 64; py += 5)
+            {
+                int fast = imported.MoveYSlopes(px, py, 1, 4, 7, full, 3);
+                bool fastLanded = imported.Landed;
+                if (fast != imported.MoveYSlopes(px - 64, py, 129, 4, 7, full, 3) || fastLanded != imported.Landed) Fail(14);
+                fast = slopes.MoveYSlopes(px, py, 1, 16, 7, heights, 3);
+                fastLanded = slopes.Landed;
+                if (fast != slopes.MoveYSlopes(px - 64, py, 129, 16, 7, heights, 3) || fastLanded != slopes.Landed) Fail(15);
+            }
         Bus.Write8(0x7f0000, 0xaa);
         while (true) SnesConsole.WaitForFrame();
     }

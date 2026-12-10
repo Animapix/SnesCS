@@ -758,7 +758,7 @@ Rules at the edges and corners:
 
 The [test](../Tests/Gameplay/Slopes.cs.txt) walks a hitbox over a hill of 45° slopes and a 2:1 ramp, pixel by pixel to the right, then at 3 pixels per frame to the left, and compares each position with the expected ground. It also checks a fast fall, rises, the lift limit, the edges of the map and an LDtk IntGrid in ROM, which agrees with `MoveYOneWay` on full cells.
 
-Measured in Mesen PAL on a grid of 8-pixel cells, the time grows with the rows crossed by the search: 1.14 ms for a hitbox walking on the ground (fall of 2, snap of 4), 0.73 ms in the air with a fall of 2, 0.94 ms for 16 pixels, 1.64 ms for 64 pixels and 4.86 ms for 256 pixels, the worst case measured. The method is compiled in C#: 1,757 bytes of code and 84 bytes of variables, only in games that call it.
+The compiler runs the call as 65816 code with the hardware divider and multiplier when the coordinates, sizes and travels are non-negative and below 65,536 and the cells measure 1 to 255 pixels; other calls run the C# body, with the same results. Measured in Mesen PAL on a grid of 8-pixel cells, call included, the time grows with the rows crossed by the search: 0.43 ms for a hitbox walking on the ground (fall of 2, snap of 4), 0.37 ms in the air with a fall of 2, 0.43 ms for 16 pixels, 0.63 ms for 64 pixels and 1.35 ms for 256 pixels, against 1.03, 0.80, 1.06, 1.86 and 4.86 ms for the C# body alone. 2,384 bytes of code and 84 bytes of variables, only in games that call it. The test compares both paths on a RAM grid and an LDtk grid in ROM.
 
 ## IndexPool
 
