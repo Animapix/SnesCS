@@ -15,7 +15,7 @@ Public types belong to the `SuperNes` namespace. Coordinates and sizes are in pi
 | Timing | [GameClock](#gameclock), [FrameCadence](#framecadence) |
 | Audio | [Audio](#audio), [Music](#music) |
 | Hardware | [Hardware ownership](#hardware-ownership), [Bus](#bus), [Dma](#dma), [Sdd1](#sdd1), [Spc7110](#spc7110), [Registers](#registers) |
-| Compilation and execution | [Resources](#resources), [Attributes](#attributes), [Compilation](#compilation), [Memory](#memory), [Debugging in Mesen](#debugging-in-mesen) |
+| Compilation and execution | [Resources](#resources), [Packed files](#packed-files), [Attributes](#attributes), [Compilation](#compilation), [Memory](#memory), [Debugging in Mesen](#debugging-in-mesen) |
 
 ## SnesConsole
 
@@ -1162,6 +1162,33 @@ The compiler reads the `Resources`, `Assembly`, `Programs` and `Cartridges` fold
 | `Resources/*.bin` | Raw data from 1 to 32,768 bytes inclusive. Beyond that, the diagnostic gives the file, its size in bytes, the limit per ROM resource and the exact overflow. Get their address with `[RomResource(fileName)]` and read them with `Bus.Read8`, or transfer them by DMA. |
 | `*.wav` | 16-bit mono PCM WAV at 22,050, 32,000 or 44,100 Hz. The compiler resamples 22,050 and 44,100 Hz sources to 32,000 Hz before BRR encoding. WAVs directly under `Audio/` keep their indices from 1 in ordinal name order. WAVs in other folders are included when referenced and reached by path. Instrument 0 is reserved for the built-in wave. Everything must fit in audio RAM. |
 | `*.mid`, `*.midi` | MIDI 0 or 1 in ticks per quarter note. Export the notes and the tempo with program 0, at most seven simultaneous notes (six with two sound effect voices) and explicit note ends. The compiler converts the durations for the chosen region. |
+
+## Packed files
+
+`Packed` keeps a file compressed in the ROM and expands it into a `byte[]` in WRAM when the game needs it: level descriptions, text, data tables, tiles to modify before sending them to VRAM. For data that goes straight to VRAM, such as tiles or a tilemap saved as a `.bin` of VRAM words, use [`Video.LoadPackedVram`](#video), which needs no array.
+
+```csharp
+var room = new byte[Packed.Size("Levels/room2.bin")];
+Packed.Unpack("Levels/room2.bin", room);
+```
+
+| Call | Result |
+|---|---|
+| `int Size(string fileName)` | Size of the file once expanded, read from the ROM. |
+| `int Unpack(string fileName, byte[] destination, int offset = 0)` | Writes the whole file into the array from `offset` and returns its size, or returns 0 without writing anything when the file does not fit. |
+
+Write the file name directly in the call: the compiler compresses the file at build time and reports an error for a name kept in a variable. A PNG gives its 4bpp tiles, as `Graphics.LoadBackground` loads them; any other file gives its bytes, from 1 to 65,535. Keep the file outside `Resources`, where every `.bin` file is also stored uncompressed. The build prints the size of the file and the size it takes in the ROM.
+
+The compiler uses an LZ format: each token is either a run of 1 to 128 bytes stored as they are, or a copy of 3 to 130 bytes already written to the array, up to 65,535 bytes back. The file is cut into 8,192-byte chunks, so that each compressed chunk fits in one ROM bank, but copies can reach into earlier chunks. The 65816 routine copies the stored runs by words and the repeated runs with the `MVN` instruction. It uses $0C to $1F of the SDK direct page and takes about 190 bytes, plus 180 bytes for the C# methods, only in games that call `Packed`.
+
+Measured in Mesen PAL, during forced blank:
+
+| File | Raw → in ROM | `Unpack` |
+|---|---|---|
+| Test file: a tilemap, random bytes, zeros, text, a repeated pattern and a far copy | 28,549 → 7,662 bytes (27 %) | 114 ms |
+| Mushroom Quest terrain tiles (`terrain_tileSheet.png`) | 10,752 → 3,985 bytes (37 %) | 67 ms |
+
+The time grows with the number of tokens more than with the size: files with long repeats expand faster. Unpack during a transition, not during play. The work space is the destination array; the routine needs no buffer. [Test](../Tests/Graphics/Unpack.cs.txt)
 
 ## Attributes
 

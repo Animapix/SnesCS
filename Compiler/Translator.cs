@@ -724,6 +724,10 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                         // A path written in a Video.LoadPackedVram call gives the compressed resource.
                         if (SourceLocations.FeedsCall(m, il, (int)r.BaseStream.Position, "SuperNes.Video", "LoadPackedVram"))
                         { Constant(assets.PackedAddress(literal)); packedPaths++; }
+                        // A path written in a Packed.Unpack or Packed.Size call gives the compressed file.
+                        else if (SourceLocations.FeedsCall(m, il, (int)r.BaseStream.Position, "SuperNes.Packed", "Unpack")
+                            || SourceLocations.FeedsCall(m, il, (int)r.BaseStream.Position, "SuperNes.Packed", "Size"))
+                        { Constant(assets.UnpackAddress(literal)); unpackPaths++; }
                         else Constant(assets.Literal(literal));
                         break;
                     case "ldnull": Constant(0); break;
@@ -983,7 +987,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         return true;
     }
 
-    int packedPaths;
+    int packedPaths, unpackPaths;
     void Call(MethodBase caller, MethodBase target, string opcode)
     {
         if (target.DeclaringType?.FullName == "SuperNes.Video" && target.Name == "LoadPackedVram"
@@ -992,6 +996,13 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             if (packedPaths == 0)
                 throw new NotSupportedException("Video.LoadPackedVram needs its file name written in the call, for example Video.LoadPackedVram(\"Graphics/tiles.png\", 0x1000).");
             packedPaths--;
+        }
+        if (target.DeclaringType?.FullName == "SuperNes.Packed" && target.Name is "Unpack" or "Size"
+            && caller.DeclaringType?.FullName != "SuperNes.Packed")
+        {
+            if (unpackPaths == 0)
+                throw new NotSupportedException($"Packed.{target.Name} needs its file name written in the call, for example Packed.Unpack(\"Levels/room.bin\", buffer).");
+            unpackPaths--;
         }
         if (target.DeclaringType == typeof(object) && target.IsConstructor && opcode == "call")
         { Code("pla|pla"); return; }

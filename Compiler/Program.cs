@@ -59,6 +59,8 @@ try
             rom.Emit(source.Replace("{budget}", settings[1] == "PAL" ? "$1000" : "$0800"));
         }
         else rom.Emit("frame_transfers:\n rts");
+        if (rom.References("unpack_expand"))
+            rom.Emit(File.ReadAllText(Path.Combine(native, "unpack.asm")));
         if (rom.References("write_packed_blocks"))
             rom.Emit(File.ReadAllText(Path.Combine(native, "packed-vram.asm")));
         if (rom.References("mode7_perspective"))

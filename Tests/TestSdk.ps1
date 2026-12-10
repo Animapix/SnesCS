@@ -23,7 +23,7 @@ if (-not $filter -and -not $Serial) {
     # Full run: each section runs in its own copy of this script, with its own work folder,
     # several at a time. The longest sections start first.
     $names = @([regex]::Matches([IO.File]::ReadAllText($PSCommandPath), "(?m)^\s+Section '([^']+)'") | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
-    $longest = 'ldtk','gameplay','sram','audio','input','mode7','sprites','screen-fade','raster-effect','ownership','game-math','game-clock','text','color-math','diagnostics','players'
+    $longest = 'ldtk','gameplay','sram','audio','input','mode7','sprites','screen-fade','raster-effect','ownership','game-math','game-clock','unpack','text','color-math','diagnostics','players'
     $names = @($longest | Where-Object { $names -contains $_ }) + @($names | Where-Object { $longest -notcontains $_ })
     $limit = [Math]::Max(2, [Math]::Min(16, [Environment]::ProcessorCount / 2))
     $logs = Join-Path ([IO.Path]::GetTempPath()) ("SnesCS logs " + [guid]::NewGuid())
@@ -155,6 +155,31 @@ try {
         if (!$LASTEXITCODE -or -not ($log -match 'Video\.LoadPackedVram needs its file name written in the call')) { $log; throw 'Expected the packed VRAM path diagnostic' }
         Remove-Item -LiteralPath packed-vram.bin, packed-vram.lua
         Write-Host 'Packed VRAM: compressed, raw and partial blocks, block ranges and PNG tiles verified in VRAM.'
+    }
+    Section 'unpack' {
+        # Kept out of Resources so that later tests do not embed them.
+        Copy-Item "$PSScriptRoot/Graphics/unpack.bin", "$PSScriptRoot/Graphics/unpack-one.bin" .
+        $unpackBytes = [IO.File]::ReadAllBytes("$project/unpack.bin") -join ','
+        [IO.File]::WriteAllText("$project/unpack.lua", "local expected = {$unpackBytes}`n" + [IO.File]::ReadAllText("$PSScriptRoot/Graphics/unpack.lua"))
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/Unpack.cs.txt"))
+        $log = & $dotnet build SnesGame.csproj -nodeReuse:false --nologo
+        if ($LASTEXITCODE) { $log; throw 'Unpack build failed' }
+        if (-not ($log -match 'unpack\.bin: 28549 raw bytes, \d+ packed bytes')) { $log; throw 'Unpack size report missing' }
+        Test-Rom 'unpack.lua'
+        & $dotnet build SnesGame.csproj -p:SnesCode=MultiBank -nodeReuse:false --nologo
+        if ($LASTEXITCODE) { throw 'Multi-bank unpack build failed' }
+        Test-Rom 'unpack.lua'
+        # A raw filler moves the first compressed chunk to the end of a bank and the next ones to the following bank.
+        [IO.File]::WriteAllBytes("$project/Resources/unpack-filler.bin", [byte[]]::new(26000))
+        & $dotnet build SnesGame.csproj -nodeReuse:false --nologo
+        if ($LASTEXITCODE) { throw 'Unpack bank boundary build failed' }
+        Test-Rom 'unpack.lua'
+        Remove-Item -LiteralPath Resources/unpack-filler.bin
+        [IO.File]::WriteAllText("$project/Game.cs", "using SuperNes;`nstatic class Game { static void Main() { string file = `"unpack.bin`"; Packed.Unpack(file, new byte[4]); } }")
+        $log = & $dotnet build SnesGame.csproj -nodeReuse:false --nologo
+        if (!$LASTEXITCODE -or -not ($log -match 'Packed\.Unpack needs its file name written in the call')) { $log; throw 'Expected the unpack path diagnostic' }
+        Remove-Item -LiteralPath unpack.bin, unpack-one.bin, unpack.lua
+        Write-Host 'Packed files: 28,549 bytes and PNG tiles expanded into WRAM identical to the source, single and multi-bank, across a bank boundary.'
     }
     Section 'transfer-queue' {
         [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/TransferQueue.cs.txt"))

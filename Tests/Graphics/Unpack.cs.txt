@@ -1,0 +1,48 @@
+using SuperNes;
+
+// Packed.Unpack into WRAM, checked by unpack.lua against the bytes of unpack.bin. The game copies the
+// expanded array to 0x7f1000, the PNG tiles to 0x7f9000 and loads the same PNG in VRAM at word $2000.
+// 0x7f0003 counts the failed checks of the game; 0x7f0002 becomes 1 when everything is written.
+static class Game
+{
+    static void Check(bool ok) { if (!ok) Bus.Write8(0x7f0003, Bus.Read8(0x7f0003) + 1); }
+
+    static void Copy(byte[] data, int first, int count, int address)
+    {
+        for (int i = 0; i < count; i++) Bus.Write8(address + i, data[first + i]);
+    }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Bus.Write8(0x7f0002, 0);
+        Bus.Write8(0x7f0003, 0);
+
+        int size = Packed.Size("unpack.bin");
+        var data = new byte[size + 2];
+        data[0] = 0x77;
+        data[size + 1] = 0x77;
+        Check(Packed.Unpack("unpack.bin", data, 1) == size);
+        Check(data[0] == 0x77 && data[size + 1] == 0x77);
+        // A file that does not fit is refused and leaves the array as it is.
+        Check(Packed.Unpack("unpack.bin", data, 3) == 0 && data[size + 1] == 0x77);
+        Check(Packed.Unpack("unpack.bin", data, -1) == 0);
+        Copy(data, 1, size, 0x7f1000);
+        Bus.Write8(0x7f0004, size);
+        Bus.Write8(0x7f0005, size >> 8);
+
+        var one = new byte[1];
+        Check(Packed.Size("unpack-one.bin") == 1 && Packed.Unpack("unpack-one.bin", one) == 1 && one[0] == 0x5a);
+
+        var tiles = new byte[Packed.Size("Resources/mushroom.png")];
+        Check(Packed.Unpack("Resources/mushroom.png", tiles) == tiles.Length && tiles.Length > 0);
+        Copy(tiles, 0, tiles.Length, 0x7f9000);
+        Bus.Write8(0x7f0006, tiles.Length);
+        Bus.Write8(0x7f0007, tiles.Length >> 8);
+        Graphics.LoadBackground("Resources/mushroom.png", 0x2000, 0);
+
+        Bus.Write8(0x7f0002, 1);
+        Bus.Write8(0x7f0000, 1);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}
