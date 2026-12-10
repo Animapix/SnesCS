@@ -25,7 +25,7 @@ class StudioEditor {
     const source = fs.readFileSync(path.join(folder.fsPath, 'studio.html'), 'utf8');
     panel.webview.html = studioHtml(source, panel.webview.cspSource, crypto.randomBytes(16).toString('base64'));
 
-    const session = { ready: false, edits: 0, invalid: false, exports: 0 };
+    const session = { ready: false, edits: 0, invalid: false, exports: 0, sounds: 0, kept: 0, post: m => panel.webview.postMessage(m) };
     const base = path.basename(document.uri.fsPath).slice(0, -EXTENSION.length) || 'Music';
     sessions.set(document.uri.toString(), session);
     // The text the studio already shows: no need to send it back.
@@ -68,6 +68,8 @@ class StudioEditor {
         } else if (message.type === 'exportForSnes' && Array.isArray(message.files)) {
           await exportForSnes(document, panel, message.files);
           session.exports++;
+        } else if (message.type === 'exportSound' && typeof message.data === 'string') {
+          if (await exportSound(document, panel, message)) session.sounds++; else session.kept++;
         } else if (message.type === 'export') {
           await exportFile(document, panel, message);
         }
@@ -81,6 +83,38 @@ class StudioEditor {
 }
 
 /** Writes a MIDI or WAV file chosen by the student, next to the project by default. */
+/** True when a WAV file was written by StudioSNES (its LIST chunk names the studio). */
+function madeByStudio(file) {
+  try { return fs.readFileSync(file).includes('ISFT\u000b\u0000\u0000\u0000StudioSNES', 0, 'latin1'); } catch { return false; }
+}
+
+/**
+ * "Sound effect to the game": writes the sound as Sounds/<Instrument>.wav in the game.
+ * A WAV of the same name that the studio did not write is replaced only if the user
+ * agrees. Returns true when the file was written.
+ */
+async function exportSound(document, panel, message) {
+  const name = path.basename(String(message.name || '')).replace(/[<>:"/\\|?*]/g, '_');
+  if (!/\.wav$/i.test(name)) return false;
+  const game = gameFolder(document.uri.fsPath) || path.dirname(document.uri.fsPath);
+  const target = path.join(game, 'Sounds', name);
+  const relative = path.relative(game, target).split(path.sep).join('/');
+  if (fs.existsSync(target) && !madeByStudio(target) && !await module.exports.confirmReplace(relative)) {
+    panel.webview.postMessage({ type: 'status', text: `Not exported: ${relative} is kept.` });
+    return false;
+  }
+  await vscode.workspace.fs.writeFile(vscode.Uri.file(target), Buffer.from(message.data, 'base64'));
+  panel.webview.postMessage({ type: 'status', text: `Saved ${relative}. In your game, after Audio.Initialize(): Audio.Play("${relative}");` });
+  return true;
+}
+
+/** Asks before replacing a WAV that the studio did not write (replaced by the tests). */
+async function confirmReplace(relative) {
+  const answer = await vscode.window.showWarningMessage(
+    `${relative} already exists and was not made by StudioSNES. Replace it?`, { modal: true }, 'Replace');
+  return answer === 'Replace';
+}
+
 async function exportFile(document, panel, message) {
   const name = path.basename(String(message.name || 'export')).replace(/[<>:"/\\|?*]/g, '_');
   const kinds = { '.mid': { 'MIDI music': ['mid'] }, '.wav': { 'WAV sound': ['wav'] } };
@@ -196,4 +230,4 @@ function register(context) {
   });
 }
 
-module.exports = { VIEW_TYPE, EXTENSION, register, newMusic, openInStudio, gameFolder, sessions };
+module.exports = { VIEW_TYPE, EXTENSION, register, newMusic, openInStudio, gameFolder, sessions, confirmReplace, madeByStudio };

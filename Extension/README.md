@@ -116,7 +116,7 @@ Music.Play("Music/Theme.mid", true);   // before the game loop
 Music.Update();                        // in the game loop, after SnesConsole.WaitForFrame()
 ```
 
-The studio refuses to export a music with more than 7 notes at once, or a note more than two octaves above the root note of its instrument: the console cannot play them. The console ends a held note quickly: the release set in the studio is not played. **WAV** writes the selected sound alone, for a sound effect played with `Audio.Play("Music/Coin.wav")`. See the [audio page](https://github.com/Animapix/SnesCS/blob/main/docs/sdk/audio.md) of the SDK reference.
+The studio refuses to export a music with more than 7 notes at once, or a note more than two octaves above the root note of its instrument: the console cannot play them. The console ends a held note quickly: the release set in the studio is not played. **Sound effect to the game** saves the sound of the selected instrument in the `Sounds` folder of your game, for example `Sounds/Coin.wav`, played with `Audio.Play("Sounds/Coin.wav")`. Click it again after changing the sound. If a WAV of the same name that the studio did not make is already there, the studio asks before replacing it. See the [audio page](https://github.com/Animapix/SnesCS/blob/main/docs/sdk/audio.md) of the SDK reference.
 
 ## Export my game
 

@@ -1668,12 +1668,43 @@
           e.target.value = "";
         }
       };
+      // A sound effect: the sound of the instrument as the studio plays it, once. Its
+      // settings ride along in the file, as a comment.
       function wav(i) {
-        return wavFile(pcm(i));
+        return wavFile(pcm(i), null, i.root, JSON.stringify(i));
       }
       // 16-bit mono PCM at 32 kHz. With a loop, a "smpl" chunk gives its first and last
-      // sample (one forward loop, played forever), as the SnesCS compiler reads it.
-      function wavFile(a, loop = null, root = 60) {
+      // sample (one forward loop, played forever), as the SnesCS compiler reads it. A
+      // "LIST" chunk names the studio (so the extension knows the files it may replace)
+      // and keeps an optional comment; SnesCS skips it.
+      function wavFile(a, loop = null, root = 60, comment = null) {
+        const sound = pcmFile(a, loop, root),
+          info = (id, text) => {
+            const bytes = new TextEncoder().encode(text + "\0"),
+              out = new Uint8Array(8 + bytes.length + (bytes.length & 1));
+            out.set([...id].map((c) => c.charCodeAt(0)));
+            new DataView(out.buffer).setUint32(4, bytes.length, true);
+            out.set(bytes, 8);
+            return out;
+          },
+          parts = [info("ISFT", "StudioSNES"), ...(comment ? [info("ICMT", comment)] : [])],
+          length = 4 + parts.reduce((sum, part) => sum + part.length, 0),
+          out = new Uint8Array(sound.byteLength + 8 + length),
+          v = new DataView(out.buffer);
+        out.set(new Uint8Array(sound));
+        let k = sound.byteLength;
+        out.set([76, 73, 83, 84], k); // LIST
+        v.setUint32(k + 4, length, true);
+        out.set([73, 78, 70, 79], k + 8); // INFO
+        k += 12;
+        for (const part of parts) {
+          out.set(part, k);
+          k += part.length;
+        }
+        v.setUint32(4, out.length - 8, true);
+        return out.buffer;
+      }
+      function pcmFile(a, loop, root) {
         let size = 44 + 2 * a.length + (loop ? 68 : 0),
           buf = new ArrayBuffer(size),
           v = new DataView(buf),
@@ -1781,6 +1812,7 @@
       }
       $("snes").onclick = () => exportForSnes();
       $("wav").onclick = () => {
+        if (host.vscode) return host.exportSound(fileName(ins().name) + ".wav", wav(ins()));
         download(ins().name + ".wav", wav(ins()), "audio/wav");
         message("WAV sample exported.");
       };
@@ -1921,11 +1953,14 @@
         if (api) {
           document.body.classList.add("vscode");
           $("snes").textContent = "↓ Export to the game";
+          $("wav").textContent = "↓ Sound effect to the game";
+          $("wav").title = "Save this sound in the Sounds folder of the game, to play it with Audio.Play";
           $("snes").title = "Writes the MIDI, one WAV per instrument and the .bank.json next to this file";
           window.addEventListener("message", (e) => {
             const m = e.data;
             if (m.type === "status") return message(m.text);
             if (m.type === "exportForSnes") return exportForSnes(true);
+            if (m.type === "exportSound") return $("wav").onclick();
             if (m.base) result.base = m.base;
             if (m.type !== "load" || m.text === sent) return;
             let q = null;
@@ -1963,6 +1998,9 @@
           },
           save(name, data) {
             api.postMessage({ type: "export", name, data: encode(data) });
+          },
+          exportSound(name, data) {
+            api.postMessage({ type: "exportSound", name, data: encode(data) });
           },
           ready() {
             if (api) api.postMessage({ type: "ready" });

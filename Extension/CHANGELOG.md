@@ -2,7 +2,7 @@
 
 ## 0.3.0
 
-- **StudioSNES**: compose music and sound effects for the Super NES in VS Code. **SnesCS: New music…** creates a `.studiosnes.json` file in your game and opens it in the studio: tracks, patterns, instruments with loops. **Export to the game** writes the MIDI, one looped WAV per instrument and the `.bank.json`, so the game plays the music with the studio's instruments; each save exports again. The SnesCS panel has a **Music** section: the musics of the game, to open in one click, and a **New music** button. Round trip: the exported MIDI holds the studio project, so **Open in StudioSNES** on a `.mid` file brings the project back; the notes of other MIDI files are imported too. The studio follows the colour theme of VS Code, light, dark or high contrast.
+- **StudioSNES**: compose music and sound effects for the Super NES in VS Code. **SnesCS: New music…** creates a `.studiosnes.json` file in your game and opens it in the studio: tracks, patterns, instruments with loops. **Export to the game** writes the MIDI, one looped WAV per instrument and the `.bank.json`, so the game plays the music with the studio's instruments; each save exports again. The SnesCS panel has a **Music** section: the musics of the game, to open in one click, and a **New music** button. Round trip: the exported MIDI holds the studio project, so **Open in StudioSNES** on a `.mid` file brings the project back; the notes of other MIDI files are imported too. The studio follows the colour theme of VS Code, light, dark or high contrast. **Sound effect to the game** saves the sound of an instrument in `Sounds/`, and never replaces a WAV the studio did not make without asking.
 
 ## 0.2.1
 

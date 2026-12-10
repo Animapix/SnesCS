@@ -6,7 +6,9 @@
 // changes the file from outside, as Ctrl+Z or Git would, and opens a file that is not a
 // project. The SnesCS panel lists the music and opens it again. Last, exports a music to the game on save and checks the MIDI, the bank and the
 // looped WAV, then deletes the project and gets it back from the MIDI through the panel;
-// set SNESCS_TEST_KEEP=1 to keep Music/Moon* and build the game afterwards.
+// last, saves a sound effect in Sounds/ and checks that a WAV the studio did not write is
+// replaced only when the user agrees. Set SNESCS_TEST_KEEP=1 to keep Music/Moon* and
+// Sounds/ and build the game afterwards.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -121,7 +123,37 @@ exports.run = async function () {
   assert.ok(back.input instanceof vscode.TabInputCustom && back.input.uri.fsPath === moon, 'the project from the MIDI did not open in the studio');
   await wait(() => studio.sessions.get(moonUri.toString()) && studio.sessions.get(moonUri.toString()).ready && !studio.sessions.get(moonUri.toString()).invalid, 'the studio did not accept the project from the MIDI');
   console.log('SNESCS-TEST project back from the MIDI');
+
+  // Sound effect to the game: the instrument of the selected track, in Sounds/.
+  const moonSession = studio.sessions.get(moonUri.toString());
+  const fluteWav = path.join(folder, 'Sounds', 'Flute.wav');
+  fs.rmSync(path.join(folder, 'Sounds'), { recursive: true, force: true });
+  moonSession.post({ type: 'exportSound' });
+  await wait(() => moonSession.sounds === 1, 'the sound effect was not saved');
+  const sound = fs.readFileSync(fluteWav);
+  assert.strictEqual(sound.toString('latin1', 0, 4), 'RIFF');
+  assert.strictEqual(sound.readUInt32LE(4), sound.length - 8);
+  assert.strictEqual(sound.readUInt32LE(24), 32000);
+  assert.ok(studio.madeByStudio(fluteWav), 'the studio does not recognize its own WAV');
+  const comment = sound.indexOf('ICMT');
+  assert.strictEqual(JSON.parse(sound.toString('utf8', comment + 8, comment + 8 + sound.readUInt32LE(comment + 4) - 1)).name, 'Flute');
+  moonSession.post({ type: 'exportSound' });
+  await wait(() => moonSession.sounds === 2, 'the studio did not replace its own sound effect');
+  // A WAV of the student with the same name: kept unless the user agrees.
+  const ask = studio.confirmReplace;
+  fs.writeFileSync(fluteWav, 'RIFF mine');
+  studio.confirmReplace = async () => false;
+  moonSession.post({ type: 'exportSound' });
+  await wait(() => moonSession.kept === 1, 'the studio did not ask before replacing a WAV');
+  assert.strictEqual(fs.readFileSync(fluteWav, 'latin1'), 'RIFF mine');
+  studio.confirmReplace = async () => true;
+  moonSession.post({ type: 'exportSound' });
+  await wait(() => moonSession.sounds === 3, 'the studio did not replace the WAV once allowed');
+  studio.confirmReplace = ask;
+  assert.ok(studio.madeByStudio(fluteWav));
+  console.log('SNESCS-TEST sound effect saved in Sounds/');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  if (!process.env.SNESCS_TEST_KEEP) fs.rmSync(path.join(folder, 'Sounds'), { recursive: true, force: true });
   if (!process.env.SNESCS_TEST_KEEP) for (const name of fs.readdirSync(musicFolder)) if (name.startsWith('Moon')) fs.rmSync(path.join(musicFolder, name));
   console.log('SNESCS-TEST all checks passed');
 };
