@@ -95,12 +95,14 @@ The measure needs [Mesen](https://www.mesen.ca/). Your games can still open in a
 
 ## Music and sound effects
 
-Run **SnesCS: New music…** from the Command Palette: the extension creates `Music/Theme.studiosnes.json` in your game and opens it in **StudioSNES**, a small studio made for the Super NES. A `.studiosnes.json` file always opens there; to see its text, right-click its tab and choose **Reopen Editor With…**.
+Click **New music** in the SnesCS panel, or run **SnesCS: New music…** from the Command Palette: the extension creates `Music/Theme.studiosnes.json` in your game and opens it in **StudioSNES**, a small studio made for the Super NES. A `.studiosnes.json` file always opens there; to see its text, right-click its tab and choose **Reopen Editor With…**.
 
 - **Sequencer**: up to 8 tracks. Click the grid to place a note, drag it to move it, drag its right edge to make it longer, right-click to erase it.
 - **Patterns and arrangement**: a pattern is one bar of 16 steps. The arrangement plays patterns one after the other, such as A, A, B, A.
 - **Instruments**: square, triangle, saw or noise, with attack, release, a pitch slide and a loop to hold long notes. The presets include a coin and a jump sound.
 - **Play** plays the whole music. The counter shows how many notes play at once: a SnesCS game plays 7 at most.
+
+The **Music** section of the SnesCS panel lists the musics of your game: click one to edit it, or click **New music**. It also tells whether each music is already in the game.
 
 **Ctrl+S** saves the project, **Ctrl+Z** undoes.
 

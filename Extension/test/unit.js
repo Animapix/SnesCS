@@ -215,7 +215,19 @@ test('colours the SNES cannot tell apart count once', () => {
   assert.strictEqual(cssColor(info.colors[0]), '#100000');
 });
 
-const { studioHtml, newProject, validateMusicName } = require('../src/studioFiles');
+const { studioHtml, newProject, validateMusicName, findMusicFiles } = require('../src/studioFiles');
+
+test('the musics of a game are found, with whether they are in the game', () => {
+  const game = fs.mkdtempSync(path.join(os.tmpdir(), 'snescs-music-'));
+  for (const dir of ['Music', 'Sounds', 'bin/Debug', '.vscode']) fs.mkdirSync(path.join(game, dir), { recursive: true });
+  for (const file of ['Music/Theme.studiosnes.json', 'Music/Theme.bank.json', 'Sounds/Coin.studiosnes.json', 'bin/Debug/Old.studiosnes.json', '.vscode/Hidden.studiosnes.json', 'Music/Theme.mid'])
+    fs.writeFileSync(path.join(game, file), '{}');
+  const found = findMusicFiles(game);
+  assert.deepStrictEqual(found.map(m => [m.name, m.folder, m.exported]), [['Coin', 'Sounds', false], ['Theme', 'Music', true]]);
+  assert.strictEqual(found[1].file, path.join(game, 'Music', 'Theme.studiosnes.json'));
+  assert.deepStrictEqual(findMusicFiles(path.join(game, 'missing')), []);
+  fs.rmSync(game, { recursive: true, force: true });
+});
 const studioPage = fs.readFileSync(path.join(__dirname, '..', 'media', 'studio', 'studio.html'), 'utf8');
 /** The validate() function of the studio page, run outside the browser. */
 function studioValidate() {
@@ -528,6 +540,20 @@ test('the panel shows the time per frame and links each method to its code', () 
   assert.ok(html.includes('12.5 ms') && html.includes('over 6 seconds'));
   assert.ok(renderBody({ ...panelState, profile, busy: 'profile' }).includes('Measuring…'));
   assert.ok(renderBody({ ...panelState, profileNeedsMesen: true }).includes('runs the game in Mesen'));
+});
+
+test('the panel lists the musics of the game and creates one', () => {
+  const none = renderBody({ ...panelState, music: [] });
+  assert.ok(none.includes('Create a music') && none.includes('&quot;type&quot;:&quot;newMusic&quot;'));
+  const html = renderBody({ ...panelState, music: [
+    { file: 'C:\\Game\\Music\\Theme.studiosnes.json', name: 'Theme', folder: 'Music', exported: true },
+    { file: 'C:\\Game\\Music\\<Boss>.studiosnes.json', name: '<Boss>', folder: 'Music', exported: false },
+  ] });
+  assert.ok(html.includes('New music') && html.includes('in the game') && html.includes('not exported'));
+  assert.ok(html.includes('&quot;type&quot;:&quot;openMusic&quot;,&quot;file&quot;:&quot;C:\\\\Game\\\\Music\\\\Theme.studiosnes.json&quot;'));
+  assert.ok(html.includes('&lt;Boss&gt;') && !html.includes('<Boss>'));
+  assert.ok(!html.includes('class="where"'), 'the usual Music folder is shown');
+  assert.ok(renderBody({ ...panelState, music: [{ file: 'a', name: 'Jump', folder: 'Sounds', exported: false }] }).includes('<span class="where">Sounds</span>'));
 });
 
 (async () => {

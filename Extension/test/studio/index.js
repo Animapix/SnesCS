@@ -4,7 +4,7 @@
 // copied to a temporary folder (the test writes Music/ in it). Creates a music with
 // "SnesCS: New music", checks that it opens in StudioSNES and that the page starts, then
 // changes the file from outside, as Ctrl+Z or Git would, and opens a file that is not a
-// project. Last, exports a music to the game on save and checks the MIDI, the bank and the
+// project. The SnesCS panel lists the music and opens it again. Last, exports a music to the game on save and checks the MIDI, the bank and the
 // looped WAV; set SNESCS_TEST_KEEP=1 to keep Music/Moon* and build the game afterwards.
 const assert = require('assert');
 const fs = require('fs');
@@ -20,7 +20,7 @@ const wait = async (condition, what, ms = 15000) => {
 };
 
 exports.run = async function () {
-  const { studio } = await vscode.extensions.getExtension('animapix.snescs').activate();
+  const { studio, view } = await vscode.extensions.getExtension('animapix.snescs').activate();
   const project = (await vscode.workspace.findFiles('*.csproj'))[0].fsPath;
   const folder = path.dirname(project);
   fs.rmSync(path.join(folder, 'Music'), { recursive: true, force: true });
@@ -61,6 +61,16 @@ exports.run = async function () {
   console.log('SNESCS-TEST bad file refused');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 
+  // The panel lists the musics of the game; a click opens one in the studio, other files are refused.
+  const listed = view.state().music;
+  assert.deepStrictEqual(listed.map(m => m.name), ['Broken', 'Forest'], 'the panel does not list the musics');
+  assert.strictEqual(await view.handleMessage({ type: 'openMusic', file: project }), undefined, 'the panel opened a file that is not a music');
+  await view.handleMessage({ type: 'openMusic', file: listed[1].file });
+  const reopened = vscode.window.tabGroups.activeTabGroup.activeTab;
+  assert.ok(reopened && reopened.input instanceof vscode.TabInputCustom && reopened.input.uri.fsPath === file, 'the panel did not open the music in the studio');
+  console.log('SNESCS-TEST panel opens a music');
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+
   // Export to the game: once a .bank.json exists, each save writes the MIDI, the bank
   // and one WAV per instrument next to the project.
   const moon = await vscode.commands.executeCommand('snescs.newMusic', { project, name: 'Moon' });
@@ -96,6 +106,7 @@ exports.run = async function () {
   console.log(`SNESCS-TEST flute loop=${JSON.stringify(loop)}`);
   assert.ok(loop && loop.start % 16 === 0 && (loop.end + 1) % 16 === 0 && loop.end === loop.samples - 1, 'the flute loop is not on BRR blocks');
   assert.strictEqual(loopOf('Moon-Bass.wav'), null);
+  assert.ok(view.state().music.find(m => m.name === 'Moon').exported, 'the panel does not show the music as exported');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   if (!process.env.SNESCS_TEST_KEEP) for (const name of fs.readdirSync(musicFolder)) if (name.startsWith('Moon')) fs.rmSync(path.join(musicFolder, name));
   console.log('SNESCS-TEST all checks passed');

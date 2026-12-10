@@ -57,13 +57,17 @@ function activate(context) {
   const budgetWatcher = vscode.workspace.createFileSystemWatcher('**/obj/**/snes-budget.json');
   budgetWatcher.onDidChange(() => view.refresh());
   budgetWatcher.onDidCreate(() => view.refresh());
+  // The Music section lists the StudioSNES projects and whether they are in the game.
+  const musicWatcher = vscode.workspace.createFileSystemWatcher('**/*.{studiosnes.json,bank.json}');
+  musicWatcher.onDidCreate(() => view.refresh());
+  musicWatcher.onDidDelete(() => view.refresh());
   const watcher = vscode.workspace.createFileSystemWatcher('**/*.csproj');
   watcher.onDidCreate(refresh);
   watcher.onDidChange(refresh);
   watcher.onDidDelete(refresh);
 
   context.subscriptions.push(
-    output, button, regionButton, watcher, budgetWatcher,
+    output, button, regionButton, watcher, budgetWatcher, musicWatcher,
     vscode.window.onDidChangeActiveTextEditor(editor => {
       const owner = editor && findOwningProject(editor.document.uri.fsPath, projects);
       if (owner && owner !== selected) { selected = null; view.refresh(); }

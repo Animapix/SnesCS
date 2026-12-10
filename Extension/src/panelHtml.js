@@ -21,6 +21,7 @@ const ICONS = {
   screen: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5.5 14h5M8 11.5V14" stroke="currentColor" stroke-width="1.2"/></svg>',
   ok: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   clock: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8.5" r="6" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M8 5v3.5l2.5 1.5M6.5 1.5h3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
+  music: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 12V3.5l7-1.5v8.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><ellipse cx="4.3" cy="12.2" rx="2" ry="1.6" fill="currentColor"/><ellipse cx="11.3" cy="10.7" rx="2" ry="1.6" fill="currentColor"/></svg>',
   fail: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
 };
 
@@ -192,6 +193,29 @@ function timing(state) {
   </section>`;
 }
 
+/** "Music": the StudioSNES projects of the game, to open, and a button to create one. */
+function music(state) {
+  const title = `<h2>${ICONS.music}Music</h2>`;
+  const list = state.music || [];
+  const create = action({ type: 'newMusic' }, list.length ? 'New music' : 'Create a music', `secondary${list.length ? ' small' : ' wide'}`,
+    'Create a StudioSNES project in the Music folder of the game and open it');
+  if (!list.length) {
+    return `<section class="card music">${title}
+    <p class="empty">Compose the music and the sound effects of your game in StudioSNES, then export them to the game in one click.</p>
+    <div class="row space">${create}</div>
+  </section>`;
+  }
+  const rows = list.map(m => `<li>
+      ${action({ type: 'openMusic', file: m.file }, escape(m.name), 'link song', `Open ${m.name} in StudioSNES`)}
+      <span class="state ${m.exported ? 'in' : ''}" title="${m.exported ? 'Exported to the game: each save exports it again' : 'Not exported yet: click Export to the game in the studio'}">${m.exported ? `${ICONS.ok}in the game` : 'not exported'}</span>
+      ${m.folder && m.folder !== 'Music' ? `<span class="where">${escape(m.folder)}</span>` : ''}
+    </li>`).join('');
+  return `<section class="card music">${title}
+    <ul class="songs">${rows}</ul>
+    <div class="row space"><span class="foot">Click a music to edit it.</span>${create}</div>
+  </section>`;
+}
+
 function emulator(info) {
   return `<section class="line">
     ${ICONS.screen}
@@ -234,6 +258,7 @@ function renderBody(state) {
     sdkNotice(state.sdk),
     budget(state),
     timing(state),
+    music(state),
     emulator(state.emulator),
     help(),
   ].join('\n');
@@ -334,6 +359,13 @@ h3 { margin-top: 16px; }
 .secondary.busy { pointer-events: none; opacity: .7; }
 .row.space .secondary { flex: none; white-space: nowrap; }
 .row.space .secondary.wide { flex: 1; }
+.songs { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.songs li { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "name state" "where where"; column-gap: 8px; align-items: baseline; }
+.songs .song { grid-area: name; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.songs .state { grid-area: state; font-size: .82em; color: var(--vscode-descriptionForeground); display: inline-flex; align-items: center; gap: 3px; }
+.songs .state.in { color: var(--vscode-testing-iconPassed, #73c991); }
+.songs .state svg { width: 12px; height: 12px; }
+.songs .where { grid-area: where; font-size: .82em; color: var(--vscode-descriptionForeground); }
 .welcome { display: grid; gap: 10px; }
 .welcome p { margin: 0; }
 button:focus-visible, select:focus-visible, summary:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }

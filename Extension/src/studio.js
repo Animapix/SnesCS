@@ -8,10 +8,9 @@ const vscode = require('vscode');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { studioHtml, newProject, validateMusicName } = require('./studioFiles');
+const { EXTENSION, studioHtml, newProject, validateMusicName } = require('./studioFiles');
 
 const VIEW_TYPE = 'snescs.studio';
-const EXTENSION = '.studiosnes.json';
 // What the tests can check without reaching into the webview.
 const sessions = new Map();
 

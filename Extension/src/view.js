@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 'use strict';
 // The "SnesCS" panel in the activity bar, drawn as a small web page (panelHtml.js):
-// Play button, region switch, cartridge budget, time per frame, emulator and help links.
+// Play button, region switch, cartridge budget, time per frame, music, emulator and help links.
 const vscode = require('vscode');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -11,6 +11,7 @@ const { findBudgetFile, readReport, gauges } = require('./budget');
 const { renderBody, renderPage } = require('./panelHtml');
 const { CHANGES_URL, sdkStatus } = require('./sdkVersion');
 const { isMesen } = require('./profiler');
+const { findMusicFiles } = require('./studioFiles');
 
 const LINKS = {
   sdk: 'https://github.com/Animapix/SnesCS/blob/main/docs/SDK.md',
@@ -108,6 +109,7 @@ class SnesView {
       region: { active: own.region, fromProject: setting === 'project', own: own.own },
       sdk: sdkStatus(csproj, this.latestSdk),
       profile: this.profiles.get(current) || null,
+      music: findMusicFiles(path.dirname(current)),
       profileNeedsMesen: !(emulatorOk && isMesen(emulator.path)),
       budget: report ? { time: time(new Date(found.time)), region: report.region, gauges: gauges(report) } : null,
       emulator: {
@@ -128,6 +130,10 @@ class SnesView {
       case 'updateSdk': return vscode.commands.executeCommand('snescs.updateSdk', { project });
       case 'export': return vscode.commands.executeCommand('snescs.exportGame', { project });
       case 'measure': return vscode.commands.executeCommand('snescs.measureTime', { project });
+      case 'newMusic': return vscode.commands.executeCommand('snescs.newMusic', { project });
+      case 'openMusic':
+        return state.music.some(m => m.file === message.file)
+          ? vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(message.file), 'snescs.studio') : undefined;
       case 'openMethod': return vscode.commands.executeCommand('snescs.openMethod', { project, method: message.method });
       case 'region': return vscode.commands.executeCommand('snescs.chooseRegion', message.value);
       case 'selectProject':

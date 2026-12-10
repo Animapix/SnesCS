@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 'use strict';
 // The parts of StudioSNES in VS Code that do not need the VS Code API, so the unit tests
-// can check them: the page given to the webview, a new project and the music names.
+// can check them: the page given to the webview, a new project, the music names and the
+// music files of a game.
+const fs = require('fs');
+const path = require('path');
+
+const EXTENSION = '.studiosnes.json';
 
 /** The studio page with a Content Security Policy: only its own script, no network. */
 function studioHtml(source, cspSource, nonce) {
@@ -45,4 +50,28 @@ function validateMusicName(name) {
   return null;
 }
 
-module.exports = { studioHtml, newProject, validateMusicName };
+/**
+ * The StudioSNES projects of a game: { file, name, exported } for each .studiosnes.json
+ * under its folder (bin, obj and hidden folders left out), sorted by name. `exported`
+ * tells whether the music has been exported to the game (its .bank.json exists).
+ */
+function findMusicFiles(folder, depth = 4) {
+  const found = [];
+  const walk = (dir, level) => {
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (level < depth && !/^(bin|obj|node_modules)$/i.test(entry.name) && !entry.name.startsWith('.')) walk(file, level + 1);
+      } else if (entry.name.toLowerCase().endsWith(EXTENSION)) {
+        const name = entry.name.slice(0, -EXTENSION.length);
+        found.push({ file, name, folder: path.relative(folder, dir).split(path.sep).join('/'), exported: fs.existsSync(path.join(dir, name + '.bank.json')) });
+      }
+    }
+  };
+  walk(folder, 0);
+  return found.sort((a, b) => a.name.localeCompare(b.name) || a.folder.localeCompare(b.folder));
+}
+
+module.exports = { EXTENSION, studioHtml, newProject, validateMusicName, findMusicFiles };
