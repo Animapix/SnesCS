@@ -1,0 +1,48 @@
+using SuperNes;
+
+// Bus accesses with constant and variable addresses, and the named sequences of Bus. bus-access.lua traces every
+// read and write of $2100-$21FF between the two markers at 0x7f0003 and checks addresses, values and order.
+static class Game
+{
+    static int word = 0xcafe;
+    static int port = 0x210f;
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        for (int i = 0; i < 16; i++) Bus.Write8(0x7f0020 + i, 0);
+        Bus.Write8(0x7f0003, 1);
+
+        Bus.Write8(0x2115, 0x80);              // constant address, constant value
+        Bus.SetVramAddress(0x9234);            // word 0x1234: bit 15 is dropped
+        Bus.Write16(0x2118, 0xbeef);           // VRAM word 0x1234, then the address moves to 0x1235
+        Bus.Write16(0x2118, word);             // VRAM word 0x1235
+        Bus.WriteTwice(0x210d, 0x0123);        // BG1HOFS: low, then high, same port
+        Bus.Write8(0x210e, word);              // constant address, variable value
+        Bus.Write8(port, 0x45);                // variable address, constant value
+        Bus.SetVramAddress(0x1234);
+        // RDVRAML then RDVRAMH, each read once. The reads return the prefetch latch, loaded when VMADD is written;
+        // reading RDVRAMH reloads the latch from the current address, then increments it. So the second pair still
+        // returns word 0x1234 and the third returns word 0x1235.
+        int first = Bus.Read16(0x2139);
+        int second = Bus.Read16(0x2139);
+        int third = Bus.Read16(0x2139);
+        int counter = Bus.Read8(0x213f);       // STAT78: read once, its latch flag is cleared by the read
+
+        Bus.Write8(0x7f0003, 2);
+        Bus.Write8(0x7f0020, first);
+        Bus.Write8(0x7f0021, first >> 8);
+        Bus.Write8(0x7f0022, second);
+        Bus.Write8(0x7f0023, second >> 8);
+        Bus.Write8(0x7f0028, third);
+        Bus.Write8(0x7f0029, third >> 8);
+        // Work RAM through both paths.
+        Bus.Write8(0x7f0024, word);
+        int at = 0x7f0025;
+        Bus.Write8(at, Bus.Read8(0x7f0024) + 1);
+        Bus.Write8(0x7f0026, Bus.Read8(at) + 1);
+        Bus.Write8(0x7f0027, counter == Bus.Read8(0x213f) ? 1 : 2);
+        Bus.Write8(0x7f0000, 0xaa);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

@@ -1112,10 +1112,28 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             Code("jsr " + label);
             return;
         }
-        if (target.DeclaringType.FullName == "SuperNes.Bus")
+        if (target.DeclaringType.FullName == "SuperNes.Bus" && target.Name is "Read8" or "Write8")
         {
             bool write = target.Name == "Write8";
-            if (!write && target.Name != "Read8") throw new NotSupportedException(target.Name);
+            // A constant address on the 24-bit bus becomes one long access: no bank check at run time,
+            // still exactly one 8-bit read or write.
+            int at = write ? 2 : 1;
+            if (waiting.Count >= at && waiting[^at].Literal && waiting[^at].Value is >= 0 and <= 0xffffff)
+            {
+                string port = "$" + waiting[^at].Value.ToString("x6");
+                if (write && waiting[^1].Literal)
+                {
+                    int value = waiting[^1].Value & 0xff;
+                    waiting.RemoveRange(waiting.Count - 2, 2);
+                    Code($"sep #$20|lda #$" + value.ToString("x2") + $"|sta.l {port}|rep #$20");
+                    return;
+                }
+                if (write) Store(8);
+                waiting.RemoveAt(waiting.Count - 1);
+                if (write) Code($"sep #$20|lda $0008|sta.l {port}|rep #$20");
+                else Code($"lda #$0000|pha|sep #$20|lda.l {port}|rep #$20|and #$00ff|pha");
+                return;
+            }
             if (write) Store(8);
             Store(16);
             Code("lda $0012|cmp #$0100"); Require("bcc");

@@ -254,6 +254,12 @@ try {
         Build-Rom
         Test-Rom 'text-window.lua'
     }
+    Section 'bus-access' {
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Hardware/BusAccess.cs.txt"))
+        Copy-Item "$PSScriptRoot/Hardware/bus-access.lua" .
+        Build-Rom
+        Test-Rom 'bus-access.lua'
+    }
     Section 'memory-view' {
         Copy-Item "$PSScriptRoot/Storage/memory-view.bin" Resources/
         [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Storage/MemoryView.cs.txt"))

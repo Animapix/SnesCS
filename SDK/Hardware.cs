@@ -17,6 +17,41 @@ public static class Bus
     /// <param name="address">24-bit console bus address to write to.</param>
     /// <param name="value">Byte to write. Only the lowest eight bits are used.</param>
     public static void Write8(int address, int value) => throw new System.PlatformNotSupportedException();
+
+    /// <summary>Writes the low byte of value, then its high byte, to the same port: the order of the PPU registers
+    /// that latch two writes, such as the background scroll (10D-114) and the Mode 7 matrix (11B-120).</summary>
+    /// <param name="port">24-bit address of the port.</param>
+    /// <param name="value">16-bit value; bits above 15 are ignored.</param>
+    public static void WriteTwice(int port, int value)
+    {
+        Write8(port, value);
+        Write8(port, value >> 8);
+    }
+
+    /// <summary>Writes the low byte of value at address, then the high byte at address + 1, in that order.
+    /// Fits register pairs whose second write completes the operation, such as VMADDL/VMADDH or VMDATAL/VMDATAH with
+    /// VMAIN bit 7 set, and the DMA registers.</summary>
+    /// <param name="address">24-bit address of the low byte.</param>
+    /// <param name="value">16-bit value; bits above 15 are ignored.</param>
+    public static void Write16(int address, int value)
+    {
+        Write8(address, value);
+        Write8(address + 1, value >> 8);
+    }
+
+    /// <summary>Reads the byte at address, then the byte at address + 1, each once, and returns them as a little-endian
+    /// value from 0 to 65,535. Fits pairs such as RDVRAML/RDVRAMH, the counters OPHCT/OPVCT excepted (one port read twice).</summary>
+    /// <param name="address">24-bit address of the low byte.</param>
+    public static int Read16(int address)
+    {
+        int low = Read8(address);
+        return low | (Read8(address + 1) << 8);
+    }
+
+    /// <summary>Sets the VRAM address register (VMADDL then VMADDH) to a word address, from 0 to 32,767. VRAM holds
+    /// 32,768 words of two bytes: byte address 0x4000 is word address 0x2000.</summary>
+    /// <param name="wordAddress">Word address in VRAM.</param>
+    public static void SetVramAddress(int wordAddress) => Write16(Registers.VMADDL, wordAddress & 0x7fff);
 }
 
 public static class Palette

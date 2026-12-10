@@ -971,6 +971,14 @@ Measured in Mesen PAL: `Dma.Reserve` 0.32 ms, `Dma.ConfigureHdma` 0.60 ms, `Dma.
 
 - `int Read8(int address)` — Reads one byte at the given 24-bit address on the console bus. Returns an integer from 0 to 255. Reading a register can acknowledge an event or advance a device.
 - `void Write8(int address, int value)` — Writes the low byte of value at the 24-bit address. Use the Registers constants to identify the hardware ports.
+- `void WriteTwice(int port, int value)` — Low byte, then high byte, to the same port: the background scroll registers ($210D-$2114) and the Mode 7 matrix ($211B-$2120) latch two writes.
+- `void Write16(int address, int value)` — Low byte at address, then high byte at address + 1: VMADDL/VMADDH, VMDATAL/VMDATAH with VMAIN bit 7 set, DMA registers.
+- `int Read16(int address)` — Byte at address, then byte at address + 1, each read once, as a value from 0 to 65,535.
+- `void SetVramAddress(int wordAddress)` — VMADDL then VMADDH. VRAM is addressed in words of two bytes: byte 0x4000 is word 0x2000. Bit 15 is dropped.
+
+Each call is one 8-bit access per byte, in the order written: the compiler never merges, reorders or repeats them, which matters for registers that react to a read or count writes. When the address is a constant, `Read8` and `Write8` compile to one long access without the bank check that a variable address needs. Measured in Mesen, without the call around it: `Write8` of a constant to a constant address 58 master cycles instead of 368, a variable value 194, `Read8` 276 instead of 450. Mushroom Quest has 480 bytes less code.
+
+Reading VRAM goes through a prefetch latch: writing VMADD loads the word at the new address, each read of RDVRAMH (with VMAIN bit 7 set) returns the latch, reloads it from the current address, then increments the address. After `SetVramAddress(a)`, the first two `Read16(Registers.RDVRAML)` both return word a, the third returns word a + 1. The [test](../Tests/Hardware/BusAccess.cs.txt) traces every access in Mesen and checks addresses, values, order and this latch.
 
 ## MemoryView
 
