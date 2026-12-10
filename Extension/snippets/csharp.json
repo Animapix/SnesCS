@@ -1,0 +1,193 @@
+{
+  "New game": {
+    "prefix": "snes-game",
+    "description": "A whole Game.cs: load a sprite, then move it with the controller, 50 times a second.",
+    "body": [
+      "using SuperNes;",
+      "",
+      "static class Game",
+      "{",
+      "\tstatic void Main()",
+      "\t{",
+      "\t\t// The screen stays black while the pictures load.",
+      "\t\tSnesConsole.InitializeBlank();",
+      "\t\tif (!Graphics.LoadSprite(\"${1:mushroom.png}\")) return;",
+      "\t\tVideo.SetBrightness(15);",
+      "\t\tint x = ${2:112};",
+      "\t\tint y = ${3:96};",
+      "",
+      "\t\t// The game loop: one turn per picture shown on the TV.",
+      "\t\twhile (true)",
+      "\t\t{",
+      "\t\t\tSnesConsole.WaitForFrame();",
+      "\t\t\tint pad = SnesConsole.ReadController(0);",
+      "\t\t\tif ((pad & Button.Left) != 0) x -= 2;",
+      "\t\t\tif ((pad & Button.Right) != 0) x += 2;",
+      "\t\t\tif ((pad & Button.Up) != 0) y -= 2;",
+      "\t\t\tif ((pad & Button.Down) != 0) y += 2;",
+      "\t\t\t$0",
+      "\t\t\tGraphics.DrawSprite(0, x, y);",
+      "\t\t}",
+      "\t}",
+      "}"
+    ]
+  },
+  "Game loop": {
+    "prefix": "snes-loop",
+    "description": "The game loop: wait for the next picture, read the controller, update the game.",
+    "body": [
+      "while (true)",
+      "{",
+      "\tSnesConsole.WaitForFrame();",
+      "\tint ${1:pad} = SnesConsole.ReadController(0);",
+      "\t$0",
+      "}"
+    ]
+  },
+  "Load a sprite": {
+    "prefix": "snes-sprite-load",
+    "description": "Loads a PNG as a sprite, before the game loop. The game stops if the picture cannot be loaded.",
+    "body": [
+      "if (!Graphics.LoadSprite(\"${1:mushroom.png}\")) return;$0"
+    ]
+  },
+  "Draw a sprite": {
+    "prefix": "snes-sprite-draw",
+    "description": "Shows the loaded sprite at a position, in the game loop. Each sprite on screen needs its own slot, from 0 to 127.",
+    "body": [
+      "Graphics.DrawSprite(${1:0}, ${2:x}, ${3:y});$0"
+    ]
+  },
+  "Move with the D-pad": {
+    "prefix": "snes-move",
+    "description": "Moves a position with the arrows of the controller.",
+    "body": [
+      "if ((${1:pad} & Button.Left) != 0) ${2:x} -= ${4:2};",
+      "if (($1 & Button.Right) != 0) $2 += $4;",
+      "if (($1 & Button.Up) != 0) ${3:y} -= $4;",
+      "if (($1 & Button.Down) != 0) $3 += $4;$0"
+    ]
+  },
+  "Stay on screen": {
+    "prefix": "snes-screen-limit",
+    "description": "Keeps a sprite inside the 256 × 224 screen. Give the size of the sprite.",
+    "body": [
+      "if (${1:x} < 0) $1 = 0;",
+      "if ($1 > 256 - ${3:32}) $1 = 256 - $3;",
+      "if (${2:y} < 0) $2 = 0;",
+      "if ($2 > 224 - ${4:32}) $2 = 224 - $4;$0"
+    ]
+  },
+  "Button held": {
+    "prefix": "snes-button",
+    "description": "Does something as long as a button is held.",
+    "body": [
+      "if ((${1:pad} & Button.${2|A,B,X,Y,L,R,Start,Select,Left,Right,Up,Down|}) != 0)",
+      "{",
+      "\t$0",
+      "}"
+    ]
+  },
+  "Button just pressed": {
+    "prefix": "snes-button-pressed",
+    "description": "Does something once when a button is pressed, not on every frame while it is held. Needs a Controller.",
+    "body": [
+      "// Before the loop: var controller = new Controller();",
+      "// In the loop, after SnesConsole.WaitForFrame(): controller.Read();",
+      "if (${1:controller}.IsButtonPressed(Button.${2|A,B,X,Y,L,R,Start,Select,Left,Right,Up,Down|}))",
+      "{",
+      "\t$0",
+      "}"
+    ]
+  },
+  "Collision between two sprites": {
+    "prefix": "snes-collision",
+    "description": "Tests whether two rectangles touch: x, y of the top-left corner, then width and height.",
+    "body": [
+      "if (Collision.RectanglesOverlap(${1:x}, ${2:y}, ${3:32}, ${4:32}, ${5:enemyX}, ${6:enemyY}, ${7:32}, ${8:32}))",
+      "{",
+      "\t$0",
+      "}"
+    ]
+  },
+  "Show text": {
+    "prefix": "snes-text",
+    "description": "Loads a font and writes text on screen, before the game loop. The font is a PNG of 96 characters of 8 × 8 pixels, in ASCII order from the space.",
+    "body": [
+      "var ${1:screenText} = new Tilemap(8);",
+      "if (!$1.Load(\"${2:font.png}\", 1) || !$1.LoadFont(\"$2\")) return;",
+      "Ppu.SetMainScreenLayers(Layer.BG1 | Layer.Sprites);",
+      "$1.WriteText(${3:2}, ${4:2}, \"${5:HELLO}\");$0"
+    ]
+  },
+  "Show a number": {
+    "prefix": "snes-score",
+    "description": "Writes a number, like a score, with the font loaded by snes-text. In the game loop, right after SnesConsole.WaitForFrame().",
+    "body": [
+      "${1:screenText}.WriteNumber(${2:2}, ${3:4}, ${4:score}, ${5:5});$0"
+    ]
+  },
+  "Play a sound": {
+    "prefix": "snes-sound",
+    "description": "Plays a WAV file of the project. Call Audio.Initialize() once before the game loop.",
+    "body": [
+      "Audio.Play(\"${1:Sounds/jump.wav}\");$0"
+    ]
+  },
+  "Start the sound": {
+    "prefix": "snes-sound-init",
+    "description": "Starts the sound chip, once, before the game loop.",
+    "body": [
+      "Audio.Initialize();$0"
+    ]
+  },
+  "Random number": {
+    "prefix": "snes-random",
+    "description": "Draws a random number. Create the GameRandom once, before the game loop.",
+    "body": [
+      "// Before the loop: var random = new GameRandom();",
+      "int ${1:value} = ${2:random}.Next(${3:0}, ${4:256});$0"
+    ]
+  },
+  "Animated sprite": {
+    "prefix": "snes-animation",
+    "description": "Loads a sheet of frames and an animation that loops over them, before the game loop.",
+    "body": [
+      "var ${1:hero} = Graphics.LoadSheet(\"${2:hero.png}\", ${3:32});",
+      "if ($1 == null) return;",
+      "var ${4:walk} = new AnimationClip(${5:0}, ${6:2}, ${7:8});",
+      "// In the loop: $4.Advance(); $1.Draw(0, x, y, $4.Frame);$0"
+    ]
+  },
+  "Draw the animation": {
+    "prefix": "snes-animation-draw",
+    "description": "Moves the animation one frame forward and draws it, in the game loop.",
+    "body": [
+      "${1:walk}.Advance();",
+      "${2:hero}.Draw(${3:0}, ${4:x}, ${5:y}, $1.Frame);$0"
+    ]
+  },
+  "Game object class": {
+    "prefix": "snes-class",
+    "description": "A class for a thing of the game, with its position and an Update to call once per frame.",
+    "body": [
+      "sealed class ${1:Enemy}",
+      "{",
+      "\tprivate int x;",
+      "\tprivate int y;",
+      "",
+      "\tpublic $1(int x, int y)",
+      "\t{",
+      "\t\tthis.x = x;",
+      "\t\tthis.y = y;",
+      "\t}",
+      "",
+      "\tpublic void Update(int slot)",
+      "\t{",
+      "\t\t$0",
+      "\t\tGraphics.DrawSprite(slot, x, y);",
+      "\t}",
+      "}"
+    ]
+  }
+}

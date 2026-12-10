@@ -83,6 +83,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           node test/sdk.js
           if ($LASTEXITCODE) { exit 1 }
+          node test/snippets.js
+          if ($LASTEXITCODE) { exit 1 }
       - name: Package the extension
         working-directory: Extension
         run: ./Package.ps1
