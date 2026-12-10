@@ -4,7 +4,7 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 
-/// <summary>Error codes of C# the SNES profile refuses. docs/SDK.md lists them for users.</summary>
+/// <summary>Error codes of C# the SNES profile refuses. docs/sdk/build.md lists them for users.</summary>
 static class ProfileCodes
 {
     public const string Other = "SNES002";

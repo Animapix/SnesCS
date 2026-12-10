@@ -64,7 +64,7 @@ If the launcher cannot find Mesen, set the full path of `Mesen.exe` in the `MESE
 ## Check sprites in Mesen
 
 1. Open the ROM in Mesen 2.
-2. In the debugger's script window, open and run `Tools/Mesen/SpriteLoad.lua` from the repository. In a package built with V5, the file is under `tools/Mesen/SpriteLoad.lua`.
+2. In the debugger's script window, open and run `Tools/Mesen/SpriteLoad.lua` from the repository. In the NuGet package, the file is under `tools/Mesen/SpriteLoad.lua`.
 3. Play the section again. Watch `Range` and `Time` for the PPU limits, and how `No SDK update` changes for the pace of sprite transfers. [Reading the indicators](sdk/video.md#sprite-load-monitor)
 
 ## Run the tests
@@ -82,7 +82,7 @@ On Windows, with Mesen 2 installed, run these commands from the root of the repo
 .\Scripts\Run.cmd test labels sprites
 ```
 
-A word picks every section whose name contains it. An unknown word lists the available sections: `resources`, `players`, `mode7`, `packed-vram`, `unpack`, `transfer-queue`, `dynamic-sprites`, `labels`, `integers`, `tilemap`, `text`, `bus-access`, `memory-view`, `msu1`, `sram`, `screen-fade`, `input`, `gameplay`, `sprites`, `ldtk`, `audio`, `color-math`, `raster-effect`, `ownership`, `game-math`, `game-clock` and `diagnostics`.
+A word picks every section whose name contains it. An unknown word lists the available sections. Each section is a file of `Tests/Sections`: [how the tests work and which files each section uses](../Tests/README.md).
 
 The full `test` runs the sections in parallel, each in its own copy of the template and with its own Mesen, up to 16 at a time or half the processor threads. Each section prints its line when it ends, and a failed section prints the end of its log. On a 32-thread machine, the whole set takes about 1 minute instead of 7 one after another; the `ldtk` section, the longest, sets the total. To run the sections one after another, call `Tests\TestSdk.ps1` with `-Serial`.
 

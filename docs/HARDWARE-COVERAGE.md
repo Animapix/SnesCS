@@ -1,4 +1,4 @@
-# SnesCS 0.4.0 hardware coverage
+# SnesCS hardware coverage
 
 Test status as of December 4, 2026. **Mesen** means Mesen 2 on Windows. **Snes9x** means the Snes9x 1.63 libretro core, revision 204ea1c. The results cover the operations given in the tables.
 
