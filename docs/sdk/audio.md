@@ -98,6 +98,8 @@ With music playing, on the PAL sequence "jump + coin, then hit", the measured co
 
 ## Music
 
+To compose a music without another tool, use StudioSNES, the music studio of the [SnesCS extension for VS Code](../../Extension/README.md#music-and-sound-effects). It exports the MIDI, its `.bank.json` and the WAVs of its instruments next to the project file, ready for `Music.Play`. The studio plays the music as the console does and shows the audio RAM its instruments take. It also saves an instrument as a sound effect in `Sounds/`, for `Audio.Play`. A MIDI made with another editor opens in the studio too.
+
 - `bool Play(string fileName, bool loop)` — Selects the MIDI by its path relative to the project, stops the previous sequence and prepares playback. loop enables looping. Returns true for a recognized sequence and false if the descriptor is of another type.
 - `void Stop()` — Stops the active voices of the sequence and puts playback in the stopped state.
 - `void Update()` — Sends to the music voices (0 to 6 by default, 0 to 5 with two sound effect voices) the events that are due according to the SPC700 clock. Call after each `WaitForFrame()`. A late call catches up with the elapsed time, but the attacks are sent at the time of this call. The standard driver's hardware counter wraps after 2.56 seconds. For a long pause, stop then restart the music. With a custom `AudioDriver.spc` driver, the sequencer advances by one frame per call.
