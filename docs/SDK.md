@@ -15,7 +15,7 @@ Public types belong to the `SuperNes` namespace. Coordinates and sizes are in pi
 | Timing | [GameClock](#gameclock), [FrameCadence](#framecadence) |
 | Audio | [Audio](#audio), [Music](#music) |
 | Hardware | [Hardware ownership](#hardware-ownership), [Bus](#bus), [MemoryView](#memoryview), [Dma](#dma), [Sdd1](#sdd1), [Spc7110](#spc7110), [Msu1](#msu1), [Registers](#registers) |
-| Compilation and execution | [Resources](#resources), [Packed files](#packed-files), [Attributes](#attributes), [Compilation](#compilation), [Structs](#structs), [Memory](#memory), [Debugging in Mesen](#debugging-in-mesen) |
+| Compilation and execution | [Resources](#resources), [Packed files](#packed-files), [Attributes](#attributes), [Compilation](#compilation), [Structs](#structs), [Writing fast code](#writing-fast-code), [Memory](#memory), [Debugging in Mesen](#debugging-in-mesen) |
 
 ## SnesConsole
 
@@ -1407,6 +1407,24 @@ The compiler flattens the struct: each field takes the place of a separate `int`
 ### Generic classes
 
 A class declared with type parameters, such as `FixedList<T>` or a `Pool<T>` written in the game, is compiled once for each type used with it: `Pool<Shot>` and `Pool<Enemy>` become two separate classes, with no conversion to `object`. A generic class must derive directly from `object`; generic methods, generic structs and generic interfaces are not available.
+
+### Writing fast code
+
+The way a line is written changes its cost on the 65C816 more than on a PC. Measured in Mesen PAL, 100 loop iterations, loop cost removed:
+
+| Code | Cost | Faster version | Cost |
+|---|---:|---|---:|
+| `mover.X += mover.Speed;` with object fields | 6.1 ms | `x += speed;` with local variables, written back once after the loop | 1.0 ms |
+| `bool ok = i > 10 && i < 50; if (ok) …` | 3.4 ms | `if (i > 10 && i < 50) …` | 1.5 ms |
+| `total += i;` with `byte` or `ushort` | 2.6 / 2.3 ms | the same with `int` | 1.0 ms |
+| `i * 8 + i / 4` | 8.2 ms | `(i << 3) + (i >> 2)` costs the same | 8.2 ms |
+
+- **Copy object fields into local variables** before a loop or a long calculation, then write them back once. Static fields cost almost as little as locals (1.2 ms in the same test).
+- **Write the condition in the `if`.** A `bool` variable makes the compiler build the value 0 or 1, then test it again.
+- **Keep `int`.** Every variable takes four bytes whatever its type, and C# turns `byte` and `ushort` arithmetic into `int` and cuts the result back at each write. `short` is not available (`SNES012`). Use `byte[]` to save memory in large tables.
+- **Keep multiplications, divisions and shifts out of the code that runs every frame.** They cost about eight times an addition, and a shift is not faster than a multiplication by a power of two. Compute the value once and keep it, or add a step at each frame instead of multiplying.
+
+To find the methods worth rewriting, measure before changing anything. From a clone of the SnesCS repository, `.\Bench\Profile.ps1 -Game <game folder>` plays the game by itself in Mesen and lists the methods that take the most time.
 
 ### Choosing between Standard and FastROM
 
