@@ -8,7 +8,7 @@ const vscode = require('vscode');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { MAX_COLORS, analyze, cssColor, previewScale, renderPreview, pngStrings, resolvePng } = require('./png');
+const { MAX_COLORS, analyze, swatch, previewScale, renderPreview, pngStrings, resolvePng } = require('./png');
 const { findOwningProject } = require('./projects');
 
 const SELECTOR = [{ language: 'csharp' }, { pattern: '**/*.cs' }];
@@ -86,9 +86,7 @@ const hovers = {
     const preview = previewUri(found.file, entry);
     if (preview) text.appendMarkdown(`<img src="${preview.uri.toString(true)}" width="${preview.width}" alt="Preview"/>\n\n`);
     if (info.colors.length && info.colors.length <= 64) {
-      const swatches = info.colors.map(c =>
-        `<span style="background-color:${cssColor(c)};color:${cssColor(c)};">███</span>`);
-      text.appendMarkdown(`Super NES palette: ${swatches.join('')}${info.transparent ? ' + transparent' : ''}\n\n`);
+      text.appendMarkdown(`Super NES palette: ${info.colors.map(swatch).join(' ')}${info.transparent ? ' + transparent' : ''}\n\n`);
     }
     for (const problem of info.problems) text.appendMarkdown(`$(error) ${problem.message}\n\n`);
     if (info.colors.length > MAX_COLORS)

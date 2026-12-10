@@ -178,7 +178,7 @@ test('game names must be usable as project names', () => {
 });
 
 const zlib = require('zlib');
-const { analyze, decode, renderPreview, pngStrings, resolvePng, cssColor, crc32 } = require('../src/png');
+const { analyze, decode, renderPreview, pngStrings, resolvePng, cssColor, swatch, crc32 } = require('../src/png');
 
 /** An RGBA PNG; pixel(x, y) returns [r, g, b, a]. */
 function makePng(width, height, pixel) {
@@ -213,6 +213,14 @@ test('colours the SNES cannot tell apart count once', () => {
   const info = analyze(makePng(8, 8, x => [16 + (x & 7), 0, 0, 255]));
   assert.strictEqual(info.colors.length, 1);
   assert.strictEqual(cssColor(info.colors[0]), '#100000');
+});
+
+test('palette squares use a style the VS Code hover keeps', () => {
+  // The pattern VS Code applies to <span style> in Markdown hovers (markdownRenderer).
+  const allowed = /^(color\:(#[0-9a-fA-F]+|var\(--vscode(-[a-zA-Z0-9]+)+\));)?(background-color\:(#[0-9a-fA-F]+|var\(--vscode(-[a-zA-Z0-9]+)+\));)?(display\:inline-block;)?(border-radius:[0-9]+px;)?$/;
+  const style = /style="([^"]*)"/.exec(swatch(0x7fff))[1];
+  assert.ok(allowed.test(style), style);
+  assert.match(style, /background-color:#ffffff;/);
 });
 
 test('half transparency and sizes that are not multiples of 8 are reported', () => {

@@ -127,6 +127,15 @@ function cssColor(color) {
   return `#${channel(0)}${channel(5)}${channel(10)}`;
 }
 
+/**
+ * A colored square for a Markdown hover. VS Code keeps a style only if it matches its pattern
+ * exactly: color first, then background-color, then border-radius, each ending with ";".
+ */
+function swatch(color) {
+  const css = cssColor(color);
+  return `<span style="color:${css};background-color:${css};border-radius:3px;">██</span>`;
+}
+
 /** Scale that makes the preview about `target` pixels wide, with crisp pixels. */
 function previewScale(width, height, target = 256) {
   return Math.max(1, Math.min(8, Math.floor(target / Math.max(width, height, 1))));
@@ -192,4 +201,4 @@ function resolvePng(projectFolder, value, exists = fs.existsSync) {
   return null;
 }
 
-module.exports = { MAX_COLORS, decode, analyze, cssColor, previewScale, renderPreview, pngStrings, resolvePng, crc32 };
+module.exports = { MAX_COLORS, decode, analyze, cssColor, swatch, previewScale, renderPreview, pngStrings, resolvePng, crc32 };
