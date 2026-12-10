@@ -14,6 +14,8 @@ const setup = require('./setup');
 const imagePreview = require('./imagePreview');
 const region = require('./region');
 const sdkVersion = require('./sdkVersion');
+const profiler = require('./profiler');
+const { findBudgetFile, readReport } = require('./budget');
 
 const EMULATOR_DOWNLOAD = 'https://www.mesen.ca/';
 let output;
@@ -76,6 +78,8 @@ function activate(context) {
     vscode.commands.registerCommand('snescs.chooseEmulator', chooseEmulator),
     vscode.commands.registerCommand('snescs.refresh', refresh),
     vscode.commands.registerCommand('snescs.updateSdk', arg => updateSdk(context, arg && arg.project)),
+    vscode.commands.registerCommand('snescs.measureTime', arg => measureTime(context, arg && arg.project)),
+    vscode.commands.registerCommand('snescs.openMethod', arg => openMethod(arg && arg.project, arg && arg.method)),
   );
   // Once per session: a game on an older SnesCS gets an update notice in the panel.
   sdkVersion.fetchLatest().then(latest => view.setLatestSdk(latest));
@@ -163,6 +167,113 @@ async function play(context, chosenProject) {
   } finally {
     running = false;
   }
+}
+
+/**
+ * "Where does my game spend its time?": builds the game, runs it in Mesen without a window
+ * for a few seconds while it plays by itself, and shows the time of each method in the panel.
+ * Returns the summary (see profiler.summarize), or null.
+ */
+async function measureTime(context, chosenProject) {
+  if (running) return null;
+  running = true;
+  try {
+    const project = chosenProject || await pickProject(context);
+    if (!project) return null;
+    await vscode.workspace.saveAll(false);
+    if (!(await setup.requireDotnet())) return null;
+    const emulator = await resolveEmulator();
+    if (!emulator) return null;
+    if (!profiler.isMesen(emulator.path)) {
+      vscode.window.showWarningMessage('The measure needs Mesen: it plays the game without a window to time it. Your games still open in your own emulator.', 'Download Mesen', 'Choose the emulator…')
+        .then(choice => {
+          if (choice === 'Download Mesen') vscode.env.openExternal(vscode.Uri.parse(EMULATOR_DOWNLOAD));
+          if (choice === 'Choose the emulator…') chooseEmulator();
+        });
+      return null;
+    }
+
+    const folder = path.dirname(project);
+    const started = Date.now() - 1000;
+    view.setBusy('profile');
+    try {
+      const built = await build(project);
+      view.setLastBuild(built, 'Debug', region.regionFor(project).region);
+      if (!built) {
+        vscode.window.showErrorMessage('The build failed. Fix the errors in the Problems panel, then measure again.');
+        return null;
+      }
+      const rom = findNewestRom(folder, started);
+      const budget = findBudgetFile(folder);
+      const codeFile = budget && path.join(path.dirname(budget.path), 'snes-code.json');
+      if (!rom || !codeFile || !fs.existsSync(codeFile)) {
+        vscode.window.showWarningMessage('This game\'s version of SnesCS does not describe its code yet. Update its SnesCS package to measure it.');
+        return null;
+      }
+      const watch = profiler.plan(JSON.parse(fs.readFileSync(codeFile, 'utf8')));
+      if (!watch) {
+        vscode.window.showWarningMessage('The measure cannot find SnesConsole.WaitForFrame in this game.');
+        return null;
+      }
+      const script = path.join(context.globalStorageUri.fsPath, 'measure-time.lua');
+      fs.mkdirSync(path.dirname(script), { recursive: true });
+      fs.writeFileSync(script, profiler.luaScript(watch));
+      const text = await vscode.window.withProgress({
+        location: vscode.ProgressLocation.Notification, cancellable: true,
+        title: 'Measuring where the game spends its time (about 20 seconds)',
+      }, (progress, token) => runMesen(profiler.mesenProgram(emulator.path, process.platform), rom, script, token));
+      if (text === null) return null;
+      const summary = profiler.summarize(watch, profiler.parseOutput(text), readReport(budget.path).region);
+      if (!summary) {
+        output.appendLine(text);
+        vscode.window.showErrorMessage('Mesen did not return a measure. The details are in the SnesCS output.', 'Show details')
+          .then(choice => { if (choice) output.show(); });
+        return null;
+      }
+      view.setProfile(project, summary);
+      vscode.commands.executeCommand('snescs.overview.focus');
+      return summary;
+    } finally {
+      view.setBusy(null);
+    }
+  } finally {
+    running = false;
+  }
+}
+
+/** Runs Mesen's test mode on the ROM with the Lua script. Returns its output, or null. */
+function runMesen(program, rom, script, token) {
+  const args = ['--testRunner', '--timeout=300', rom, script];
+  output.appendLine(`Measure: ${program} ${args.map(a => JSON.stringify(a)).join(' ')}`);
+  return new Promise(resolve => {
+    let text = '';
+    const child = childProcess.spawn(program, args, { cwd: path.dirname(rom), windowsHide: true });
+    token.onCancellationRequested(() => child.kill());
+    child.stdout.on('data', chunk => { text += chunk; });
+    child.stderr.on('data', chunk => output.append(String(chunk)));
+    child.once('error', error => {
+      output.appendLine(`Measure failed: ${error.message}`);
+      vscode.window.showErrorMessage(`Cannot start Mesen for the measure: ${error.message}`);
+      resolve(null);
+    });
+    child.once('close', () => resolve(token.isCancellationRequested ? null : text));
+  });
+}
+
+/** Opens the C# file of a game method at its declaration (a click in the measure). */
+async function openMethod(project, method) {
+  if (!project || !method) return null;
+  const pattern = new vscode.RelativePattern(path.dirname(project), '**/*.cs');
+  const uris = await vscode.workspace.findFiles(pattern, '{**/bin/**,**/obj/**}');
+  const files = uris.map(uri => ({ file: uri.fsPath, text: fs.readFileSync(uri.fsPath, 'utf8') }));
+  const found = profiler.findMethod(method, files);
+  if (!found) {
+    vscode.window.showInformationMessage(`${method} was not found in the game's files.`);
+    return null;
+  }
+  const position = new vscode.Position(found.line, 0);
+  await vscode.window.showTextDocument(vscode.Uri.file(found.file), { selection: new vscode.Range(position, position) });
+  return found;
 }
 
 /**

@@ -103,6 +103,17 @@
         "title": "Update the game to the latest SnesCS",
         "category": "SnesCS",
         "icon": "$(arrow-up)"
+      },
+      {
+        "command": "snescs.measureTime",
+        "title": "Measure where my game spends its time",
+        "category": "SnesCS",
+        "icon": "$(watch)"
+      },
+      {
+        "command": "snescs.openMethod",
+        "title": "Open a method of the game",
+        "category": "SnesCS"
       }
     ],
     "viewsContainers": {
@@ -159,6 +170,14 @@
         {
           "command": "snescs.updateSdk",
           "when": "snescs.projectOpen"
+        },
+        {
+          "command": "snescs.measureTime",
+          "when": "snescs.projectOpen"
+        },
+        {
+          "command": "snescs.openMethod",
+          "when": "false"
         }
       ]
     },

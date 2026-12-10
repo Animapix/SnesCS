@@ -413,6 +413,86 @@ test('a step just done names the next step still to do', () => {
   assert.deepStrictEqual(newlyDone({ dotnet: false, emulator: true }, { dotnet: true, emulator: true }), ['dotnet']);
 });
 
+const profiler = require('../src/profiler');
+const sampleCode = {
+  methods: [
+    { method: 'Game.Main', code: 100, address: 0x8100 },
+    { method: 'Player.Update', code: 50, address: 0x8200 },
+    { method: 'Player..ctor', code: 20, address: 0x8300 },
+    { method: 'SuperNes.Graphics.DrawSprite', code: 40, address: 0x8400 },
+    { method: 'Unused.Method', code: 10, address: -1 },
+  ],
+  natives: [{ label: 'frame', address: 0x8000 }, { label: 'pad_wait', address: 0x8012 }, { label: 'upload', address: 0x801c }],
+};
+
+test('the measure watches each game method, the SDK and the wait loop apart', () => {
+  const watch = profiler.plan(sampleCode);
+  assert.deepStrictEqual(watch.wait, { start: 0x8000, end: 0x801b, resume: 0x8012 });
+  assert.deepStrictEqual(watch.methods.map(m => [m.method, m.start, m.end]),
+    [['Game.Main', 0x8100, 0x8163], ['Player.Update', 0x8200, 0x8231], ['Player..ctor', 0x8300, 0x8313]]);
+  // The other ranges cover everything else, once.
+  assert.deepStrictEqual(watch.others[0], [0, 0x7fff]);
+  assert.deepStrictEqual(watch.others[1], [0x801c, 0x80ff]);
+  assert.deepStrictEqual(watch.others[watch.others.length - 1], [0x8314, 0xffffff]);
+  const lua = profiler.luaScript(watch);
+  assert.match(lua, /on\(33024, 33123, 1\)/);
+  assert.match(lua, /on\(32768, 32768, WAIT\)/);
+  assert.match(lua, /on\(32786, 32786, WAIT\)/);
+  assert.strictEqual(profiler.plan({ methods: [], natives: [] }), null, 'no wait routine, no measure');
+});
+
+test('the measure gives milliseconds per frame, with the SDK calls in the method that made them', () => {
+  const watch = profiler.plan(sampleCode);
+  // PAL: 21,281,370 cycles per second, so 425,627.4 cycles per 20 ms frame.
+  const output = profiler.parseOutput('method 2 4256274 2128137\r\nmethod 1 2128137 0\nsdk 2128137\nwait 34050192\nframes 100\nnoise');
+  const summary = profiler.summarize(watch, output, 'PAL');
+  assert.strictEqual(summary.frameMs, 20);
+  const round = value => Math.round(value * 100) / 100;
+  assert.deepStrictEqual(summary.methods.map(m => [m.name, round(m.ms), round(m.sdkMs)]), [['Player.Update', 3, 1], ['Game.Main', 1, 0]]);
+  assert.strictEqual(round(summary.busyMs), 4);
+  assert.strictEqual(round(summary.freeMs), 16);
+  assert.strictEqual(round(summary.load), 0.2);
+  assert.strictEqual(profiler.summarize(watch, profiler.parseOutput(''), 'PAL'), null);
+  assert.strictEqual(profiler.summarize(watch, output, 'NTSC').region, 'NTSC');
+});
+
+test('method names are readable and only Mesen can measure', () => {
+  assert.strictEqual(profiler.displayName('Player..ctor'), 'new Player');
+  assert.strictEqual(profiler.displayName('Player.get_Speed'), 'Player.Speed');
+  assert.strictEqual(profiler.displayName('Game.Main'), 'Game.Main');
+  assert.ok(profiler.isMesen('C:\\Program Files\\Mesen\\Mesen.exe'));
+  assert.ok(profiler.isMesen('/Applications/Mesen.app/'));
+  assert.ok(!profiler.isMesen('/usr/bin/snes9x-gtk'));
+  assert.strictEqual(profiler.mesenProgram('/Applications/Mesen.app', 'darwin'), '/Applications/Mesen.app/Contents/MacOS/Mesen');
+  assert.strictEqual(profiler.mesenProgram('C:\\Mesen\\Mesen.exe', 'win32'), 'C:\\Mesen\\Mesen.exe');
+});
+
+test('a method is found at its declaration, not at a call', () => {
+  const files = [
+    { file: 'Game.cs', text: 'static class Game\n{\n    static void Main()\n    {\n        player.Update(pad);\n    }\n}' },
+    { file: 'Player.cs', text: 'sealed class Player\n{\n    public int Speed => 2;\n    public Player(int x)\n    {\n        Update(0);\n    }\n\n    public void Update(int pad)\n    {\n    }\n}' },
+  ];
+  assert.deepStrictEqual(profiler.findMethod('Player.Update', files), { file: 'Player.cs', line: 8 });
+  assert.deepStrictEqual(profiler.findMethod('Player..ctor', files), { file: 'Player.cs', line: 3 });
+  assert.deepStrictEqual(profiler.findMethod('Player.get_Speed', files), { file: 'Player.cs', line: 2 });
+  assert.deepStrictEqual(profiler.findMethod('Game.Main', files), { file: 'Game.cs', line: 2 });
+  assert.strictEqual(profiler.findMethod('Enemy.Update', files), null);
+});
+
+test('the panel shows the time per frame and links each method to its code', () => {
+  const none = renderBody(panelState);
+  assert.ok(none.includes('Time per frame') && none.includes('&quot;type&quot;:&quot;measure&quot;'));
+  const profile = { region: 'PAL', frames: 300, frameMs: 20, busyMs: 22, freeMs: 0, load: 1.1, time: '10:00',
+    methods: [{ method: 'Player.Update', name: 'Player.Update', ms: 12.5, sdkMs: 2 }] };
+  const html = renderBody({ ...panelState, profile });
+  assert.ok(html.includes('22 ms of 20 ms'));
+  assert.ok(html.includes('class="verdict full"') && html.includes('misses frames'));
+  assert.ok(html.includes('&quot;type&quot;:&quot;openMethod&quot;,&quot;method&quot;:&quot;Player.Update&quot;'));
+  assert.ok(html.includes('12.5 ms') && html.includes('over 6 seconds'));
+  assert.ok(renderBody({ ...panelState, profile, busy: 'profile' }).includes('Measuring…'));
+  assert.ok(renderBody({ ...panelState, profileNeedsMesen: true }).includes('runs the game in Mesen'));
+});
+
 (async () => {
   for (const run of tests) await run();
   console.log(failures ? `\n${failures} test(s) failed` : '\nAll tests passed');

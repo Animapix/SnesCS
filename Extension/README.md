@@ -106,6 +106,19 @@ After each successful build, the **Cartridge budget** section of the SnesCS pane
 
 The figures come from the `snes-budget.json` file written by the SnesCS compiler in the `obj` folder. The panel also updates after a `dotnet build` run from the terminal.
 
+## Time per frame
+
+The Super NES shows 50 pictures per second in PAL and 60 in NTSC. Your game loop has 20 ms (PAL) or 16.7 ms (NTSC) to prepare each one. If it takes longer, the console shows the same picture twice and the game slows down.
+
+Click **Measure** in the **Time per frame** section of the SnesCS panel, or run **SnesCS: Measure where my game spends its time** from the Command Palette. The extension builds the game and runs it in Mesen without a window, for about 20 seconds. The game plays by itself: after 2 seconds, it measures 300 frames while Start is pressed now and then, the right arrow is held, and B and A are pressed in turn.
+
+The section then shows:
+
+- **Frame used**: the share of each frame your game uses. It turns yellow at 75% and red at 100%.
+- **Most expensive methods**: the methods of your game that take the most time, in milliseconds per frame. The pale part of each bar is the time spent in the SnesCS functions the method calls, such as `Graphics.DrawSprite`. Click a name to open its code.
+
+The measure needs [Mesen](https://www.mesen.ca/). Your games can still open in another emulator.
+
 ## Export my game
 
 **SnesCS: Export my game (.sfc ROM)…**, or the **Export** button of the SnesCS panel, builds the game in the Release configuration, in the chosen region, then copies the ROM to the place and name you choose. The file is ready to share, to open in another emulator or to copy to a flash cartridge.

@@ -20,6 +20,7 @@ const ICONS = {
   chip: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M6 1.5V4M10 1.5V4M6 12v2.5M10 12v2.5M1.5 6H4M1.5 10H4M12 6h2.5M12 10h2.5" stroke="currentColor" stroke-width="1.2"/></svg>',
   screen: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5.5 14h5M8 11.5V14" stroke="currentColor" stroke-width="1.2"/></svg>',
   ok: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  clock: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8.5" r="6" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M8 5v3.5l2.5 1.5M6.5 1.5h3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
   fail: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
 };
 
@@ -63,7 +64,7 @@ function header(state) {
 
 function playArea(state) {
   const busy = state.busy;
-  const label = busy === 'build' ? 'Building…' : busy === 'export' ? 'Exporting…' : 'Play';
+  const label = busy === 'build' ? 'Building…' : busy === 'export' ? 'Exporting…' : busy === 'profile' ? 'Measuring…' : 'Play';
   const play = action({ type: 'play' }, `${ICONS.play}<span>${label}</span>`, `play${busy ? ' busy' : ''}`,
     'Build the game and run it in the emulator');
   const exportButton = action({ type: 'export' }, `${ICONS.export}<span>Export</span>`, 'secondary',
@@ -144,6 +145,53 @@ function budget(state) {
   </section>`;
 }
 
+const ms = value => (value < 10 ? value.toFixed(2) : value.toFixed(1)).replace(/\.?0+$/, '') || '0';
+
+/** "Time per frame": what share of each picture the game uses, and its most expensive methods. */
+function timing(state) {
+  const title = `<h2>${ICONS.clock}Time per frame</h2>`;
+  const busy = state.busy === 'profile';
+  const measure = action({ type: 'measure' }, busy ? 'Measuring…' : state.profile ? 'Measure again' : 'Measure',
+    `secondary${state.profile ? ' small' : ' wide'}${busy ? ' busy' : ''}`, 'Play the game for a few seconds in Mesen, without a window, and time each method');
+  const needsMesen = state.profileNeedsMesen ? '<p class="note">This measure runs the game in Mesen.</p>' : '';
+  const profile = state.profile;
+  if (!profile) {
+    return `<section class="card timing">${title}
+    <p class="empty">Find out how much of each frame your game uses, and which methods take the most time. The game plays by itself for a few seconds.</p>
+    <div class="row space">${measure}</div>${needsMesen}
+  </section>`;
+  }
+  const ratio = profile.load;
+  const levelName = ratio >= 1 ? 'full' : ratio >= 0.75 ? 'warn' : 'ok';
+  const verdict = ratio >= 1
+    ? 'Too slow: the game misses frames, so it runs slower than planned.'
+    : ratio >= 0.75 ? 'Close to the limit: keep an eye on it.' : 'Plenty of room left.';
+  const top = profile.methods.slice(0, 6);
+  const rows = top.map(m => {
+    const own = Math.max(0, m.ms - m.sdkMs) / profile.frameMs * 100;
+    const sdk = m.sdkMs / profile.frameMs * 100;
+    return `<li>
+      ${action({ type: 'openMethod', method: m.method }, escape(m.name), 'link method', `Open ${m.name}`)}
+      <span class="ms">${ms(m.ms)} ms</span>
+      <span class="track"><span class="fill own" data-id="own-${escape(m.method)}" style="width:${Math.min(100, own).toFixed(1)}%"></span><span class="fill sdk" data-id="sdk-${escape(m.method)}" style="left:${Math.min(100, own).toFixed(1)}%;width:${Math.min(100 - Math.min(100, own), sdk).toFixed(1)}%"></span></span>
+    </li>`;
+  }).join('');
+  const list = top.length
+    ? `<h3>Most expensive methods</h3><ul class="methods">${rows}</ul>
+    <p class="foot"><i class="key own"></i>its own code <i class="key sdk"></i>the SnesCS functions it calls. Click a name to open its code.</p>`
+    : '<p class="foot">No time spent in your code: the game waits for the next frame.</p>';
+  return `<section class="card timing">
+    ${title}
+    <div class="gauge ${levelName}" data-id="frame">
+      <div class="summary"><span class="name">Frame used</span><span class="value">${ms(profile.busyMs)} ms of ${ms(profile.frameMs)} ms</span>
+      <span class="track" role="meter" aria-label="Frame used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(ratio * 100)}"><span class="fill" data-id="frame" style="width:${Math.min(100, ratio * 100).toFixed(1)}%"></span></span></div>
+    </div>
+    <p class="verdict ${levelName}">${Math.round(ratio * 100)}% · ${verdict}</p>
+    ${list}
+    <div class="row space"><span class="foot">Measured at ${escape(profile.time)}, ${escape(profile.region)}, over ${Math.round(profile.frames * profile.frameMs / 1000)} seconds of play.</span>${measure}</div>
+  </section>`;
+}
+
 function emulator(info) {
   return `<section class="line">
     ${ICONS.screen}
@@ -185,6 +233,7 @@ function renderBody(state) {
     regionNote(state.region),
     sdkNotice(state.sdk),
     budget(state),
+    timing(state),
     emulator(state.emulator),
     help(),
   ].join('\n');
@@ -266,6 +315,25 @@ h3 { margin-top: 16px; }
 .help-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
 .chip { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--vscode-widget-border, rgba(127,127,127,.35)); background: transparent; font-size: .88em; }
 .chip:hover { border-color: var(--vscode-focusBorder); color: var(--vscode-textLink-activeForeground); }
+.timing .summary { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "name value" "track track"; column-gap: 8px; row-gap: 4px; align-items: baseline; }
+.verdict { margin: 4px 0 0; font-size: .88em; color: var(--vscode-descriptionForeground); }
+.verdict.full { color: var(--full); font-weight: 600; }
+.verdict.warn { color: var(--warn); }
+.methods { margin: 0; padding: 0; list-style: none; display: grid; gap: 7px; }
+.methods li { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "name ms" "track track"; column-gap: 8px; row-gap: 3px; }
+.methods .method { grid-area: name; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--vscode-editor-font-family); font-size: .92em; }
+.methods .ms { grid-area: ms; font-size: .85em; color: var(--vscode-descriptionForeground); font-variant-numeric: tabular-nums; }
+.methods .track { height: 6px; }
+.methods .fill { min-width: 0; }
+.fill.own { background: var(--vscode-charts-blue, #3794ff); }
+.fill.sdk { background: var(--vscode-charts-blue, #3794ff); opacity: .45; border-radius: 0 4px 4px 0; }
+.key { display: inline-block; width: 9px; height: 9px; margin: 0 4px 0 0; border-radius: 2px; background: var(--vscode-charts-blue, #3794ff); vertical-align: -1px; }
+.key.sdk { opacity: .45; margin-left: 8px; }
+.row.space { justify-content: space-between; align-items: center; margin-top: 10px; }
+.row.space .foot { margin: 0; }
+.secondary.busy { pointer-events: none; opacity: .7; }
+.row.space .secondary { flex: none; white-space: nowrap; }
+.row.space .secondary.wide { flex: 1; }
 .welcome { display: grid; gap: 10px; }
 .welcome p { margin: 0; }
 button:focus-visible, select:focus-visible, summary:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }

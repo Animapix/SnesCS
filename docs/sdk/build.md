@@ -126,7 +126,7 @@ The way a line is written changes its cost on the 65C816 more than on a PC. Meas
 - **Keep `int`.** Every variable takes four bytes whatever its type, and C# turns `byte` and `ushort` arithmetic into `int` and cuts the result back at each write. `short` is not available (`SNES012`). Use `byte[]` to save memory in large tables.
 - **Keep multiplications, divisions and shifts out of the code that runs every frame.** They cost about eight times an addition, and a shift is not faster than a multiplication by a power of two. Compute the value once and keep it, or add a step at each frame instead of multiplying.
 
-To find the methods worth rewriting, measure before changing anything. From a clone of the SnesCS repository, `.\Bench\Profile.ps1 -Game <game folder>` plays the game by itself in Mesen and lists the methods that take the most time.
+To find the methods worth rewriting, measure before changing anything. In VS Code, the **Time per frame** section of the SnesCS extension plays the game by itself in Mesen for a few seconds and lists the methods of the game that take the most time. From a clone of the SnesCS repository, `.\Bench\Profile.ps1 -Game <game folder>` gives the same measure for every method and SDK routine, in more detail but more slowly.
 
 ### Choosing between Standard and FastROM
 

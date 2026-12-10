@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 'use strict';
 // The "SnesCS" panel in the activity bar, drawn as a small web page (panelHtml.js):
-// Play button, region switch, cartridge budget, emulator and help links.
+// Play button, region switch, cartridge budget, time per frame, emulator and help links.
 const vscode = require('vscode');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -10,6 +10,7 @@ const { emulatorLabel } = require('./emulators');
 const { findBudgetFile, readReport, gauges } = require('./budget');
 const { renderBody, renderPage } = require('./panelHtml');
 const { CHANGES_URL, sdkStatus } = require('./sdkVersion');
+const { isMesen } = require('./profiler');
 
 const LINKS = {
   sdk: 'https://github.com/Animapix/SnesCS/blob/main/docs/SDK.md',
@@ -44,6 +45,7 @@ class SnesView {
     this.view = null;
     this.timer = null;
     this.latestSdk = null;
+    this.profiles = new Map(); // project → last time measure
   }
 
   resolveWebviewView(view) {
@@ -69,6 +71,12 @@ class SnesView {
 
   /** 'build', 'export' or null, while play or export is running. */
   setBusy(kind) { this.busy = kind; this.refresh(); }
+
+  /** The last time measure of a game (profiler.summarize), stamped with the time of day. */
+  setProfile(project, summary) {
+    this.profiles.set(project, { ...summary, time: time(new Date()) });
+    this.refresh();
+  }
 
   /** Result of the last build started from VS Code. */
   setLastBuild(ok, configuration, region) {
@@ -99,6 +107,8 @@ class SnesView {
       lastBuild: this.lastBuild,
       region: { active: own.region, fromProject: setting === 'project', own: own.own },
       sdk: sdkStatus(csproj, this.latestSdk),
+      profile: this.profiles.get(current) || null,
+      profileNeedsMesen: !(emulatorOk && isMesen(emulator.path)),
       budget: report ? { time: time(new Date(found.time)), region: report.region, gauges: gauges(report) } : null,
       emulator: {
         ok: emulatorOk,
@@ -117,6 +127,8 @@ class SnesView {
       case 'play': return vscode.commands.executeCommand('snescs.playProject', { project });
       case 'updateSdk': return vscode.commands.executeCommand('snescs.updateSdk', { project });
       case 'export': return vscode.commands.executeCommand('snescs.exportGame', { project });
+      case 'measure': return vscode.commands.executeCommand('snescs.measureTime', { project });
+      case 'openMethod': return vscode.commands.executeCommand('snescs.openMethod', { project, method: message.method });
       case 'region': return vscode.commands.executeCommand('snescs.chooseRegion', message.value);
       case 'selectProject':
         if (this.getProjects().includes(message.project)) { this.setCurrent(message.project); this.refresh(); }
