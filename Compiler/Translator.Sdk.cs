@@ -123,6 +123,11 @@ sealed partial class Translator
             });
             return true;
         }
+        if (type == "SuperNes.MemoryView" && m.Name is "Copy" or "AddressOf")
+        {
+            Code($"ldx #{Hex(f.Base)}|jsr {(m.Name == "Copy" ? "memory_copy" : "memory_address_of")}|rts");
+            return true;
+        }
         if (type == "SuperNes.Multitap" && m.Name == "ReadSockets")
         {
             Code("jsr multitap_sockets|rts");

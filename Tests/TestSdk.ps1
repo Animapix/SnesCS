@@ -254,6 +254,13 @@ try {
         Build-Rom
         Test-Rom 'text-window.lua'
     }
+    Section 'memory-view' {
+        Copy-Item "$PSScriptRoot/Storage/memory-view.bin" Resources/
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Storage/MemoryView.cs.txt"))
+        Build-Rom
+        Test-Rom 'success-marker.lua'
+        Remove-Item -LiteralPath Resources/memory-view.bin
+    }
     Section 'sram' {
         & "$PSScriptRoot/Storage/TestSram.ps1" -Mesen $Mesen -Project $project
     }

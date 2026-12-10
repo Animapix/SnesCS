@@ -1,0 +1,71 @@
+using SuperNes;
+
+// MemoryView bounds: zero bytes, bank ends, overlapping copies, read-only ROM and invalid addresses.
+// Resources/memory-view.bin holds 300 bytes, byte i = i × 7 & 255. 0x7f0001 names the first failed check;
+// 0x7f0000 = 0xaa when everything passes.
+static class Game
+{
+    [RomResource("memory-view.bin")] static int Data() => 0;
+
+    static void Fail(int check)
+    {
+        Bus.Write8(0x7f0001, check);
+        while (true) SnesConsole.WaitForFrame();
+    }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Bus.Write8(0x7f0001, 0);
+
+        // ROM: indexed reads inside, -1 outside, never writable.
+        var rom = new MemoryView(Data(), 300, true);
+        if (rom.Length != 300 || rom.IsWritable || rom.Address != Data()) Fail(1);
+        for (int i = 0; i < 300; i++) if (rom.Read8(i) != ((i * 7) & 255)) Fail(2);
+        if (rom.Read8(300) != -1 || rom.Read8(-1) != -1 || rom.Read16(299) != -1 || rom.Read16(0) != 7 << 8) Fail(3);
+        if (rom.Write8(0, 1)) Fail(4);
+
+        // Zero bytes.
+        var empty = new MemoryView(0x7f2000, 0, true);
+        if (empty.Length != 0 || empty.Read8(0) != -1 || empty.Write8(0, 1) || !rom.CopyTo(300, empty, 0, 0)) Fail(5);
+
+        // Invalid windows have no byte: registers, a ROM window across a bank, the low half of bank $80,
+        // negative values, past the 24-bit bus.
+        if (new MemoryView(0x002100, 4).Length != 0 || new MemoryView(0x80fff0, 0x20).Length != 0 ||
+            new MemoryView(0x807ff0, 0x10).Length != 0 || new MemoryView(-1, 4).Length != 0 ||
+            new MemoryView(0x7f0000, -1).Length != 0 || new MemoryView(0xfffff0, 0x20).Length != 0 ||
+            new MemoryView(0x1000000, 1).Length != 0) Fail(6);
+        // Bank ends: a ROM window up to $80FFFF, and work RAM that goes on from $7EFFFF to $7F0000.
+        var vectors = new MemoryView(0x80fff0, 16);
+        if (vectors.Length != 16 || vectors.Read8(15) != Bus.Read8(0x80ffff)) Fail(7);
+        var wram = new MemoryView(0x7efff0, 0x20, true);
+        if (wram.Length != 0x20 || !wram.IsWritable || !wram.Write8(15, 0x5a) || !wram.Write8(16, 0xa5)) Fail(8);
+        if (Bus.Read8(0x7effff) != 0x5a || Bus.Read8(0x7f0000) != 0xa5 || wram.Read16(15) != 0xa55a) Fail(9);
+
+        // Overlapping copies inside one array, both ways, as through a buffer.
+        var bytes = new byte[16];
+        var view = MemoryView.Of(bytes);
+        for (int i = 0; i < 16; i++) bytes[i] = (byte)i;
+        if (!view.CopyTo(0, view, 4, 10)) Fail(10);
+        for (int i = 0; i < 16; i++)
+            if (bytes[i] != (i < 4 ? i : i < 14 ? i - 4 : i)) Fail(11);
+        for (int i = 0; i < 16; i++) bytes[i] = (byte)i;
+        if (!view.CopyTo(4, view, 0, 10)) Fail(12);
+        for (int i = 0; i < 16; i++)
+            if (bytes[i] != (i < 10 ? i + 4 : i)) Fail(13);
+        // The window writes the array's own elements.
+        if (!view.Write8(3, 200) || bytes[3] != 200 || view.Read8(3) != 200) Fail(14);
+
+        // ROM to an array; ranges that leave a window and read-only targets are refused without copying.
+        var copy = new byte[64];
+        var target = MemoryView.Of(copy);
+        if (!rom.CopyTo(10, target, 0, 64)) Fail(15);
+        for (int i = 0; i < 64; i++) if (copy[i] != (((i + 10) * 7) & 255)) Fail(16);
+        copy[0] = 1;
+        if (rom.CopyTo(250, target, 0, 64) || target.CopyTo(0, rom, 0, 4) || rom.CopyTo(0, target, 1, 64) ||
+            rom.CopyTo(-1, target, 0, 1) || rom.CopyTo(0, target, 0, -1) || copy[0] != 1) Fail(17);
+
+        Bus.Write8(0x7f0000, 0xaa);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

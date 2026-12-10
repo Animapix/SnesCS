@@ -14,7 +14,7 @@ Public types belong to the `SuperNes` namespace. Coordinates and sizes are in pi
 | Pseudo-random numbers | [GameRandom](#gamerandom) |
 | Timing | [GameClock](#gameclock), [FrameCadence](#framecadence) |
 | Audio | [Audio](#audio), [Music](#music) |
-| Hardware | [Hardware ownership](#hardware-ownership), [Bus](#bus), [Dma](#dma), [Sdd1](#sdd1), [Spc7110](#spc7110), [Registers](#registers) |
+| Hardware | [Hardware ownership](#hardware-ownership), [Bus](#bus), [MemoryView](#memoryview), [Dma](#dma), [Sdd1](#sdd1), [Spc7110](#spc7110), [Registers](#registers) |
 | Compilation and execution | [Resources](#resources), [Packed files](#packed-files), [Attributes](#attributes), [Compilation](#compilation), [Memory](#memory), [Debugging in Mesen](#debugging-in-mesen) |
 
 ## SnesConsole
@@ -971,6 +971,32 @@ Measured in Mesen PAL: `Dma.Reserve` 0.32 ms, `Dma.ConfigureHdma` 0.60 ms, `Dma.
 
 - `int Read8(int address)` — Reads one byte at the given 24-bit address on the console bus. Returns an integer from 0 to 255. Reading a register can acknowledge an event or advance a device.
 - `void Write8(int address, int value)` — Writes the low byte of value at the 24-bit address. Use the Registers constants to identify the hardware ports.
+
+## MemoryView
+
+A window on the bus with a start address, a length and a write permission. Reads outside the window return -1 and writes are refused, instead of reaching the next resource or a register.
+
+```csharp
+[RomResource("level.bin")] static int Level() => 0;
+
+var level = new MemoryView(Level(), 300);         // read-only: ROM
+var rooms = new byte[64];
+level.CopyTo(10, MemoryView.Of(rooms), 0, 64);     // bytes 10 to 73 of the file
+int first = level.Read8(0);                        // -1 past the end
+```
+
+| Member | Role |
+|---|---|
+| `MemoryView(int address, int length, bool writable = false)` | Opens a window. Work RAM ($7E0000-$7FFFFF) may be writable and may cross from $7E to $7F. Any other window is read-only, stays in one bank and, in banks $00-$3F and $80-$BF, in the ROM half $8000-$FFFF. An invalid window, such as a register range or a negative length, has a length of 0. |
+| `MemoryView.Of(byte[] array)` | A writable window on the elements of an array. |
+| `Address`, `Length`, `IsWritable` | Description of the window. |
+| `int Read8(int index)`, `int Read16(int index)` | Byte, or little-endian word, at index; -1 outside the window. |
+| `bool Write8(int index, int value)` | Writes a byte; false outside the window or on a read-only window. |
+| `bool CopyTo(int index, MemoryView target, int targetIndex, int count)` | Copies count bytes, also inside one window: overlapping ranges are copied as through a buffer. False, with nothing copied, when a range leaves its window or the target is read-only. A count of 0 succeeds. |
+
+The window uses the integers of the current profile; it is a class, not a `Span<T>`. Passing views by reference, user structs and `Span<T>` would be separate work.
+
+Measured in Mesen PAL on 256 sequential bytes of work RAM: a loop of `Bus.Read8` 14.5 ms, a loop of `MemoryView.Read8` 27.4 ms (the bounds checks double the cost), `CopyTo` 2.3 ms (a 65816 byte loop). `new MemoryView` costs 0.34 ms. For sequential work, copy the bytes into an array once, then read the array. The [test](../Tests/Storage/MemoryView.cs.txt) checks zero bytes, bank ends, overlapping copies both ways, read-only ROM and invalid addresses.
 
 ## Dma
 
