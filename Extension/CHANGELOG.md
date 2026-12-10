@@ -1,0 +1,16 @@
+# Changes
+
+## 0.2.0
+
+- **Time per frame**: a new section of the SnesCS panel measures, in Mesen, the share of each frame your game uses and its most expensive methods. Click a method to open its code.
+- **Snippets**: type `snes` in a C# file to insert ready-made code for a first game: game loop, sprites, D-pad, buttons, collisions, text, score, sounds, random numbers, animations.
+- **Get started guide**: a finished step now shows a big green check and tells you what comes next. Understanding an error also ticks the last step.
+- **Create a new game** always uses the latest SnesCS template, even if an older template is installed on the computer.
+
+## 0.1.1
+
+- The guide explains how to open Mesen on macOS the first time.
+
+## 0.1.0
+
+- First version: Play button, emulator choice, explanations of SnesCS errors, image preview, PAL or NTSC region, cartridge budget, export, SnesCS update notice and Get started guide.
