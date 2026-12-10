@@ -19,7 +19,7 @@
     <ProjectReference Include="../Compiler/Compiler.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <None Include="SnesCS.targets" Pack="true" PackagePath="build/net10.0/" />
     <None Include="../SDK/CompileRom.targets" Pack="true" PackagePath="tools/" />
-    <None Include="../SDK/*.cs" Pack="true" PackagePath="tools/api/" />
+    <None Include="../SDK/**/*.cs" Pack="true" PackagePath="tools/api/" />
     <None Include="../Native/*" Pack="true" PackagePath="tools/Native/" />
     <None Include="../Tools/Mesen/SpriteLoad.lua" Pack="true" PackagePath="tools/Mesen/" />
     <None Include="../Tools/Asar/linux-x64/asar" Pack="true" PackagePath="tools/Tools/Asar/linux-x64/" />
