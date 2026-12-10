@@ -5,34 +5,55 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>StudioSNES · Music and sound workshop</title>
     <style>
+      /* Colours come from the VS Code theme (light, dark or high contrast); the values
+         after the commas are used when the page is opened on its own in a browser. */
       :root {
         color-scheme: dark;
-        --bg: #090b12;
-        --panel: #111522;
-        --line: #293047;
-        --text: #f5f7ff;
-        --muted: #a8afc2;
-        --accent: #25aae1;
-        --readout: #89d6f5;
-        --pink: #e07ab0;
-        --gold: #f5c78e;
-        font:
-          14px Inter,
-          ui-sans-serif,
-          system-ui,
-          "Segoe UI",
-          sans-serif;
+        --bg: var(--vscode-editor-background, #1f1f1f);
+        --panel: var(--vscode-sideBar-background, #181818);
+        --line: var(--vscode-panel-border, var(--vscode-widget-border, #2b2b2b));
+        --text: var(--vscode-foreground, #cccccc);
+        --muted: var(--vscode-descriptionForeground, #9d9d9d);
+        --accent: var(--vscode-button-background, #0078d4);
+        --accent-text: var(--vscode-button-foreground, #ffffff);
+        --accent-hover: var(--vscode-button-hoverBackground, #026ec1);
+        --button: var(--vscode-button-secondaryBackground, #313131);
+        --button-text: var(--vscode-button-secondaryForeground, #cccccc);
+        --button-hover: var(--vscode-button-secondaryHoverBackground, #3c3c3c);
+        --input: var(--vscode-input-background, #313131);
+        --input-text: var(--vscode-input-foreground, #cccccc);
+        --input-line: var(--vscode-input-border, var(--vscode-dropdown-border, #3c3c3c));
+        --focus: var(--vscode-focusBorder, #0078d4);
+        --readout: var(--vscode-textLink-foreground, #4daafc);
+        --warn: var(--vscode-editorWarning-foreground, #cca700);
+        --mono: var(--vscode-editor-font-family, Consolas, monospace);
+        --track-0: var(--vscode-charts-blue, #3794ff);
+        --track-1: var(--vscode-charts-purple, #b180d7);
+        --track-2: var(--vscode-charts-green, #89d185);
+        --track-3: var(--vscode-charts-orange, #d18616);
+        --track-4: var(--vscode-charts-red, #f14c4c);
+        --track-5: var(--vscode-charts-yellow, #cca700);
+        --track-6: var(--vscode-terminal-ansiCyan, #11a8cd);
+        --track-7: var(--vscode-terminal-ansiMagenta, #bc3fbc);
+        /* Piano keys: white keys always lighter than black keys, in any theme. */
+        --key-white: color-mix(in srgb, var(--bg) 80%, white);
+        --key-black: color-mix(in srgb, var(--bg) 75%, black);
+        --grid-beat: color-mix(in srgb, var(--text) 26%, transparent);
+        --grid-line: color-mix(in srgb, var(--text) 9%, transparent);
+        --loop-start: var(--track-0);
+        --loop-end: var(--track-4);
+        font-family: var(--vscode-font-family, system-ui, "Segoe UI", sans-serif);
+        font-size: var(--vscode-font-size, 13px);
+      }
+      body.vscode-light {
+        color-scheme: light;
       }
       * {
         box-sizing: border-box;
       }
       body {
         margin: 0;
-        background-color: var(--bg);
-        background-image:
-          linear-gradient(#8b9ecf0c 1px, transparent 1px),
-          linear-gradient(90deg, #8b9ecf0c 1px, transparent 1px);
-        background-size: 32px 32px;
+        background: var(--bg);
         color: var(--text);
       }
       header,
@@ -47,36 +68,23 @@
       .brand {
         display: flex;
         align-items: center;
-        gap: 9px;
+        gap: 8px;
       }
       .spread,
       header {
         justify-content: space-between;
       }
       header {
-        background: var(--bg);
-        min-height: 72px;
-        padding: 12px 3vw;
+        padding: 10px 24px;
         border-bottom: 1px solid var(--line);
       }
       .brand {
-        font-size: 26px;
-        font-weight: 800;
-        letter-spacing: -1.6px;
+        font-size: 15px;
+        font-weight: 600;
       }
-      .brand b {
-        color: var(--accent);
-      }
-      .brand-logo {
-        width: clamp(125px, 14vw, 188px);
-        height: auto;
-      }
-      .product-name {
-        border-left: 1px solid var(--line);
-        padding-left: 16px;
-        margin-left: 6px;
-        font-size: 19px;
-        letter-spacing: -0.5px;
+      /* In VS Code the tab names the file and Ctrl+S saves it: no header. */
+      .vscode header {
+        display: none;
       }
       button,
       select,
@@ -84,121 +92,129 @@
         font: inherit;
         color: inherit;
       }
-      button,
+      button {
+        background: var(--button);
+        color: var(--button-text);
+        border: 1px solid var(--vscode-button-border, transparent);
+        border-radius: 2px;
+        padding: 4px 11px;
+        line-height: 18px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: var(--button-hover);
+      }
       select,
       input[type="text"],
-      input[type="number"] {
-        background: #171c2d;
-        border: 1px solid #38425b;
-        border-radius: 6px;
-        padding: 7px 10px;
+      input[type="number"],
+      input:not([type]) {
+        background: var(--input);
+        color: var(--input-text);
+        border: 1px solid var(--input-line);
+        border-radius: 2px;
+        padding: 3px 6px;
+        line-height: 18px;
       }
-      button {
-        cursor: pointer;
-        font-weight: 600;
-      }
-      button:hover,
-      select:hover {
-        border-color: var(--accent);
-        background: #202940;
+      select {
+        background: var(--vscode-dropdown-background, var(--input));
+        color: var(--vscode-dropdown-foreground, var(--input-text));
+        border-color: var(--vscode-dropdown-border, var(--input-line));
       }
       button:focus-visible,
       input:focus-visible,
-      select:focus-visible {
-        outline: 2px solid #89d6f5;
-        outline-offset: 2px;
+      select:focus-visible,
+      summary:focus-visible {
+        outline: 1px solid var(--focus);
+        outline-offset: -1px;
       }
       button.active,
-      .primary {
+      .primary,
+      .play {
         background: var(--accent);
-        border-color: var(--accent);
-        color: #071521;
+        color: var(--accent-text);
       }
       .primary:hover,
+      .play:hover,
       button.active:hover {
-        background: #89d6f5;
+        background: var(--accent-hover);
       }
       .play {
-        background: #9f1f63;
-        color: white;
-        border-color: #b7397d;
-        min-width: 106px;
-      }
-      .play:hover {
-        background: #741648;
+        min-width: 90px;
       }
       main {
-        padding: 21px 3vw 32px;
+        padding: 16px 24px 28px;
       }
       .project {
-        font-weight: 700;
-        font-size: clamp(20px, 2.2vw, 34px);
-        letter-spacing: -1px;
+        font-size: 20px;
+        font-weight: 600;
         background: transparent !important;
         border: 1px solid transparent !important;
         min-width: 0;
         width: min(380px, 100%);
-        padding: 0 !important;
+        padding: 0 2px !important;
       }
       .project:hover {
-        border-color: var(--line) !important;
+        border-color: var(--input-line) !important;
       }
-      .eyebrow,
-      small,
+      .project:focus {
+        border-color: var(--focus) !important;
+      }
       .mono,
       output,
       .steps,
-      .pos {
-        font-family: Consolas, monospace;
+      .pos,
+      .pill {
+        font-family: var(--mono);
       }
-      .eyebrow {
+      .eyebrow,
+      h2 {
         font-size: 11px;
-        letter-spacing: 1.6px;
-        color: var(--accent);
-        font-weight: bold;
+        font-weight: 700;
+        letter-spacing: 0.04em;
         text-transform: uppercase;
+        color: var(--muted);
       }
       .transport {
         flex-wrap: wrap;
-        margin-bottom: 19px;
+        margin-bottom: 14px;
       }
       .transport input[type="number"] {
-        width: 66px;
+        width: 60px;
       }
       .pos {
-        color: var(--readout);
-        font-size: 14px;
+        color: var(--muted);
+        font-size: 12px;
+        min-width: 56px;
       }
       .columns {
         display: grid;
         grid-template-columns: minmax(0, 1.9fr) minmax(315px, 0.85fr);
-        gap: 16px;
+        gap: 14px;
         align-items: start;
       }
       .panel {
         background: var(--panel);
         border: 1px solid var(--line);
-        border-radius: 8px;
+        border-radius: 4px;
         overflow: hidden;
       }
       .panelhead,
       .section {
-        padding: 16px 18px;
+        padding: 12px 14px;
       }
       .panelhead {
         border-bottom: 1px solid var(--line);
+        padding-top: 9px;
+        padding-bottom: 9px;
       }
       h2,
       h3,
       p {
         margin: 0;
       }
-      h2 {
-        font-size: 19px;
-        letter-spacing: -0.5px;
-      }
       h3 {
-        font-size: 14px;
+        font-size: 13px;
+        font-weight: 600;
       }
       .muted,
       .hint,
@@ -214,33 +230,31 @@
       .order,
       .waves {
         display: flex;
-        gap: 6px;
+        gap: 4px;
         flex-wrap: wrap;
       }
       .tracks {
-        margin: 11px 0 15px;
+        margin: 9px 0 12px;
       }
       .track {
-        border-left: 4px solid var(--c);
-        font-size: 13px;
+        border-left: 3px solid var(--c);
       }
       .track[aria-pressed="true"] {
-        background: color-mix(in srgb, var(--c) 16%, var(--panel));
-        color: var(--c);
+        background: color-mix(in srgb, var(--c) 22%, var(--button));
+        color: var(--text);
         border-color: var(--c);
       }
       .toolbar {
         flex-wrap: wrap;
-        margin-bottom: 10px;
+        margin-bottom: 8px;
       }
       .toolbar select {
         max-width: 130px;
       }
       .gridbox {
         border: 1px solid var(--line);
-        border-radius: 5px;
         overflow: hidden;
-        background: #0c101b;
+        background: var(--bg);
       }
       .ruler,
       .roll {
@@ -250,28 +264,25 @@
       .steps {
         display: grid;
         grid-template-columns: repeat(4, 1fr);
-        background: #171c2d;
+        border-bottom: 1px solid var(--line);
       }
       .steps span {
-        padding: 5px;
-        color: #b8c5dc;
+        padding: 3px 5px;
+        color: var(--muted);
         font-size: 11px;
-        border-left: 1px solid var(--line);
+        border-left: 1px solid var(--grid-beat);
       }
       .keys div {
         height: 20px;
         text-align: right;
         padding: 2px 6px;
-        background: #dce3f1;
-        color: #17202f;
-        border-bottom: 1px solid #94a0b2;
-        font:
-          12px Consolas,
-          monospace;
+        background: var(--key-white);
+        color: var(--muted);
+        border-bottom: 1px solid var(--line);
+        font: 11px var(--mono);
       }
       .keys .black {
-        background: #273046;
-        color: white;
+        background: var(--key-black);
       }
       .grid {
         height: 260px;
@@ -280,9 +291,9 @@
         user-select: none;
         cursor: crosshair;
         background-image:
-          linear-gradient(to right, #43506b 1px, transparent 1px),
-          linear-gradient(to right, #252d42 1px, transparent 1px),
-          linear-gradient(to bottom, #252d42 1px, transparent 1px);
+          linear-gradient(to right, var(--grid-beat) 1px, transparent 1px),
+          linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+          linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
         background-size:
           25% 100%,
           6.25% 100%,
@@ -291,9 +302,8 @@
       .note {
         position: absolute;
         height: 17px;
-        border-radius: 3px;
+        border-radius: 2px;
         background: var(--c);
-        box-shadow: inset 0 -3px #0002;
         cursor: grab;
       }
       .note:after {
@@ -302,7 +312,7 @@
         right: 3px;
         top: 4px;
         height: 8px;
-        border-right: 2px solid #0006;
+        border-right: 2px solid #0005;
       }
       .handle {
         position: absolute;
@@ -318,38 +328,28 @@
         top: 0;
         bottom: 0;
         width: 2px;
-        background: white;
-        box-shadow: 0 0 6px #fff;
+        background: var(--vscode-editorCursor-foreground, var(--text));
         z-index: 3;
       }
       .section + .section {
         border-top: 1px solid var(--line);
       }
       .order {
-        margin: 10px 0;
+        margin: 9px 0;
       }
       .order button {
-        min-width: 52px;
-        color: var(--accent);
-      }
-      .order button.active {
-        color: #071521;
+        min-width: 48px;
+        font-family: var(--mono);
       }
       .order small {
         color: inherit;
+        opacity: 0.7;
         margin-right: 6px;
-      }
-      .instrument {
-        border-top: 3px solid #9f1f63;
-      }
-      .instrument .panelhead {
-        padding-top: 12px;
       }
       .scope {
         position: relative;
-        background: #090b12;
+        background: var(--bg);
         border: 1px solid var(--line);
-        border-radius: 6px;
         overflow: hidden;
         margin: 10px 0;
       }
@@ -360,24 +360,20 @@
         touch-action: none;
       }
       .scope .axis {
-        padding: 0 8px 5px;
+        padding: 0 8px 4px;
         display: flex;
         justify-content: space-between;
-        color: #a8afc2;
-        font:
-          10px Consolas,
-          monospace;
+        color: var(--muted);
+        font: 10px var(--mono);
       }
       .waves button {
         flex: 1;
-        padding: 5px 2px;
+        padding: 4px 2px;
         font-size: 11px;
       }
       .waves strong {
         display: block;
-        font:
-          20px Consolas,
-          monospace;
+        font: 18px var(--mono);
       }
       .sliders {
         display: grid;
@@ -387,10 +383,9 @@
       }
       label {
         font-size: 12px;
-        color: #dce3f1;
       }
       output {
-        color: var(--accent);
+        color: var(--muted);
         font-size: 11px;
       }
       input[type="range"] {
@@ -402,9 +397,6 @@
       select {
         max-width: 100%;
       }
-      .instrument .section {
-        padding: 13px 16px;
-      }
       .actions {
         flex-wrap: wrap;
       }
@@ -412,16 +404,16 @@
         flex: 1;
       }
       .pill {
-        font:
-          12px Consolas,
-          monospace;
-        color: var(--readout);
+        font-size: 11px;
+        color: var(--muted);
+        text-transform: none;
+        letter-spacing: 0;
       }
       #budget.warn {
-        color: var(--gold);
+        color: var(--warn);
       }
       .footer {
-        margin-top: 14px;
+        margin-top: 12px;
         display: flex;
         align-items: center;
         gap: 14px;
@@ -430,52 +422,49 @@
       details {
         color: var(--muted);
         max-width: 760px;
-        font-size: 13px;
+        font-size: 12px;
       }
       summary {
         cursor: pointer;
       }
       details p {
         margin: 8px 0;
+        line-height: 1.5;
       }
       .status {
         color: var(--readout);
-        font-size: 13px;
+        font-size: 12px;
       }
       #hold {
         touch-action: none;
-      }
-      /* In VS Code, the file is the project: Ctrl+S saves it. */
-      .vscode #new,
-      .vscode #open,
-      .vscode #save {
-        display: none;
       }
       button:disabled {
         opacity: 0.45;
         cursor: default;
       }
+      /* High contrast themes draw a border around every control. */
+      .vscode-high-contrast button,
+      .vscode-high-contrast .panel {
+        border-color: var(--vscode-contrastBorder, var(--line));
+      }
       @media (max-width: 930px) {
         .columns {
           grid-template-columns: 1fr;
-        }
-        .instrument .section {
-          max-width: none;
         }
       }
       @media (max-width: 650px) {
         header,
         .transport {
           align-items: flex-start;
-          gap: 14px;
+          gap: 12px;
           flex-direction: column;
         }
         main {
-          padding: 14px 10px;
+          padding: 12px 10px;
         }
         .section,
         .panelhead {
-          padding: 12px;
+          padding: 10px;
         }
         .toolbar,
         .spread {
@@ -484,21 +473,12 @@
         .actions {
           gap: 5px;
         }
-        .keys div {
-          font-size: 11px;
-        }
       }
     </style>
   </head>
   <body>
     <header>
-      <div class="brand">
-        <img
-          class="brand-logo"
-          alt="GameCodeur"
-          src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyBpZD0iQ2FscXVlXzEiIGRhdGEtbmFtZT0iQ2FscXVlIDEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDcxMC4xNSAxMDAuMzYiPgogIDxkZWZzPgogICAgPHN0eWxlPgogICAgICAuY2xzLTEgewogICAgICAgIGZpbGw6ICNmZmY7CiAgICAgIH0KCiAgICAgIC5jbHMtMiB7CiAgICAgICAgZmlsbDogIzI4YThkZjsKICAgICAgfQoKICAgICAgLmNscy0zIHsKICAgICAgICBmaWxsOiAjOWYxZjYzOwogICAgICB9CiAgICA8L3N0eWxlPgogIDwvZGVmcz4KICA8Zz4KICAgIDxwYXRoIGNsYXNzPSJjbHMtMSIgZD0iTTIxNi4wNCw3Ni41NmMtMy43MiwwLTcuMTMtLjYzLTEwLjIzLTEuODktMy4xLTEuMjYtNS43Ny0zLjAyLTguMDItNS4yNy0yLjI1LTIuMjUtMy45OC00Ljg5LTUuMi03LjkyLTEuMjItMy4wMy0xLjgyLTYuMzEtMS44Mi05Ljg1cy42My02LjgxLDEuODktOS44MWMxLjI2LTMuMDEsMy4wNS01LjYyLDUuMzctNy44NSwyLjMyLTIuMjMsNS4wNC0zLjk2LDguMTYtNS4yLDMuMTItMS4yNCw2LjU0LTEuODYsMTAuMjYtMS44NiwyLjU3LDAsNS4wMy4zNCw3LjM3LDEuMDMsMi4zNC42OSw0LjQ4LDEuNjMsNi40LDIuODIsMS45MywxLjE5LDMuNTMsMi41Nyw0LjgyLDQuMTNsLTYuNCw2Ljc1Yy0xLjE5LTEuMTUtMi40My0yLjEyLTMuNzItMi45My0xLjI5LS44LTIuNjUtMS40Mi00LjEtMS44Ni0xLjQ1LS40NC0yLjkzLS42NS00LjQ0LS42NS0yLjE2LDAtNC4xNC4zOS01Ljk2LDEuMTctMS44MS43OC0zLjQxLDEuODYtNC43OSwzLjI0LTEuMzgsMS4zOC0yLjQ0LDMuMDEtMy4yLDQuODktLjc2LDEuODgtMS4xNCwzLjkzLTEuMTQsNi4xM3MuNCw0LjE5LDEuMjEsNi4wOWMuOCwxLjkxLDEuOSwzLjU2LDMuMzEsNC45NiwxLjQsMS40LDMuMDQsMi41LDQuOTIsMy4zMSwxLjg4LjgsMy45LDEuMjEsNi4wNiwxLjIxLDEuNTYsMCwzLjAyLS4yMyw0LjM3LS42OSwxLjM1LS40NiwyLjU1LTEuMTEsMy41OC0xLjk2LDEuMDMtLjg1LDEuODQtMS44NSwyLjQxLTMsLjU3LTEuMTUuODYtMi4zNi44Ni0zLjY1di0xLjY1bDEuMzgsMS45M2gtMTMuNzd2LTguNjFoMjIuMzFjLjA1LjUxLjEsMS4xMy4xNywxLjg2LjA3Ljc0LjExLDEuNDYuMTQsMi4xNy4wMi43MS4wMywxLjI3LjAzLDEuNjksMCwzLjEyLS41Niw1Ljk5LTEuNjksOC42MS0xLjEzLDIuNjItMi42OSw0Ljg3LTQuNjgsNi43NS0yLDEuODgtNC4zNSwzLjM0LTcuMDYsNC4zNy0yLjcxLDEuMDMtNS42NSwxLjU1LTguODEsMS41NVoiLz4KICAgIDxwYXRoIGNsYXNzPSJjbHMtMSIgZD0iTTI0MC45Nyw3NS44N2wxOC45NC00OC4yMWg5LjIzbDE4LjgsNDguMjFoLTEwLjYxbC05LjcxLTI1Ljk2Yy0uMjgtLjczLS42MS0xLjY4LTEtMi44Mi0uMzktMS4xNS0uNzktMi4zNi0xLjIxLTMuNjUtLjQxLTEuMjgtLjgtMi41MS0xLjE3LTMuNjgtLjM3LTEuMTctLjY0LTIuMTUtLjgzLTIuOTNoMS44NmMtLjI4LDEuMDEtLjU5LDIuMDgtLjkzLDMuMi0uMzQsMS4xMy0uNywyLjI3LTEuMDcsMy40NC0uMzcsMS4xNy0uNzYsMi4zMS0xLjE3LDMuNDEtLjQxLDEuMS0uOCwyLjE4LTEuMTcsMy4yNGwtOS43MSwyNS43NmgtMTAuMjZaTTI0OS43OCw2NS43NGwzLjM3LTguMjZoMjIuMTFsMy40NCw4LjI2aC0yOC45MloiLz4KICAgIDxwYXRoIGNsYXNzPSJjbHMtMSIgZD0iTTI5NC42OCw3NS44N1YyNy42Nmg5LjQzbDE3LjU2LDI4LjU4LTYuMi0uMDcsMTcuNzctMjguNTFoOS4wMnY0OC4yMWgtMTAuMTJ2LTE2LjUzYzAtNC4xMy4xLTcuODUuMzEtMTEuMTZzLjU2LTYuNTksMS4wNy05Ljg1bDEuMjQsMy4yNC0xNC4xMiwyMS45aC00LjU1bC0xMy44NC0yMS43NiwxLjE3LTMuMzdjLjUsMy4wOC44Niw2LjIzLDEuMDcsOS40Ny4yMSwzLjI0LjMxLDcuMDguMzEsMTEuNTR2MTYuNTNoLTEwLjEyWiIvPgogICAgPHBhdGggY2xhc3M9ImNscy0xIiBkPSJNNDQwLjgyLDc2LjU2Yy0zLjUzLDAtNi43OC0uNjEtOS43NC0xLjgzLTIuOTYtMS4yMi01LjUzLTIuOTQtNy43MS01LjE2LTIuMTgtMi4yMy0zLjg3LTQuODctNS4wNi03LjkyLTEuMTktMy4wNS0xLjc5LTYuMzktMS43OS0xMC4wMnMuNjItNi44MSwxLjg2LTkuODFjMS4yNC0zLjAxLDIuOTgtNS42Miw1LjIzLTcuODUsMi4yNS0yLjIzLDQuODktMy45Niw3LjkyLTUuMnM2LjMxLTEuODYsOS44NS0xLjg2YzIuMywwLDQuNTYuMzEsNi43OC45MywyLjIzLjYyLDQuMjcsMS41Myw2LjEzLDIuNzIsMS44NiwxLjE5LDMuNDUsMi42Miw0Ljc5LDQuMjdsLTYuNDcsNy4xNmMtMS4wNi0xLjEtMi4xOC0yLjA1LTMuMzctMi44Ni0xLjE5LS44LTIuNDQtMS40Mi0zLjc1LTEuODYtMS4zMS0uNDQtMi43LS42NS00LjE3LS42NS0xLjk3LDAtMy44Mi4zNy01LjU0LDEuMS0xLjcyLjc0LTMuMjMsMS43Ni00LjUxLDMuMDYtMS4yOSwxLjMxLTIuMzEsMi44OS0zLjA2LDQuNzUtLjc2LDEuODYtMS4xNCwzLjkxLTEuMTQsNi4xNnMuMzcsNC4zNywxLjEsNi4yM2MuNzMsMS44NiwxLjc3LDMuNDQsMy4xLDQuNzUsMS4zMywxLjMxLDIuOTMsMi4zMiw0Ljc5LDMuMDMsMS44Ni43MSwzLjkxLDEuMDcsNi4xNiwxLjA3LDEuNDcsMCwyLjg5LS4yMSw0LjI3LS42MiwxLjM4LS40MSwyLjY1LS45OSwzLjgyLTEuNzIsMS4xNy0uNzMsMi4yMS0xLjU4LDMuMTMtMi41NWw1LjEsOC4wNmMtMS4xNSwxLjI0LTIuNjUsMi4zNy00LjUxLDMuMzctMS44NiwxLjAxLTMuOTQsMS44LTYuMjMsMi4zOC0yLjMuNTctNC42MS44Ni02Ljk2Ljg2WiIvPgogICAgPHBhdGggY2xhc3M9ImNscy0xIiBkPSJNNDg4LjU0LDc2LjU2Yy0zLjU4LDAtNi44Ni0uNjItOS44NS0xLjg2LTIuOTktMS4yNC01LjU5LTIuOTctNy44Mi01LjItMi4yMy0yLjIzLTMuOTQtNC44Ny01LjEzLTcuOTItMS4xOS0zLjA1LTEuNzktNi4zNy0xLjc5LTkuOTVzLjYtNi45NiwxLjc5LTkuOTljMS4xOS0zLjAzLDIuOS01LjY2LDUuMTMtNy44OCwyLjIzLTIuMjMsNC44My0zLjk2LDcuODItNS4yLDIuOTgtMS4yNCw2LjI0LTEuODYsOS43OC0xLjg2czYuODUuNjIsOS44MSwxLjg2YzIuOTYsMS4yNCw1LjU1LDIuOTgsNy43OCw1LjIzLDIuMjMsMi4yNSwzLjk0LDQuODksNS4xMyw3LjkyLDEuMTksMy4wMywxLjc5LDYuMzQsMS43OSw5Ljkycy0uNiw2Ljg5LTEuNzksOS45MmMtMS4xOSwzLjAzLTIuOSw1LjY3LTUuMTMsNy45Mi0yLjIzLDIuMjUtNC44MiwzLjk5LTcuNzgsNS4yMy0yLjk2LDEuMjQtNi4yMSwxLjg2LTkuNzQsMS44NlpNNDg4LjQ3LDY2Ljc4YzIuMDcsMCwzLjk1LS4zOCw1LjY1LTEuMTQsMS43LS43NiwzLjE3LTEuODEsNC40MS0zLjE3LDEuMjQtMS4zNSwyLjIxLTIuOTUsMi45My00Ljc5LjcxLTEuODQsMS4wNy0zLjg2LDEuMDctNi4wNnMtLjM2LTQuMjItMS4wNy02LjA2Yy0uNzEtMS44NC0xLjY5LTMuNDMtMi45My00Ljc5LTEuMjQtMS4zNS0yLjcxLTIuNDEtNC40MS0zLjE3LTEuNy0uNzYtMy41OC0xLjE0LTUuNjUtMS4xNHMtMy44OC4zOC01LjU4LDEuMTRjLTEuNy43Ni0zLjE5LDEuODEtNC40OCwzLjE3LTEuMjksMS4zNS0yLjI2LDIuOTUtMi45Myw0Ljc5LS42NywxLjg0LTEsMy44Ni0xLDYuMDZzLjMzLDQuMjIsMSw2LjA2Yy42NywxLjg0LDEuNjQsMy40MywyLjkzLDQuNzksMS4yOCwxLjM1LDIuNzgsMi40MSw0LjQ4LDMuMTcsMS43Ljc2LDMuNTYsMS4xNCw1LjU4LDEuMTRaIi8+CiAgICA8cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Ik01MjIuMzUsNzUuODdWMjcuNjZoMTkuNzZjMy41NCwwLDYuNzQuNTksOS42MSwxLjc2czUuMzUsMi44Miw3LjQ0LDQuOTZjMi4wOSwyLjEzLDMuNjgsNC42Nyw0Ljc5LDcuNjEsMS4xLDIuOTQsMS42NSw2LjIsMS42NSw5Ljc4cy0uNTUsNi43OC0xLjY1LDkuNzRjLTEuMSwyLjk2LTIuNjksNS41MS00Ljc1LDcuNjQtMi4wNywyLjEzLTQuNTUsMy43OS03LjQ0LDQuOTYtMi44OSwxLjE3LTYuMTEsMS43Ni05LjY0LDEuNzZoLTE5Ljc2Wk01MzIuNjgsNjguMzZsLTEuMS0xLjc5aDEwLjE5YzIuMDcsMCwzLjkyLS4zNSw1LjU4LTEuMDcsMS42NS0uNzEsMy4wNi0xLjcsNC4yNC0yLjk2LDEuMTctMS4yNiwyLjA1LTIuODEsMi42NS00LjY1LjYtMS44NC44OS0zLjg4Ljg5LTYuMTNzLS4zLTQuMjgtLjg5LTYuMDljLS42LTEuODEtMS40OC0zLjM2LTIuNjUtNC42NS0xLjE3LTEuMjgtMi41OC0yLjI4LTQuMjQtMy0xLjY1LS43MS0zLjUxLTEuMDctNS41OC0xLjA3aC0xMC40bDEuMzEtMS42NXYzMy4wNloiLz4KICAgIDxwYXRoIGNsYXNzPSJjbHMtMSIgZD0iTTYzOC41Myw3Ni4yOGMtMy45LDAtNy4zOC0uODEtMTAuNDMtMi40NC0zLjA1LTEuNjMtNS40NS0zLjg4LTcuMi02Ljc1LTEuNzUtMi44Ny0yLjYyLTYuMTItMi42Mi05Ljc0di0yOS43NWgxMC40djI5LjEzYzAsMS45My40NCwzLjY2LDEuMzEsNS4yLjg3LDEuNTQsMi4wNSwyLjc3LDMuNTUsMy42OCwxLjQ5LjkyLDMuMTYsMS4zOCw0Ljk5LDEuMzhzMy41OS0uNDYsNS4xMy0xLjM4YzEuNTQtLjkyLDIuNzUtMi4xNSwzLjY1LTMuNjguOS0xLjU0LDEuMzQtMy4yNywxLjM0LTUuMnYtMjkuMTNoMTAuMDV2MjkuNzVjMCwzLjYzLS44Niw2Ljg4LTIuNTgsOS43NC0xLjcyLDIuODctNC4xMiw1LjEyLTcuMiw2Ljc1LTMuMDgsMS42My02LjU0LDIuNDQtMTAuNCwyLjQ0WiIvPgogICAgPHBhdGggY2xhc3M9ImNscy0xIiBkPSJNNjcwLjgzLDc1Ljg3VjI3LjY2aDIxLjM1YzIuOTgsMCw1LjY5LjY4LDguMTMsMi4wMywyLjQzLDEuMzUsNC4zNSwzLjE4LDUuNzUsNS40OCwxLjQsMi4zLDIuMSw0LjkxLDIuMSw3Ljg1cy0uNyw1LjUyLTIuMSw3Ljg5Yy0xLjQsMi4zNy0zLjMyLDQuMjQtNS43NSw1LjYxLTIuNDMsMS4zOC01LjE0LDIuMDctOC4xMywyLjA3aC0xMS4zNnYxNy4yOWgtOS45OVpNNjgwLjgxLDUwLjE4aDEwLjg4YzEuMjQsMCwyLjMzLS4yOSwzLjI3LS44Ni45NC0uNTcsMS42Ni0xLjM4LDIuMTctMi40MXMuNzYtMi4xOS43Ni0zLjQ4YzAtMS4zOC0uMy0yLjU3LS44OS0zLjU4LS42LTEuMDEtMS40Ny0xLjgtMi42Mi0yLjM4LTEuMTUtLjU3LTIuNDgtLjg2LTMuOTktLjg2aC05LjU3djEzLjU3Wk02OTguMTcsNzUuODdsLTEyLjI2LTIxLjc2LDEwLjYxLTEuNzIsMTMuNjQsMjMuNTUtMTEuOTgtLjA3WiIvPgogICAgPGc+CiAgICAgIDxwb2x5Z29uIGNsYXNzPSJjbHMtMSIgcG9pbnRzPSIzNjQuOTMgMzYuNzUgMzg3LjM4IDM2Ljc1IDM4Ny4zOCAyNy42NiAzNTQuOCAyNy42NiAzNTQuOCAzNi43NSAzNjQuOTMgMzYuNzUiLz4KICAgICAgPHBvbHlnb24gY2xhc3M9ImNscy0xIiBwb2ludHM9IjM2NC45MyA1NS42OSAzODQuMDcgNTUuNjkgMzg0LjA3IDQ2Ljg4IDM1OS42MiA0Ni44OCAzNTQuOCA0Ni44OCAzNTQuOCA3NS44NyAzODcuODYgNzUuODcgMzg3Ljg2IDY2Ljc4IDM2NC45MyA2Ni43OCAzNjQuOTMgNTUuNjkiLz4KICAgIDwvZz4KICAgIDxnPgogICAgICA8cG9seWdvbiBjbGFzcz0iY2xzLTEiIHBvaW50cz0iNTg1LjA5IDM2Ljc1IDYwNy41NCAzNi43NSA2MDcuNTQgMjcuNjYgNTc0Ljk3IDI3LjY2IDU3NC45NyAzNi43NSA1ODUuMDkgMzYuNzUiLz4KICAgICAgPHBvbHlnb24gY2xhc3M9ImNscy0xIiBwb2ludHM9IjU4NS4wOSA1NS42OSA2MDQuMjMgNTUuNjkgNjA0LjIzIDQ2Ljg4IDU3OS43OSA0Ni44OCA1NzQuOTcgNDYuODggNTc0Ljk3IDc1Ljg3IDYwOC4wMiA3NS44NyA2MDguMDIgNjYuNzggNTg1LjA5IDY2Ljc4IDU4NS4wOSA1NS42OSIvPgogICAgPC9nPgogIDwvZz4KICA8Zz4KICAgIDxnPgogICAgICA8Zz4KICAgICAgICA8cmVjdCBjbGFzcz0iY2xzLTIiIHg9IjI4LjU2IiB5PSI0Mi44NSIgd2lkdGg9IjQyLjg1IiBoZWlnaHQ9IjE0LjI4IiByeD0iMyIgcnk9IjMiLz4KICAgICAgICA8cmVjdCBjbGFzcz0iY2xzLTIiIHg9IjI4LjU2IiB5PSI0Mi44NSIgd2lkdGg9IjQyLjg1IiBoZWlnaHQ9IjE0LjI4IiByeD0iMyIgcnk9IjMiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDk5Ljk3IDApIHJvdGF0ZSg5MCkiLz4KICAgICAgPC9nPgogICAgICA8cGF0aCBjbGFzcz0iY2xzLTIiIGQ9Ik05OS42OSw0NC43N2MtLjEyLTEuMDktMS4wNC0xLjkyLTIuMTQtMS45MmgtNC43M3MtNy44NiwwLTcuODYsMGgtNi42M2MtMS4xOCwwLTIuMTQuOTYtMi4xNCwyLjE0djEwYzAsMS4xOC45NiwyLjE0LDIuMTQsMi4xNGgzLjkxYzEuNDQsMCwyLjQ1LDEuMzgsMi4wNSwyLjc2LTQuMzgsMTUuMjItMTguNjIsMjYuMjctMzUuMzYsMjUuNzktMTkuMTItLjU1LTM0LjU4LTE2LjQxLTM0LjY2LTM1LjU0UzMwLjIyLDE0LjI4LDQ5Ljk5LDE0LjI4YzYuNjksMCwxMi45NCwxLjg0LDE4LjI5LDUuMDQuODQuNSwxLjkxLjM2LDIuNi0uMzNsNy4yMy03LjIzYy45NS0uOTUuODEtMi41NC0uMzEtMy4yOUM2OS4yOSwyLjc1LDU4LjkzLS40Myw0Ny44Mi4wNSwyMS43LDEuMTYuNjcsMjIuNTguMDIsNDguNzFjLS43LDI4LjE0LDIxLjk4LDUxLjI2LDQ5Ljk3LDUxLjI2czQ5Ljk5LTIyLjQyLDQ5Ljk5LTQ5Ljk5YzAtMS43Ni0uMS0zLjUtLjI4LTUuMjJaIi8+CiAgICA8L2c+CiAgICA8Zz4KICAgICAgPGNpcmNsZSBjbGFzcz0iY2xzLTMiIGN4PSIxMjAuNiIgY3k9IjUwLjM3IiByPSI3LjE0Ii8+CiAgICAgIDxjaXJjbGUgY2xhc3M9ImNscy0zIiBjeD0iMTM0Ljg5IiBjeT0iMzYuMDkiIHI9IjcuMTQiLz4KICAgICAgPGNpcmNsZSBjbGFzcz0iY2xzLTMiIGN4PSIxNDkuMTciIGN5PSI1MC4zNyIgcj0iNy4xNCIvPgogICAgICA8Y2lyY2xlIGNsYXNzPSJjbHMtMyIgY3g9IjEzNC44OSIgY3k9IjY0LjY2IiByPSI3LjE0Ii8+CiAgICAgIDxnPgogICAgICAgIDxwYXRoIGNsYXNzPSJjbHMtMyIgZD0iTTE3NC4zNyw3Ni42N2wtOS4yNi00LjMyYy0uODktLjQxLTEuOTQtLjE3LTIuNTYuNTktNi43OCw4LjMxLTE3LjIyLDEzLjUtMjguODYsMTMuMTItMTIuODMtLjQyLTIzLjk4LTcuNzQtMjkuOTMtMTguMjktMS43Myw1LjIyLTQuMiwxMC4xMS03LjI5LDE0LjU0LDkuMTgsMTEuMDIsMjIuOTgsMTguMDUsMzguNDEsMTguMDUsMTYuNTQsMCwzMS4yMi04LjA4LDQwLjMyLTIwLjQ5LjgtMS4wOS4zOS0yLjYzLS44My0zLjJaIi8+CiAgICAgICAgPHBhdGggY2xhc3M9ImNscy0zIiBkPSJNMTc1LjIxLDIwLjg4QzE2NS40LDcuNTEsMTQ5LjEyLS44NCwxMzEuMDEuNTRjLTIwLjgxLDEuNTgtMzguMDksMTYuMDctNDMuOTYsMzUuMzVoMTUuMmM1LjU2LTEyLjUsMTguMDctMjEuMjIsMzIuNjMtMjEuMjIsMTEuMTcsMCwyMS4xNCw1LjEzLDI3LjY4LDEzLjE2LjYxLjc1LDEuNjcuOTgsMi41NS41N2w5LjI2LTQuMzJjMS4yMi0uNTcsMS42My0yLjExLjg0LTMuMloiLz4KICAgICAgPC9nPgogICAgPC9nPgogIDwvZz4KPC9zdmc+"
-        /><span class="product-name">Studio<b>SNES</b></span>
-      </div>
+      <div class="brand">StudioSNES</div>
       <div class="actions">
         <button id="new">＋ New</button><button id="open">Open</button
         ><button id="save">↓ Save</button
@@ -641,7 +621,7 @@
             <div class="sliders" id="loops"></div>
           </div>
           <div class="section actions">
-            <button class="primary" id="listen">▷ Listen</button
+            <button id="listen">▷ Listen</button
             ><button id="hold">Hold the note</button
             ><button id="wav">↓ WAV</button>
           </div>
@@ -678,16 +658,10 @@
       "use strict";
       const $ = (id) => document.getElementById(id),
         SR = 32000,
-        colors = [
-          "#25aae1",
-          "#e07ab0",
-          "#a8dca2",
-          "#f5c78e",
-          "#94cfff",
-          "#ffc0ed",
-          "#bdd889",
-          "#c2b9ee",
-        ];
+        colors = [0, 1, 2, 3, 4, 5, 6, 7].map((j) => "var(--track-" + j + ")"),
+        // The canvas needs plain colours: read them from the theme when drawing.
+        themeColor = (name) =>
+          getComputedStyle(document.body).getPropertyValue(name).trim() || "#888";
       const waves = ["square", "triangle", "saw", "noise"],
         waveNames = ["Square", "Triangle", "Saw", "Noise"],
         names = [
@@ -1234,7 +1208,7 @@
         let g = canvas.getContext("2d"),
           i = ins(),
           a = pcm(i);
-        g.strokeStyle = "#293047";
+        g.strokeStyle = themeColor("--grid-line");
         g.lineWidth = 1;
         g.beginPath();
         for (let x = 0; x < w; x += w / 16) {
@@ -1247,11 +1221,13 @@
         }
         g.stroke();
         if (i.mode === "loop") {
-          g.fillStyle = "#25aae11c";
+          g.fillStyle = themeColor("--loop-start");
+          g.globalAlpha = 0.14;
           g.fillRect(w * i.start, 0, w * (i.end - i.start), h);
+          g.globalAlpha = 1;
         }
         g.beginPath();
-        g.strokeStyle = "#89d6f5";
+        g.strokeStyle = themeColor("--readout");
         for (let x = 0; x < w; x++) {
           let lo = 1,
             hi = -1;
@@ -1273,8 +1249,8 @@
         g.stroke();
         if (i.mode === "loop") {
           for (let [pos, c] of [
-            [i.start, "#89d6f5"],
-            [i.end, "#e07ab0"],
+            [i.start, themeColor("--loop-start")],
+            [i.end, themeColor("--loop-end")],
           ]) {
             g.fillStyle = c;
             g.fillRect(w * pos, 0, 2 * devicePixelRatio, h);
@@ -1896,6 +1872,12 @@
         download(p.title + ".mid", midi(ev), "audio/midi");
         message("MIDI arrangement exported.");
       };
+      // VS Code changes the body classes when the user picks another theme: the
+      // waveform is drawn on a canvas, so draw it again with the new colours.
+      new MutationObserver(() => draw()).observe(document.body, {
+        attributes: true,
+        attributeFilter: ["class"],
+      });
       // The page also works on its own, in a browser. Inside the SnesCS extension for
       // VS Code, the extension owns the .studiosnes.json file: it sends the project
       // when the file opens or changes (undo, Git), and each edit goes back to the
