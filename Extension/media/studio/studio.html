@@ -447,6 +447,12 @@
       .vscode-high-contrast .panel {
         border-color: var(--vscode-contrastBorder, var(--line));
       }
+      /* Without fill colours, the selected wave, track or bar gets the theme's active border. */
+      .vscode-high-contrast button.active,
+      .vscode-high-contrast button[aria-pressed="true"] {
+        outline: 2px solid var(--vscode-contrastActiveBorder, #f38518);
+        outline-offset: -2px;
+      }
       @media (max-width: 930px) {
         .columns {
           grid-template-columns: 1fr;
