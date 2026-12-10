@@ -228,7 +228,8 @@ test('the musics of a game are found, with whether they are in the game', () => 
   assert.deepStrictEqual(findMusicFiles(path.join(game, 'missing')), []);
   fs.rmSync(game, { recursive: true, force: true });
 });
-const studioPage = fs.readFileSync(path.join(__dirname, '..', 'media', 'studio', 'studio.html'), 'utf8');
+// Git may check the page out with CRLF line ends (Windows CI): the tests read it with LF.
+const studioPage = fs.readFileSync(path.join(__dirname, '..', 'media', 'studio', 'studio.html'), 'utf8').replace(/\r\n/g, '\n');
 /** The validate() function of the studio page, run outside the browser. */
 function studioValidate() {
   const script = /<script>([\s\S]*)<\/script>/.exec(studioPage)[1];
