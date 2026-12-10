@@ -1174,6 +1174,22 @@ A layer of 32 rows or fewer and at most 4,096 pixels wide stays resident in VRAM
 
 For a tall map, the compiler prepares the BG1 entries in ROM by rows and by columns (four bytes per cell in total for these two copies, in addition to the logical grid and the indices). The SDK uses DMA channel 1. `Map.SetTile` keeps the visual changes when the camera goes back and forth. The changed rows and columns are copied to RAM on the first write, with two bytes per entry and a four-byte index per row or column. A layer that only scrolls by columns reserves only the index and the column copies. Calling `Draw()` again during forced blanking restores the original terrain and reuses this memory. `GetTile` and `HasTag` always read the LDtk level in ROM. `Map.LoadFont` returns `false` in this loading mode.
 
+### Tiled maps
+
+`LdtkLayer` also opens one tile layer of a [Tiled](https://www.mapeditor.org/) map saved as JSON: `new LdtkLayer("Levels/room.tmj#Ground")`. The compiler converts it at build time into the same ROM data as an LDtk layer, so `GetTile`, `HasTag`, `Draw` and `Map` behave the same way, with the same limits on tiles and colors.
+
+The imported subset:
+
+- a finite orthogonal map (`.tmj`), with square tiles of 8 or 16 pixels;
+- a top-level tile layer named after `#`, the size of the map, without offset and fully opaque;
+- layer data as CSV or uncompressed Base64;
+- one tileset per layer, embedded in the map and built on one PNG, without margin or spacing;
+- horizontal and vertical flips.
+
+`GetTile` returns the tile number in that tileset plus 1, as for LDtk. A tile's tags are its class (`type` before Tiled 1.9) and each bool property set to true: a tile of class `PassThrough` with a property `Solid = true` answers `HasTag(row, column, "PassThrough")` and `HasTag(row, column, "Solid")`.
+
+Everything else stops the build with its reason: `.tmx` files, infinite, isometric or hexagonal maps, rotated tiles (diagonal flip; the Super NES flips tiles but does not rotate them), external tilesets (`.tsj`, `.tsx`), image collection tilesets, compressed data, several tilesets in one layer, and object or group layers. The [test](../Tests/LDtk/Tiled.cs.txt) builds the same room in LDtk, in Tiled (CSV and Base64) and as a C# table, and checks the tiles, tags, dimensions and the drawn VRAM.
+
 ### LdtkEntities
 
 The collection groups the instances of all the **Entities** layers of a level, in import order. Coordinates are the pivot in pixels from the origin of the level, layer offset included. Indices start at zero.

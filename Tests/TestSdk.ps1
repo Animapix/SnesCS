@@ -454,6 +454,11 @@ try {
         Build-Rom
         Test-Rom 'palette-group.lua'
         & "$PSScriptRoot/LDtk/PaletteDiagnostics.ps1" SnesGame.csproj
+        Copy-Item "$PSScriptRoot/LDtk/TiledCompare.ldtk","$PSScriptRoot/LDtk/TiledCompare.tmj","$PSScriptRoot/LDtk/tiled.lua" .
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/LDtk/Tiled.cs.txt"))
+        Build-Rom
+        Test-Rom 'tiled.lua'
+        & "$PSScriptRoot/LDtk/TiledDiagnostics.ps1" SnesGame.csproj
 
         [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\LDtk\WideCells.cs.txt"))
         Copy-Item "$PSScriptRoot\LDtk\WideCells.ldtk","$PSScriptRoot\LDtk\wide-cells.lua" .

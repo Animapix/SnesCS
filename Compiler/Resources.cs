@@ -13,7 +13,7 @@ sealed partial class Resources
         bool Starts(params string[] prefixes) => prefixes.Any(p => n.StartsWith(p));
         if (Starts("$audio/", "$audiofile/", "$audioname/", "$sceneaudio/", "$scene/", "$sequence/")
             || n.EndsWith(".wav") || n.EndsWith(".mid") || n.EndsWith(".midi")) return "audio";
-        if (Starts("$ldtk") || n.Contains(".ldtk")) return "levels";
+        if (Starts("$ldtk") || n.Contains(".ldtk") || n.Contains(".tmj")) return "levels";
         if (Starts("$text/", "$string/", "$glyphs/", "$messages", "$name/") || n.Contains(".messages.json")) return "text";
         if (Starts("$backdrop", "$packed/") || n.EndsWith(".tiles") || n.EndsWith(".pal") || n.Contains(".obj") || n.EndsWith(".png")) return "graphics";
         return "other";
@@ -172,6 +172,7 @@ sealed partial class Resources
         if (value.EndsWith(".audio.json", StringComparison.OrdinalIgnoreCase)) return ImportAudioBank(value);
         if (value.EndsWith(".messages.json", StringComparison.OrdinalIgnoreCase)) return ImportMessages(value);
         if (value.Contains(".ldtk#", StringComparison.OrdinalIgnoreCase)) return ImportLdtk(value);
+        if (value.Contains(".tmj#", StringComparison.OrdinalIgnoreCase) || value.Contains(".tmx#", StringComparison.OrdinalIgnoreCase)) return ImportTiled(value);
         if(value.EndsWith(".png",StringComparison.OrdinalIgnoreCase) || IsAudioFile(value)) return Address(value);
         return TextLiteral(value);
     }

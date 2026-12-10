@@ -1,0 +1,96 @@
+{
+ "defs": {
+  "tilesets": [
+   {
+    "uid": 2,
+    "relPath": "Resources/SparseAtlas.png",
+    "pxWid": 272,
+    "pxHei": 256,
+    "tileGridSize": 16,
+    "padding": 0,
+    "spacing": 0,
+    "enumTags": [
+     {
+      "enumValueId": "Solid",
+      "tileIds": [
+       270
+      ]
+     },
+     {
+      "enumValueId": "PassThrough",
+      "tileIds": [
+       3
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "levels": [
+  {
+   "identifier": "Room",
+   "layerInstances": [
+    {
+     "__identifier": "Ground",
+     "__type": "Tiles",
+     "__gridSize": 16,
+     "__tilesetDefUid": 2,
+     "__cWid": 6,
+     "__cHei": 3,
+     "__pxTotalOffsetX": 0,
+     "__pxTotalOffsetY": 0,
+     "gridTiles": [
+      {
+       "px": [
+        0,
+        0
+       ],
+       "t": 0,
+       "f": 0
+      },
+      {
+       "px": [
+        16,
+        0
+       ],
+       "t": 270,
+       "f": 1
+      },
+      {
+       "px": [
+        32,
+        16
+       ],
+       "t": 270,
+       "f": 2
+      },
+      {
+       "px": [
+        48,
+        16
+       ],
+       "t": 270,
+       "f": 3
+      },
+      {
+       "px": [
+        0,
+        32
+       ],
+       "t": 270,
+       "f": 0
+      },
+      {
+       "px": [
+        80,
+        32
+       ],
+       "t": 3,
+       "f": 0
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

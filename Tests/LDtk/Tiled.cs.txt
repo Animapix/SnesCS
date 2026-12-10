@@ -1,0 +1,57 @@
+using SuperNes;
+
+// The same 6 x 3 room three times: TiledCompare.ldtk (LDtk), TiledCompare.tmj (Tiled, CSV and Base64 layers) and the
+// table below written by hand. Tiles, tags, coordinates and the drawn BG1 must match. 0x7f0001 names the first failed
+// check, 0x7f0000 = 0xaa when everything passes; tiled.lua compares VRAM after each Draw (marker 0x7f0002).
+static class Game
+{
+    // Atlas tile plus 1, 0 for an empty cell, row by row.
+    static readonly int[] Room = { 1, 271, 0, 0, 0, 0,  0, 0, 271, 271, 0, 0,  271, 0, 0, 0, 0, 4 };
+
+    static void Fail(int check)
+    {
+        Bus.Write8(0x7f0001, check);
+        while (true) SnesConsole.WaitForFrame();
+    }
+
+    static void Same(LdtkLayer layer, int check)
+    {
+        if (layer.Rows != 3 || layer.Columns != 6 || layer.TileSize != 16) Fail(check);
+        for (int row = -1; row <= 3; row++)
+            for (int column = -1; column <= 6; column++)
+            {
+                bool inside = row >= 0 && row < 3 && column >= 0 && column < 6;
+                int tile = inside ? Room[row * 6 + column] : 0;
+                if (layer.GetTile(row, column) != tile) Fail(check + 1);
+                if (layer.HasTag(row, column, "Solid") != (tile == 271)) Fail(check + 2);
+                if (layer.HasTag(row, column, "PassThrough") != (tile == 4)) Fail(check + 3);
+                if (layer.HasTag(row, column, "Speed")) Fail(check + 4);
+            }
+    }
+
+    static void Show(LdtkLayer layer, int step)
+    {
+        SnesConsole.WaitForFrame();
+        Video.ForceBlank();
+        if (!layer.Draw()) Fail(40 + step);
+        Bus.Write8(0x7f0002, step);
+    }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Bus.Write8(0x7f0001, 0);
+        Bus.Write8(0x7f0002, 0);
+        var ldtk = new LdtkLayer("TiledCompare.ldtk#Room/Ground");
+        var tiled = new LdtkLayer("TiledCompare.tmj#Ground");
+        var base64 = new LdtkLayer("TiledCompare.tmj#GroundBase64");
+        Same(ldtk, 10);
+        Same(tiled, 20);
+        Same(base64, 30);
+        Show(ldtk, 1);
+        Show(tiled, 2);
+        Show(base64, 3);
+        Bus.Write8(0x7f0000, 0xaa);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

@@ -99,26 +99,7 @@ sealed partial class Resources
                 cells[index] = id + 1;
                 flips[index >> 2] |= (byte)(flip << ((index & 3) * 2));
             }
-            string key = "$ldtk/" + ldtkLayers.Count;
-            int[] usedIds = cells.Where(id => id != 0).Distinct().Order().ToArray();
-            int capacity = size == 16 ? 96 : 416;
-            if (usedIds.Length > capacity)
-                throw new InvalidDataException($"BG1 can load {capacity} distinct {size}x{size} tiles. This layer uses {usedIds.Length}.");
-            var slots = usedIds.Select((id, i) => (id, slot: i + 1)).ToDictionary(pair => pair.id, pair => pair.slot);
-            for (int i = 0; i < cells.Length; i++)
-                if (cells[i] != 0) cells[i] = slots[cells[i]];
-            int originalIds = Add(key + "/ids", PackInt32s(usedIds.Prepend(0)));
-            int atlasAddress = PackLayerAtlas(key, image, size, usedIds, originalIds);
-            bool wideCells = usedIds.Length > byte.MaxValue;
-            int rowTable = PackRows(key, cells, rows, cols, wideCells);
-            int columns = rows > 32 || cols * size > 4096 ? PackDisplayLines(key, cells, flips, cols, rows, size, false) : 0;
-            int displayRows = rows > 32 ? PackDisplayLines(key, cells, flips, cols, rows, size, true) : 0;
-            int flipAddress = columns == 0 && flips.Any(value => value != 0) ? Add(key + "/flips", flips) : 0;
-            using var metadata = new MemoryStream();
-            using var writer = new BinaryWriter(metadata);
-            int tags = PackTags(atlas, tileCount, slots, key);
-            foreach (int value in new[] { originalIds, atlasAddress, rows, cols, size, tags, 4, 4 + (usedIds.Length + 7) / 8, rowTable, columns, flipAddress, wideCells ? 1 : 0, displayRows }) writer.Write(value);
-            address = Add(key, metadata.ToArray());
+            address = PackTileLayer("$ldtk/" + ldtkLayers.Count, image, size, rows, cols, tileCount, cells, flips, LdtkTags(atlas));
             ldtkLayers.Add(reference, address);
             return address;
         }
@@ -126,6 +107,38 @@ sealed partial class Resources
         {
             throw new InvalidDataException($"{reference}: {ex.Message}", ex);
         }
+    }
+
+    static IEnumerable<(string Name, int[] Ids)> LdtkTags(JsonElement atlas) =>
+        atlas.TryGetProperty("enumTags", out var tags)
+            ? tags.EnumerateArray().Select(tag => (tag.GetProperty("enumValueId").GetString()!,
+                tag.GetProperty("tileIds").EnumerateArray().Select(item => item.GetInt32()).ToArray())).ToList()
+            : [];
+
+    // Packs one BG1 tile layer: cells hold atlas IDs plus 1 (0 = empty), flips two bits per cell (bit 0 horizontal,
+    // bit 1 vertical). LDtk and Tiled maps both end here, so LdtkLayer reads the same ROM layout for each.
+    int PackTileLayer(string key, Images.Pixels image, int size, int rows, int cols, int tileCount, int[] cells, byte[] flips,
+        IEnumerable<(string Name, int[] Ids)> tagSets)
+    {
+        int[] usedIds = cells.Where(id => id != 0).Distinct().Order().ToArray();
+        int capacity = size == 16 ? 96 : 416;
+        if (usedIds.Length > capacity)
+            throw new InvalidDataException($"BG1 can load {capacity} distinct {size}x{size} tiles. This layer uses {usedIds.Length}.");
+        var slots = usedIds.Select((id, i) => (id, slot: i + 1)).ToDictionary(pair => pair.id, pair => pair.slot);
+        for (int i = 0; i < cells.Length; i++)
+            if (cells[i] != 0) cells[i] = slots[cells[i]];
+        int originalIds = Add(key + "/ids", PackInt32s(usedIds.Prepend(0)));
+        int atlasAddress = PackLayerAtlas(key, image, size, usedIds, originalIds);
+        bool wideCells = usedIds.Length > byte.MaxValue;
+        int rowTable = PackRows(key, cells, rows, cols, wideCells);
+        int columns = rows > 32 || cols * size > 4096 ? PackDisplayLines(key, cells, flips, cols, rows, size, false) : 0;
+        int displayRows = rows > 32 ? PackDisplayLines(key, cells, flips, cols, rows, size, true) : 0;
+        int flipAddress = columns == 0 && flips.Any(value => value != 0) ? Add(key + "/flips", flips) : 0;
+        using var metadata = new MemoryStream();
+        using var writer = new BinaryWriter(metadata);
+        int tags = PackTags(tagSets, tileCount, slots, key);
+        foreach (int value in new[] { originalIds, atlasAddress, rows, cols, size, tags, 4, 4 + (usedIds.Length + 7) / 8, rowTable, columns, flipAddress, wideCells ? 1 : 0, displayRows }) writer.Write(value);
+        return Add(key, metadata.ToArray());
     }
 
     static byte[] PackInt32s(IEnumerable<int> values)
@@ -260,18 +273,18 @@ sealed partial class Resources
     }
 
     // Each tag record holds its interned name and one bit per atlas tile.
-    int PackTags(JsonElement atlas, int tileCount, Dictionary<int, int> slots, string key)
+    int PackTags(IEnumerable<(string Name, int[] Ids)> tagSets, int tileCount, Dictionary<int, int> slots, string key)
     {
-        if (!atlas.TryGetProperty("enumTags", out var tags) || tags.GetArrayLength() == 0) return 0;
+        var tags = tagSets.ToList();
+        if (tags.Count == 0) return 0;
         using var buffer = new MemoryStream();
         using var writer = new BinaryWriter(buffer);
-        foreach (var tag in tags.EnumerateArray())
+        foreach (var tag in tags)
         {
-            writer.Write(Literal(tag.GetProperty("enumValueId").GetString()!));
+            writer.Write(Literal(tag.Name));
             var bits = new byte[(slots.Count + 7) / 8];
-            foreach (var item in tag.GetProperty("tileIds").EnumerateArray())
+            foreach (int id in tag.Ids)
             {
-                int id = item.GetInt32();
                 if (id < 0 || id >= tileCount) throw new InvalidDataException($"Invalid tagged tile ID: {id}.");
                 if (slots.TryGetValue(id + 1, out int slot))
                     bits[(slot - 1) >> 3] |= (byte)(1 << ((slot - 1) & 7));
