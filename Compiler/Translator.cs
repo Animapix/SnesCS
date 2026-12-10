@@ -147,8 +147,8 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     {
         if (t == typeof(byte) || t == typeof(ushort)) return;
         if (t.IsArray && t.GetArrayRank() == 2 && IsPackedNumber(t.GetElementType()!)) return;
-        if (t.IsSZArray && IsStruct(t.GetElementType()!))
-            throw new ProfileException(ProfileCodes.Type, $"Array of struct not available on the Super NES yet: {t.GetElementType()!.Name}[]. Use an array of a class, or one array per field.");
+        if (t.IsArray && t.GetArrayRank() == 2 && IsStruct(t.GetElementType()!))
+            throw new ProfileException(ProfileCodes.Type, $"Two-dimensional array of structs not available on the Super NES: {t.GetElementType()!.Name}[,]. Use a one-dimensional array indexed by row * columns + column.");
         if (t.IsSZArray && !t.GetElementType()!.IsArray) { TypeCheck(t.GetElementType()!); return; }
         if (AcceptStruct(t)) return;
         if (t == typeof(string) || t == typeof(int) || t == typeof(bool) || t == typeof(void)) return;

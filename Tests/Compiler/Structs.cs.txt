@@ -33,6 +33,13 @@ struct Counter
     public void Increment() => Value++;
 }
 
+struct Cell
+{
+    public int A;
+    public byte B;
+    public bool C;
+}
+
 class Actor
 {
     public int Before;
@@ -44,6 +51,7 @@ class Actor
 sealed class Hero : Actor
 {
     public Position Speed;
+    public Position[] Trail;
     public int Lives;
     public override int Score(Position p, int bonus) => p.Y * 2 + bonus + Lives;
 }
@@ -51,6 +59,7 @@ sealed class Hero : Actor
 static class Game
 {
     static Position origin;
+    static Box[] boxes;
     static Box area = new Box { Min = new Position(1, 2), Max = new Position(30, 40) };
 
     static void Fail(int check)
@@ -185,6 +194,40 @@ static class Game
         (pickLeft ? ref left : ref right).X = 70;
         (!pickLeft ? ref left : ref right).Y = 80;
         if (left.X != 70 || left.Y != 1 || right.X != 2 || right.Y != 80) Fail(33);
+
+        // Arrays of structs: elements of 2, 3 and 9 slots, cleared at creation.
+        var points = new Position[5];
+        if (points.Length != 5 || points[4].X != 0 || points[4].Y != 0) Fail(34);
+        for (int i = 0; i < points.Length; i++) points[i] = new Position(i * 10, -i);
+        points[2].X += 5;
+        points[3].Move(1, 1);
+        if (points[0].X != 0 || points[2].X != 25 || points[2].Y != -2 || points[3].X != 31 || points[3].Y != -2) Fail(35);
+        var taken = points[4];
+        taken.X = 1234;
+        if (points[4].X != 40 || points[4].Sum() != 36) Fail(36);
+        int total2 = 0;
+        foreach (var point in points) total2 += point.X;
+        if (total2 != 106) Fail(37);
+        var cells = new Cell[7];
+        for (int i = 0; i < cells.Length; i++) { cells[i].A = i * 1000; cells[i].B = (byte)(i + 200); cells[i].C = i % 2 == 1; }
+        for (int i = 0; i < cells.Length; i++)
+            if (cells[i].A != i * 1000 || cells[i].B != (byte)(i + 200) || cells[i].C != (i % 2 == 1)) Fail(38);
+        boxes = new Box[3];
+        boxes[1] = new Box { Min = new Position(1, 2), Max = new Position(5, 9), Layer = 3, Frames = 600 };
+        boxes[1].Shift(2);
+        boxes[2] = boxes[1];
+        boxes[1].Layer++;
+        if (boxes[1].Width != 4 || boxes[1].Min.X != 3 || boxes[1].Layer != 4 || boxes[2].Layer != 3 || boxes[2].Frames != 600) Fail(39);
+        if (boxes[0].Max.Y != 0 || boxes[0].Tags != null) Fail(40);
+        player.Trail = new Position[2];
+        player.Trail[1] = points[3];
+        if (player.Trail[1].X != 31 || player.Trail[0].X != 0) Fail(41);
+        int minus = -70000;
+        points[1].Y = 7;
+        points[1].X = minus;
+        if (points[1].X != -70000 || points[1].Y != 7 || points[0].Y != 0 || points[2].X != 25) Fail(42);
+        points[2] = default;
+        if (points[2].X != 0 || points[2].Y != 0 || points[3].X != 31) Fail(43);
 
         Bus.Write8(0x7f0000, 0xaa);
         while (true) SnesConsole.WaitForFrame();

@@ -1345,9 +1345,15 @@ var current = start;      // a copy: start keeps 16, 32
 current.Move(4, 0);
 ```
 
-A struct can hold `int`, `bool`, `byte`, `ushort`, references (arrays, objects, strings) and other structs, up to 16 values in all. It can be a local variable, a parameter, a return value, a static field or a field of a class. Constructors, methods, properties and operators such as `+` or `==` work as in C#. Arrays of structs, `ref` and `out` parameters, interfaces and conversions to `object` are not available: use an array of a class, or one array per field.
+A struct can hold `int`, `bool`, `byte`, `ushort`, references (arrays, objects, strings) and other structs, up to 16 values in all. It can be a local variable, a parameter, a return value, a static field, a field of a class or an element of an array. Constructors, methods, properties and operators such as `+` or `==` work as in C#. `ref` and `out` parameters, interfaces, conversions to `object` and two-dimensional arrays of structs are not available.
 
-The compiler flattens the struct: each field takes the place of a separate `int` variable, in the frame of the method, in the static fields or inside the object. A field of a local or static struct is read and written like a variable. Measured in Mesen PAL, 100 additions to the two fields of a local struct take 3.73 ms, against 3.46 ms for two static `int` variables and 9.51 ms for the two fields of an object. A copy of a two-field struct takes 0.024 ms. 100 `new Position(i, y)` take 8.26 ms, against 13.34 ms for 100 objects, which also use up 800 bytes of heap. A call to a method of the struct, such as `Move`, passes the address of the struct and costs about as much as a method of an object. Games without a `struct` keep exactly the same code.
+```csharp
+var enemies = new Position[8];     // 8 positions cleared to zero, 68 bytes of heap
+enemies[2].X += 3;                 // changes the element in the array
+var copy = enemies[2];             // a copy of the element
+```
+
+The compiler flattens the struct: each field takes the place of a separate `int` variable, in the frame of the method, in the static fields or inside the object. A field of a local or static struct is read and written like a variable. Measured in Mesen PAL, 100 additions to the two fields of a local struct take 3.73 ms, against 3.46 ms for two static `int` variables and 9.51 ms for the two fields of an object. A copy of a two-field struct takes 0.024 ms. 100 `new Position(i, y)` take 8.26 ms, against 13.34 ms for 100 objects, which also use up 800 bytes of heap. A call to a method of the struct, such as `Move`, passes the address of the struct and costs about as much as a method of an object. In an array, the elements follow each other, so an array of 10 two-field structs takes 84 bytes, against 44 bytes for an array of references plus 80 bytes for 10 objects. 100 additions to the two fields of an element take 12.90 ms, against 13.23 ms for an array of objects and 14.99 ms for two `int` arrays: the address of the element is computed once and kept for the fields that follow. Reading or writing a whole element takes 0.062 to 0.072 ms. Games without a `struct` keep exactly the same code.
 
 ### Choosing between Standard and FastROM
 
@@ -1383,7 +1389,7 @@ VS Code, Rider and Visual Studio underline the line and open the file when you c
 | --- | --- | --- |
 | `SNES010` | .NET function: `Console`, `Math`, `File`… | SDK tools, or a calculation written with an `if` |
 | `SNES011` | `float`, `double`, `decimal`, `long`, `ulong` | `int`, and [Subpixel](#subpixel) for fine movement |
-| `SNES012` | Type not available: `List<T>`, `Random`, `char`, array of struct, interface… | Fixed-size array, [GameRandom](#gamerandom), class, `virtual` method |
+| `SNES012` | Type not available: `List<T>`, `Random`, `char`, two-dimensional array of structs, interface… | Fixed-size array, [GameRandom](#gamerandom), class, `virtual` method |
 | `SNES013` | Lambda, `Func`, `Action`, event | Direct method call |
 | `SNES014` | `try`, `catch`, `finally`, `using` | Check error cases with `if` |
 | `SNES015` | Method that calls itself | `for` or `while` loop |

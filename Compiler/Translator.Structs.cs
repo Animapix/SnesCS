@@ -113,6 +113,10 @@ sealed partial class Translator
                 m.Module.ResolveMethod(BitConverter.ToInt32(il, offset + op.Size))!.DeclaringType is Type built &&
                 IsGameStruct(built) && !temps.ContainsKey(built))
             { temps[built] = at; at += 4 * Slots(built); }
+            // A word per element address of a struct array, in case it stays hidden.
+            else if (op.Value == OpCodes.Ldelema.Value &&
+                IsGameStruct(m.Module.ResolveType(BitConverter.ToInt32(il, offset + op.Size))))
+            { slots[-1 - offset] = at; at += 2; }
         return (slots, temps, at - start);
     }
 
@@ -148,7 +152,8 @@ sealed partial class Translator
         // The instruction that pushed the address each instruction uses.
         public readonly Dictionary<int, int> Receivers = [];
         public readonly HashSet<int> Hidden = [];
-        public readonly Dictionary<int, int> Addresses = [];
+        // Each hidden address: a WRAM word that holds its base at run time (-1: none), plus an offset.
+        public readonly Dictionary<int, (int Cell, int Offset)> Addresses = [];
         public int MaxSlots;
     }
 
@@ -275,6 +280,7 @@ sealed partial class Translator
                 list.Any(u => u is not ("ldfld" or "stfld" or "ldflda" or "ldobj" or "stobj" or "initobj" or "dup" or
                     "ldind.i4" or "ldind.u1" or "ldind.u2" or "stind.i4" or "stind.i1" or "stind.i2"))) continue;
             if (name.StartsWith("ldloca") || name.StartsWith("ldarga") || name == "ldsflda" ||
+                name == "ldelema" && IsGameStruct(m.Module.ResolveType(BitConverter.ToInt32(il, offset + op.Size))) ||
                 name == "ldflda" && flow.Receivers.TryGetValue(offset, out int source) && flow.Hidden.Contains(source))
                 flow.Hidden.Add(offset);
         }
@@ -291,7 +297,7 @@ sealed partial class Translator
         var stack = flow.Stacks.GetValueOrDefault(at);
         bool hidden = flow.Hidden.Contains(at);
         // The address this instruction uses, when it never reached the stack.
-        int known = flow.Receivers.TryGetValue(at, out int source) && flow.Hidden.Contains(source) ? flow.Addresses[source] : -1;
+        var (cell, known) = flow.Receivers.TryGetValue(at, out int source) && flow.Hidden.Contains(source) ? flow.Addresses[source] : (-1, -1);
         Type? top = stack is [.., var last] ? last : null;
         int Variable() => n.EndsWith(".s") ? il[operand] : char.IsDigit(n[^1]) ? n[^1] - '0' : BitConverter.ToUInt16(il, operand);
         void Skip() => r.BaseStream.Position = operand + (n.EndsWith(".s") ? 1 : char.IsDigit(n[^1]) ? 0 : 2);
@@ -308,7 +314,7 @@ sealed partial class Translator
             Skip();
             if (n.StartsWith("ldloca") || n.StartsWith("ldarga"))
             {
-                if (hidden) flow.Addresses[at] = address;
+                if (hidden) flow.Addresses[at] = (-1, address);
                 else Constant(0x7e0000 + address);
             }
             else if (n.StartsWith("stloc")) StoreStruct(address, Slots(type));
@@ -329,11 +335,12 @@ sealed partial class Translator
                 {
                     if (n == "ldflda")
                     {
-                        if (hidden) flow.Addresses[at] = known + offset;
+                        if (hidden) flow.Addresses[at] = (cell, known + offset);
+                        else if (cell >= 0) Code($"lda #$007e|pha|lda {Hex(cell)}|clc|adc #{Hex(known + offset)}|pha");
                         else Constant(0x7e0000 + known + offset);
                     }
-                    else if (n == "ldfld") LoadStruct(known + offset, slots);
-                    else StoreStruct(known + offset, slots);
+                    else if (n == "ldfld") LoadAt(cell, known + offset, slots);
+                    else StoreAt(cell, known + offset, slots);
                 }
                 else if (n == "ldfld" && top == owner)
                 {
@@ -399,7 +406,7 @@ sealed partial class Translator
                 int address = StaticAddress(field);
                 if (n == "ldsflda")
                 {
-                    if (hidden) flow.Addresses[at] = address;
+                    if (hidden) flow.Addresses[at] = (-1, address);
                     else Constant(0x7e0000 + address);
                 }
                 else if (n == "ldsfld") LoadStruct(address, Slots(field.FieldType));
@@ -415,9 +422,9 @@ sealed partial class Translator
                 int slots = Slots(type);
                 if (known >= 0)
                 {
-                    if (n == "stobj") StoreStruct(known, slots);
-                    else if (n == "ldobj") LoadStruct(known, slots);
-                    else for (int k = 0; k < slots; k++) { Constant(0); Store(known + 4 * k); }
+                    if (n == "stobj") StoreAt(cell, known, slots);
+                    else if (n == "ldobj") LoadAt(cell, known, slots);
+                    else ClearAt(cell, known, slots);
                 }
                 else if (n == "stobj") StoreThrough(0, slots);
                 else if (LiteralAddress(1, out int address))
@@ -459,6 +466,39 @@ sealed partial class Translator
                 r.BaseStream.Position = operand + 4;
                 return true;
             }
+            case "newarr" or "ldelema" or "ldelem" or "stelem":
+            {
+                var type = m.Module.ResolveType(BitConverter.ToInt32(il, operand))!;
+                if (!IsGameStruct(type)) return false;
+                TypeCheck(type);
+                int slots = Slots(type);
+                if (n == "newarr") AllocateStructArray(4 * slots);
+                else if (n == "stelem")
+                {
+                    StructElement(4 * slots, slots);
+                    for (int k = slots - 1; k >= 0; k--)
+                        Code($"pla|sta.l ${0x7e0004 + 4 * k:x6},x|pla|sta.l ${0x7e0006 + 4 * k:x6},x");
+                    DropSlots(2);
+                }
+                else
+                {
+                    StructElement(0, slots);
+                    DropSlots(2);
+                    // A hidden element address stays in its WRAM word for the uses that follow.
+                    if (hidden)
+                    {
+                        int word = Storage(-1 - at);
+                        Code($"txa|clc|adc #$0004|sta {Hex(word)}");
+                        flow.Addresses[at] = (word, 0);
+                    }
+                    else if (n == "ldelema") Code("lda #$007e|pha|txa|clc|adc #$0004|pha");
+                    else
+                        for (int k = 0; k < slots; k++)
+                            Code($"lda.l ${0x7e0006 + 4 * k:x6},x|pha|lda.l ${0x7e0004 + 4 * k:x6},x|pha");
+                }
+                r.BaseStream.Position = operand + 4;
+                return true;
+            }
             case "pop" when top != null:
             {
                 int slots = Slots(top);
@@ -471,10 +511,10 @@ sealed partial class Translator
                 return true;
             // Each field of a struct takes a whole slot, already in the range of its type.
             case "ldind.i4" or "ldind.u1" or "ldind.u2" when known >= 0:
-                Load(known);
+                LoadAt(cell, known, 1);
                 return true;
             case "stind.i4" or "stind.i1" or "stind.i2" when known >= 0:
-                Store(known);
+                StoreAt(cell, known, 1);
                 return true;
             case "dup" when top != null:
             {
@@ -495,6 +535,71 @@ sealed partial class Translator
                     $"This use of a struct is not available on the Super NES ({n}): copy it with = and call its methods directly.");
         }
         return false;
+    }
+
+    // Reads, writes or clears slots at a hidden address: a WRAM variable, or a base held in a word.
+    void LoadAt(int cell, int offset, int slots)
+    {
+        if (cell < 0) { LoadStruct(offset, slots); return; }
+        Code($"ldx {Hex(cell)}");
+        for (int k = 0; k < slots; k++)
+            Code($"lda.l ${0x7e0002 + offset + 4 * k:x6},x|pha|lda.l ${0x7e0000 + offset + 4 * k:x6},x|pha");
+    }
+    void StoreAt(int cell, int offset, int slots)
+    {
+        if (cell < 0) { StoreStruct(offset, slots); return; }
+        if (slots == 1 && waiting.Count > 0)
+        {
+            var (literal, value) = waiting[^1];
+            waiting.RemoveAt(waiting.Count - 1);
+            string low = literal ? "#" + Hex(value & 65535) : Hex(value);
+            string high = literal ? "#" + Hex((int)((uint)value >> 16)) : Hex(value + 2);
+            Code($"ldx {Hex(cell)}|lda {low}|sta.l ${0x7e0000 + offset:x6},x|lda {high}|sta.l ${0x7e0002 + offset:x6},x");
+            return;
+        }
+        Code($"ldx {Hex(cell)}");
+        for (int k = slots - 1; k >= 0; k--)
+            Code($"pla|sta.l ${0x7e0000 + offset + 4 * k:x6},x|pla|sta.l ${0x7e0002 + offset + 4 * k:x6},x");
+    }
+    void ClearAt(int cell, int offset, int slots)
+    {
+        if (cell < 0)
+        {
+            for (int k = 0; k < slots; k++) { Constant(0); Store(offset + 4 * k); }
+            return;
+        }
+        Code($"ldx {Hex(cell)}|lda #$0000");
+        for (int i = 0; i < 4 * slots; i += 2) Code($"sta.l ${0x7e0000 + offset + i:x6},x");
+    }
+
+    // A struct array: the element count, a zero word, then the elements, cleared.
+    void AllocateStructArray(int stride)
+    {
+        Store(8);
+        Code("lda $000a"); Require("beq");
+        Code($"lda $0008|sta $0014|sta $0010|lda #{Hex(stride)}|sta $0012");
+        MultiplyDimensions();
+        Code("clc|adc #$0005"); Require("bcc");
+        Code("and #$fffe|clc|adc $0004"); Require("bcc");
+        Code("ldx $0004|sta $0004|lda #$0000|pha|txa|pha");
+        Code("lda $0014|sta.l $7e0000,x|lda #$0000|sta.l $7e0002,x");
+        string clear = Fresh(), done = Fresh();
+        Code($"txa|clc|adc #$0004|tax|lda #$0000|{clear}:|cpx $0004|beq {done}|sta.l $7e0000,x|inx|inx|bra {clear}|{done}:");
+    }
+
+    // Checks the array and the index found at the given depth of the stack (the array below the index),
+    // and leaves in X the address of the element minus 4: its first slot is at $7e0004,x.
+    void StructElement(int depth, int slots)
+    {
+        Settle();
+        Code($"lda ${depth + 3:x2},s"); Require("beq");
+        Code($"lda ${depth + 5:x2},s|tax"); Require("bne");
+        Code($"lda ${depth + 1:x2},s|cmp.l $7e0000,x"); Require("bcc");
+        // index * slots by shifts and additions, then * 4. The allocation has checked that it fits.
+        Code("sta $0008");
+        string bits = Convert.ToString(slots, 2);
+        for (int i = 1; i < bits.Length; i++) Code(bits[i] == '1' ? "asl|clc|adc $0008" : "asl");
+        Code("asl|asl|stx $000a|clc|adc $000a|tax");
     }
 
     // Writes a value of the given slots, on top of the stack, through the address or reference below it.

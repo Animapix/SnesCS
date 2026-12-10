@@ -243,13 +243,13 @@ try {
         Copy-Item "$PSScriptRoot\Shared\success-marker.lua" success-marker.lua
         Build-Rom
         Test-Rom 'success-marker.lua'
-        # An array of struct is refused where it is created, with a way around it.
-        [IO.File]::WriteAllText("$project\Game.cs", "struct Spot { public int X; }`nclass Game`n{`n    static void Main() { var spots = new Spot[4]; spots[0].X = 1; }`n}`n")
+        # A two-dimensional array of structs is refused where it is created.
+        [IO.File]::WriteAllText("$project\Game.cs", "struct Spot { public int X; }`nclass Game`n{`n    static void Main() { var spots = new Spot[2, 2]; spots[0, 0].X = 1; }`n}`n")
         $diagnostic = & $dotnet build SnesGame.csproj -nodeReuse:false --nologo
-        if ($LASTEXITCODE -eq 0 -or ($diagnostic -join ' ') -notmatch 'Game\.cs\(4,\d+\): error SNES012: Array of struct not available on the Super NES yet: Spot\[\]') {
+        if ($LASTEXITCODE -eq 0 -or ($diagnostic -join ' ') -notmatch 'Game\.cs\(4,\d+\): error SNES012: Two-dimensional array of structs not available on the Super NES: Spot\[,\]') {
             throw "Expected diagnostic SNES012 on line 4 of Game.cs.`n$($diagnostic -join "`n")"
         }
-        Write-Host 'Structs: copies, parameters, results, static and object fields, nested structs, methods, operators and refusal of struct arrays verified.'
+        Write-Host 'Structs: copies, parameters, results, static and object fields, nested structs, struct arrays, methods, operators and refusal of 2D struct arrays verified.'
     }
     Section 'tilemap' {
         [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$PSScriptRoot\Graphics\Tilemap.cs.txt"))
