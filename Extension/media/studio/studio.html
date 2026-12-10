@@ -638,7 +638,10 @@
           </p>
           <p>
             Each voice plays one mono PCM sample, transposed. Drums stop at the
-            end of their sample. A loop holds until the note is released. Voices
+            end of their sample. A loop holds until the note is released.
+            The studio plays what the console plays: the sample after its BRR
+            compression, and a note that ends fades out in 8 ms. The release
+            shapes the end of a sound played once and of a sound effect. Voices
             that are fading out are reused first. With eight voices busy, new
             notes are skipped, by track then by pitch.
           </p>
@@ -847,9 +850,6 @@
       }
       // Blend the outgoing tail into the waveform immediately before the
       // loop entrance. The two sides then meet at consecutive PCM frames.
-      function prepareLoop(buffer, start, end) {
-        blendLoop(buffer.getChannelData(0), start, end);
-      }
       function blendLoop(samples, start, end) {
         const width = Math.min(
           Math.round(SR * 0.006),
@@ -922,9 +922,10 @@
             t = Math.max(t, tail.end);
           } else return null;
         }
-        const data = sampleData(i);
-        const looped = i.mode === "loop";
-        const a = looped ? data.sustain : data.shaped,
+        // The sample as the game has it: attack, loop on BRR blocks, compression.
+        const data = consoleSample(i);
+        const looped = !!data.loop;
+        const a = data.pcm,
           buf = c.createBuffer(1, a.length, SR);
         buf.copyToChannel(a, 0);
         const src = c.createBufferSource(),
@@ -934,38 +935,22 @@
         src.playbackRate.value = rate;
         src.loop = looped;
         if (src.loop) {
-          let start = Math.round(a.length * i.start);
-          let end = Math.round(a.length * i.end);
-          const aligned =
-            i.wave !== "noise" && tonalLoop(data.cycles, start, end);
-          if (aligned) [start, end] = aligned;
-          else prepareLoop(buf, start, end);
-          src.loopStart = start / SR;
-          src.loopEnd = end / SR;
+          src.loopStart = data.loop[0] / SR;
+          src.loopEnd = (data.loop[1] + 1) / SR;
         }
-        // Attack runs once per key press, independently of the loop cursor.
-        const attack = c.createGain();
-        if (looped) {
-          attack.gain.setValueAtTime(0, t);
-          attack.gain.linearRampToValueAtTime(
-            1,
-            t + Math.max(0.002, i.attack / 1000),
-          );
-        }
-        src.connect(attack).connect(g).connect(master);
+        src.connect(g).connect(master);
         let v = {
           src,
           g,
           start: t,
           end: src.loop ? Infinity : t + buf.duration / rate,
-          release: i.release,
+          release: KEY_OFF * 1000,
           off: Infinity,
         };
         voices.push(v);
         src.onended = () => {
           voices = voices.filter((x) => x !== v);
           src.disconnect();
-          attack.disconnect();
           g.disconnect();
         };
         src.start(t);
@@ -1768,6 +1753,38 @@
         }
         return { pcm: out, loop: [lead, out.length - 1] };
       }
+      // What the console plays: the exported sample after the BRR compression of the
+      // SnesCS compiler. Each block of 16 samples gets the smallest shift (0 to 12) that
+      // fits its peaks into 4 bits, then each sample is rounded (half to even, as .NET
+      // does) and clamped to -8..7. The studio plays this, so what you hear is the game.
+      function brr(a) {
+        const out = new Float32Array(a.length),
+          even = (x) => {
+            const r = Math.round(x);
+            return Math.abs(x % 1) === 0.5 && r % 2 ? r - 1 : r;
+          };
+        for (let p = 0; p < a.length; p += 16) {
+          const block = [];
+          for (let j = 0; j < 16; j++)
+            block.push(p + j < a.length ? Math.round(clamp(a[p + j], -1, 1) * 32767) : 0);
+          let range = 0;
+          while (range < 12 && block.some((s) => s < -8 << range || s > 7 << range)) range++;
+          for (let j = 0; j < 16 && p + j < a.length; j++)
+            out[p + j] = (clamp(even(block[j] / (1 << range)), -8, 7) * (1 << range)) / 32767;
+        }
+        return out;
+      }
+      function consoleSample(i) {
+        const data = sampleData(i);
+        if (!data.console) {
+          const s = snesSample(i);
+          data.console = { pcm: brr(s.pcm), loop: s.loop };
+        }
+        return data.console;
+      }
+      // A key release on the console (KOFF) lowers the envelope by 8/2048 per sample:
+      // from full volume to silence in 256 samples, 8 ms at 32 kHz.
+      const KEY_OFF = 0.008;
       const fileName = (s) =>
         s.trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").slice(0, 60) || "Music";
       // Everything a SnesCS game needs to play the music with these instruments:

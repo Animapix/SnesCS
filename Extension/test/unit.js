@@ -277,6 +277,22 @@ function songProject() {
   return project;
 }
 
+test('the studio hears the BRR compression of the compiler', () => {
+  const script = /<script>([\s\S]*)<\/script>/.exec(studioPage)[1];
+  const body = /function brr\(a\) \{[\s\S]*?\n      \}\n/.exec(script)[0];
+  const brr = new Function('clamp', `${body}; return brr;`)((v, a, b) => Math.min(b, Math.max(a, v)));
+  const play = ints => [...brr(Float32Array.from(ints, v => v / 32767))].map(v => Math.round(v * 32767));
+  // Small peaks fit 4 bits as they are (shift 0).
+  assert.deepStrictEqual(play([0, 7, -8, 3]), [0, 7, -8, 3]);
+  // Peaks of 100 need a shift of 4 (steps of 16); halves round to even, as .NET does.
+  assert.deepStrictEqual(play([100, 24, 40, -100, 8]), [96, 32, 32, -96, 0]);
+  // Each block of 16 samples has its own shift.
+  assert.deepStrictEqual(play([...Array(16).fill(1000), 5]), [...Array(16).fill(1024), 5]);
+  // Loud samples clip at 7 << 12 = 28672, the most the compiler's 4 bits can hold.
+  assert.deepStrictEqual(play([32767, -32767]), [28672, -32768]);
+  assert.match(script, /const KEY_OFF = 0\.008;/);
+});
+
 test('a MIDI the studio exported opens again as the same project', () => {
   const project = songProject();
   const midi = studioMidi(project);
