@@ -1,4 +1,4 @@
-; Packed.Unpack: expands the chunks written by Compiler/Resources.Unpack.cs into a byte array in WRAM.
+; Packed.Unpack: expands the chunks written by Compiler/Resources/Resources.Unpack.cs into a byte array in WRAM.
 ; X points at the Int32 arguments: directory address, array reference, offset. 16-bit A/X/Y on entry and exit.
 ; Tokens: 0-127 literal of n + 1 bytes; 128-255 copy of (n & 127) + 3 bytes at the distance in the next word.
 ; Copies stay in bank $7E, where the heap lives: MVN copies byte after byte upward, so a copy that overlaps

@@ -1,4 +1,4 @@
-; Expands the blocks written by Compiler/Resources.Packed.cs into VRAM.
+; Expands the blocks written by Compiler/Resources/Resources.Packed.cs into VRAM.
 ; X points at the directory address and block count. 16-bit A/X/Y on entry and exit.
 ; Scratch: $10-$1d in the SDK direct page. Uses DMA channel 1. Each payload and directory fits one bank.
 ; The compiler already chose how each packet is written: the header indexes a jump table,
