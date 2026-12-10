@@ -2,7 +2,7 @@
   "name": "snescs",
   "displayName": "SnesCS",
   "description": "Builds a SnesCS game and runs it in the Super NES emulator of your choice.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "animapix",
   "license": "MPL-2.0",
   "repository": {
