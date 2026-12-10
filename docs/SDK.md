@@ -700,6 +700,37 @@ The duration also depends on the angle, the cell size and the position of the en
 
 On this LDtk grid, a loop of twelve horizontal 16-pixel shots without a hit took 5.61 ms, that is 28% of the 20 ms budget at 50 frames per second. This measurement includes the coordinate calculations and the collision queries. Rendering and audio are excluded.
 
+### Slopes
+
+`MoveYSlopes` puts the feet of a hitbox on floors described by height profiles: 45° or gentler slopes, hills, ramps over several cells. Use a dedicated grid for the floors, slopes and flat ground together, and keep walls and ceilings in a solid grid.
+
+```csharp
+// Profiles of 8 columns per cell value from 1: height of the floor above the bottom of the cell.
+static readonly byte[] heights = {
+    8, 8, 8, 8, 8, 8, 8, 8,   // 1: flat
+    1, 2, 3, 4, 5, 6, 7, 8,   // 2: rising to the right
+    8, 7, 6, 5, 4, 3, 2, 1,   // 3: falling to the right
+};
+x += walls.MoveX(x, y, width, height, dx);
+y += floors.MoveYSlopes(x, y, width, height, fallSpeed, heights, onGround ? 4 : 0);
+onGround = floors.Landed;
+```
+
+| Call | Convention |
+|---|---|
+| `MoveYSlopes(x, y, width, height, dy, heights, snap = 0)` | Returns the vertical movement of the feet. `heights[(value - 1) × cellSize + column]` is the height of the floor in the pixel column of the cell, from 0 (no floor) to the cell size. A value beyond the table is a full cell. An upward movement is never limited: slopes are crossed from below, like one-way platforms. |
+| `bool Landed` | `true` when the last call left the feet on a floor. |
+
+Rules at the edges and corners:
+
+- The point at the bottom center of the hitbox decides: at the top of a slope or at the edge of a platform, the hitbox may overhang by half its width before falling.
+- A floor up to one cell above the feet lifts them: walking into a rising slope climbs it, whatever the speed, up to one cell per frame. A higher floor does not lift them; put the walls that must stop the hitbox in the solid grid.
+- Going down a slope faster than the fall speed leaves the ground for a few frames. `snap` searches a few more pixels below the movement and keeps the feet on the slope. Pass 0 during a jump, otherwise the hitbox is pulled back onto the ground.
+
+The [test](../Tests/Gameplay/Slopes.cs.txt) walks a hitbox over a hill of 45° slopes and a 2:1 ramp, pixel by pixel to the right, then at 3 pixels per frame to the left, and compares each position with the expected ground. It also checks a fast fall, rises, the lift limit, the edges of the map and an LDtk IntGrid in ROM, which agrees with `MoveYOneWay` on full cells.
+
+Measured in Mesen PAL on a grid of 8-pixel cells, the time grows with the rows crossed by the search: 1.14 ms for a hitbox walking on the ground (fall of 2, snap of 4), 0.73 ms in the air with a fall of 2, 0.94 ms for 16 pixels, 1.64 ms for 64 pixels and 4.86 ms for 256 pixels, the worst case measured. The method is compiled in C#: 1,757 bytes of code and 84 bytes of variables, only in games that call it.
+
 ## IndexPool
 
 `IndexPool` hands out integer indices to access reusable slots. The game chooses what each slot contains and allocates its arrays or objects separately. The same index can thus refer to a position, a speed and a state in three separate arrays.

@@ -359,6 +359,9 @@ try {
         [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/SpecializedCollisions.cs.txt"))
         Build-Rom
         Test-Rom 'success-marker.lua'
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/Slopes.cs.txt"))
+        Build-Rom
+        Test-Rom 'success-marker.lua'
         [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/Subpixel.cs.txt"))
         Build-Rom
         Test-Rom 'success-marker.lua'

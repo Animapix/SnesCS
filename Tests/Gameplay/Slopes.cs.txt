@@ -1,0 +1,103 @@
+using SuperNes;
+
+// Slopes with height profiles. A hitbox walks over a hill pixel by pixel and must follow the ground,
+// climb, cross the top and go down without leaving it. 0x7f0001 names the first failed check;
+// 0x7f0000 = 0xaa when everything passes.
+static class Game
+{
+    // Profiles of 8 columns: 1 flat, 2 rising to the right (45°), 3 falling to the right, 4 and 5 a 2:1 ramp.
+    static readonly byte[] heights = {
+        8, 8, 8, 8, 8, 8, 8, 8,
+        1, 2, 3, 4, 5, 6, 7, 8,
+        8, 7, 6, 5, 4, 3, 2, 1,
+        1, 1, 2, 2, 3, 3, 4, 4,
+        5, 5, 6, 6, 7, 7, 8, 8,
+    };
+
+    // Expected floor under pixel column x, written independently of the profiles.
+    static int Ground(int x)
+    {
+        if (x < 64) return 96;
+        if (x < 72) return 96 - (x - 64 + 1);            // 45° up in row 11
+        if (x < 80) return 88 - (x - 72 + 1);            // 45° up in row 10
+        if (x < 104) return 80;                          // top
+        if (x < 112) return 80 + (x - 104);              // 45° down in row 10
+        if (x < 120) return 88 + (x - 112);              // 45° down in row 11
+        if (x < 136) return 96;
+        if (x < 152) return 96 - ((x - 136) >> 1) - 1;   // 2:1 ramp over two cells
+        return 88;
+    }
+
+    static void Fail(int check)
+    {
+        Bus.Write8(0x7f0001, check);
+        while (true) SnesConsole.WaitForFrame();
+    }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Bus.Write8(0x7f0001, 0);
+        var cells = new byte[16, 24];
+        for (int c = 0; c < 24; c++) cells[12, c] = 1;
+        cells[11, 8] = 2; cells[11, 9] = 1; cells[11, 10] = 1; cells[11, 11] = 1; cells[11, 12] = 1; cells[11, 13] = 1; cells[11, 14] = 3;
+        cells[10, 9] = 2; cells[10, 10] = 1; cells[10, 11] = 1; cells[10, 12] = 1; cells[10, 13] = 3;
+        cells[11, 17] = 4; cells[11, 18] = 5;
+        for (int c = 19; c < 24; c++) cells[11, c] = 1;
+        var slopes = new CollisionGrid(cells, 8);
+
+        // Walk right one pixel per frame with a gravity of 2: the feet follow the ground everywhere.
+        int x = 0, y = 80;
+        for (int step = 0; step < 170; step++)
+        {
+            x++;
+            y += slopes.MoveYSlopes(x, y, 8, 16, 2, heights, 4);
+            if (!slopes.Landed || y + 16 != Ground(x + 4)) Fail(1);
+        }
+        // Walk back left at 3 pixels per frame: climbing from the right side, then down the other side.
+        for (int step = 0; step < 56; step++)
+        {
+            x -= 3;
+            y += slopes.MoveYSlopes(x, y, 8, 16, 1, heights, 4);
+            if (!slopes.Landed || y + 16 != Ground(x + 4)) Fail(2);
+        }
+        // Going down at 3 pixels per frame with a gravity of 1 and no snap leaves the ground.
+        x = 100; y = 64;
+        bool airborne = false;
+        for (int step = 0; step < 6; step++)
+        {
+            x += 3;
+            y += slopes.MoveYSlopes(x, y, 8, 16, 1, heights);
+            if (!slopes.Landed) airborne = true;
+        }
+        if (!airborne) Fail(3);
+
+        // A fast fall stops exactly on the slope, and a rise is never limited.
+        if (slopes.MoveYSlopes(66, 0, 8, 16, 100, heights) != Ground(70) - 16 || !slopes.Landed) Fail(4);
+        if (slopes.MoveYSlopes(66, 0, 8, 16, 50, heights) != 50 || slopes.Landed) Fail(5);
+        if (slopes.MoveYSlopes(66, 70, 8, 16, -20, heights) != -20 || slopes.Landed) Fail(6);
+        // A floor one cell above the feet lifts them, two cells do not.
+        if (slopes.MoveYSlopes(76, 80, 8, 16, 0, heights) != -8) Fail(7);
+        var high = new byte[3, 1];
+        high[0, 0] = 1;
+        var ledge = new CollisionGrid(high, 8);
+        if (ledge.MoveYSlopes(0, 1, 1, 7, 0, heights) != -8 || ledge.MoveYSlopes(0, 1, 1, 16, 0, heights) != 0 || ledge.Landed) Fail(8);
+        // Outside the map, zero sizes, a value beyond the table (full cell).
+        if (slopes.MoveYSlopes(-40, 0, 8, 16, 9, heights) != 9 || slopes.MoveYSlopes(500, 0, 8, 16, 9, heights) != 9) Fail(9);
+        if (slopes.MoveYSlopes(10, 0, 0, 16, 9, heights) != 0) Fail(10);
+        cells[12, 2] = 9;
+        if (slopes.MoveYSlopes(16, 70, 1, 16, 20, heights) != 10) Fail(11);
+        // With no profile every value is a full cell: on a one-pixel hitbox, slopes and one-way platforms
+        // agree, in RAM and in ROM.
+        var full = new byte[0];
+        var imported = new CollisionGrid(new LdtkIntGrid("CollisionGrid.ldtk#Room/IntGrid:Walls"));
+        for (int px = 0; px < 48; px += 3)
+        {
+            int oneWay = imported.MoveYOneWay(px, -20, 1, 4, 60);
+            if (imported.MoveYSlopes(px, -20, 1, 4, 60, full) != oneWay) Fail(12);
+            if (slopes.MoveYSlopes(px, 40, 1, 16, 60, heights) != slopes.MoveYOneWay(px, 40, 1, 16, 60)) Fail(13);
+        }
+        Bus.Write8(0x7f0000, 0xaa);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}
