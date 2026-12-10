@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.1
+
+- **Time per frame** is much faster on busy games: about 6 seconds instead of 2 minutes for a full platformer, with the same figures.
+
 ## 0.2.0
 
 - **Time per frame**: a new section of the SnesCS panel measures, in Mesen, the share of each frame your game uses and its most expensive methods. Click a method to open its code.

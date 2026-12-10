@@ -51,8 +51,9 @@ function plan(code) {
  * The Lua script given to Mesen. It plays by itself (Start now and then, right held, B and A
  * pressed in turn), skips the first frames, then counts the cycles of MEASURED_FRAMES frames.
  * The cycles of the SDK go to the game method that ran last, the one that called it.
- * The wait loop calls the script once per frame instead of once per instruction, which
- * keeps the measure short. Prints "method index cycles in it cycles in the SDK it called",
+ * The wait loop calls the script once per frame instead of once per instruction, and the
+ * script reads the clock only when the code moves to another method, the SDK or the wait:
+ * reading Mesen's state at every instruction made a busy game take minutes to measure. Prints "method index cycles in it cycles in the SDK it called",
  * then "sdk", "wait" and "frames" lines.
  */
 function luaScript(watch, warmup = WARMUP_FRAMES, measured = MEASURED_FRAMES) {
@@ -84,6 +85,7 @@ end
 
 local function on(first, last, what)
   emu.addMemoryCallback(function()
+    if what == kind then return end -- still in the same place: nothing to count yet
     local clock = emu.getState().masterClock
     count(clock)
     kind, lastClock = what, clock
