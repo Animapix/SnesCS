@@ -1,0 +1,132 @@
+using SuperNes;
+
+// Ownership of the DMA channels, the sprite slots and video memory. BG1 shows a white stripe at
+// x = 0 to 7 of each row. ownership.lua reads pixels of a finished frame; 0x7f0003 counts the failed
+// checks of the game and 0x7f0004 is 1 in a diagnostic build, where the first overlap stops the ROM.
+static class Game
+{
+    static int step;
+
+    static void Show()
+    {
+        // Mesen's test runner draws only some frames: each step stays on screen for 10.
+        for (int i = 0; i < 10; i++) SnesConsole.WaitForFrame();
+        step++;
+        Bus.Write8(0x7f0002, step);
+    }
+
+    static void Check(bool ok) { if (!ok) Bus.Write8(0x7f0003, Bus.Read8(0x7f0003) + 1); }
+
+    static void Conflict(int count, int resource, int index, int holder)
+    {
+        Check(Ownership.ConflictCount == count);
+        Check(Ownership.ConflictResource == resource);
+        Check(Ownership.ConflictIndex == index);
+        Check(Ownership.ConflictHolder == holder);
+    }
+
+    static void Address(int word) { Bus.Write8(0x2116, word); Bus.Write8(0x2117, word >> 8); }
+    static void Word(int value) { Bus.Write8(0x2118, value); Bus.Write8(0x2119, value >> 8); }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Bus.Write8(0x7f0002, 0);
+        Bus.Write8(0x7f0003, 0);
+#if SNES_DIAGNOSTICS
+        Bus.Write8(0x7f0004, 1);
+#else
+        Bus.Write8(0x7f0004, 0);
+#endif
+        Ppu.SetMode(1, 0);
+        Bus.Write8(0x210b, 0x22);
+        Ppu.SetTilemap(0, 0x3000, 0);
+        Address(0x2000);
+        for (int i = 0; i < 16; i++) Word(0);
+        for (int i = 0; i < 16; i++) Word(i < 8 ? 0x00ff : 0);
+        Address(0x3000);
+        for (int i = 0; i < 1024; i++) Word((i & 31) == 0 ? 1 : 0);
+        Palette.SetColor(1, 31, 31, 31);
+        Ppu.SetScreens(Layer.BG1, 0);
+        Video.SetBrightness(15);
+
+        // 1. A private HDMA of the game next to an SDK effect and a queued transfer.
+        // The game's table shows BG1 on lines 0 to 99 only.
+        int table = 0x7f0020;
+        Bus.Write8(table, 100); Bus.Write8(table + 1, (int)Layer.BG1);
+        Bus.Write8(table + 2, 1); Bus.Write8(table + 3, 0);
+        Bus.Write8(table + 4, 0);
+        int game = Dma.Reserve();
+        Check(game == 7);
+        Check(Dma.OwnerOf(game) == HardwareOwner.Game);
+        var sky = RasterEffect.Gradient(0, 32, 64, 31, 0, 0, 0, 0, 31);
+        Check(sky.Channel == 6);
+        Check(Dma.OwnerOf(6) == HardwareOwner.RasterEffect);
+        Check(Dma.OwnerOf(0) == HardwareOwner.Sdk && Dma.OwnerOf(1) == HardwareOwner.Sdk);
+        Dma.ConfigureHdma(game, 0, 0x2c, table, 0);
+        Dma.EnableHdma(1 << game);
+        Check(sky.Start());
+        // Color 1 turns green through the transfer queue, on DMA channel 1.
+        Bus.Write8(0x7f0010, 0xe0); Bus.Write8(0x7f0011, 0x03);
+        Check(Video.QueuePalette(0x7f0010, 1, 2));
+        Check(Ownership.ConflictCount == 0);
+        Show();
+
+        // 2. Declared overlaps are refused or reported, and the work in place goes on.
+        Dma.ConfigureHdma(6, 0, 0x2c, table, 0);
+        Conflict(1, HardwareResource.DmaChannel, 6, HardwareOwner.RasterEffect);
+        Dma.EnableHdma((1 << game) | (1 << 6));
+        Conflict(2, HardwareResource.DmaChannel, 6, HardwareOwner.RasterEffect);
+        Check(Dma.Reserve(1) == -1);
+        Conflict(3, HardwareResource.DmaChannel, 1, HardwareOwner.Sdk);
+        Check(Dma.Reserve(game) == -1);
+        Conflict(4, HardwareResource.DmaChannel, 7, HardwareOwner.Game);
+        // Channel 3 taken by an effect: the S-DD1 leaves it alone.
+        var e5 = RasterEffect.Custom(0, 0x2c, new byte[] { 0 });
+        var e4 = RasterEffect.Custom(0, 0x2c, new byte[] { 0 });
+        var e3 = RasterEffect.Custom(0, 0x2c, new byte[] { 0 });
+        Check(e3.Channel == 3);
+        Sdd1.Decompress(0xc00000, 0x10000, 16);
+        Conflict(5, HardwareResource.DmaChannel, 3, HardwareOwner.RasterEffect);
+        e3.Release();
+        Check(Dma.OwnerOf(3) == HardwareOwner.None);
+
+        // Sprite slots: automatic ranges and a range declared for manual drawings.
+        var automatic = new SpriteRange(0, 8);
+        var manual = new SpriteRange(8, 4);
+        Check(Ownership.ConflictCount == 5);
+        var late = new SpriteRange(10, 4);
+        Conflict(6, HardwareResource.SpriteSlot, 10, HardwareOwner.None);
+        manual.Release();
+        late.Release();
+        var again = new SpriteRange(8, 4);
+        Check(Ownership.ConflictCount == 6);
+
+        // Video memory: an explicit base inside a range already reserved.
+        var scene = new VideoScene();
+        Check(scene.ReserveTiles(4096, 0x4000) == 0x4000);
+        Check(scene.ReserveTiles(4096, 0x4000) == -1);
+        Conflict(7, HardwareResource.VramWord, 0x4000, HardwareOwner.None);
+        Check(scene.ReservePalette(16, 16, 32) == 32);
+        Check(scene.ReservePalette(4, 1, 40) == -1);
+        Conflict(8, HardwareResource.Color, 40, HardwareOwner.None);
+        Check(scene.ReserveSpriteTiles(4, 1, 8) == 8);
+        Check(scene.ReserveSpriteTiles(2, 1, 10) == -1);
+        Conflict(9, HardwareResource.SpriteTile, 10, HardwareOwner.None);
+        Check(Graphics.ReserveSpriteTiles(4, 1, 100) == 100);
+        Check(Graphics.ReserveSpriteTiles(4, 1, 102) == -1);
+        Conflict(10, HardwareResource.SpriteTile, 102, HardwareOwner.None);
+
+        // The game's channel stops and becomes free; the gradient keeps running.
+        Dma.Release(game);
+        Check(Dma.OwnerOf(game) == HardwareOwner.None);
+        Ppu.SetScreens(Layer.BG1, 0);
+        Check(Dma.Reserve() == 7);
+        Ownership.ClearConflicts();
+        Conflict(0, HardwareResource.None, 0, HardwareOwner.None);
+        Show();
+
+        Bus.Write8(0x7f0000, 1);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

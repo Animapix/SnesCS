@@ -14,7 +14,7 @@ Public types belong to the `SuperNes` namespace. Coordinates and sizes are in pi
 | Pseudo-random numbers | [GameRandom](#gamerandom) |
 | Timing | [FrameCadence](#framecadence) |
 | Audio | [Audio](#audio), [Music](#music) |
-| Hardware | [Bus](#bus), [Dma](#dma), [Sdd1](#sdd1), [Spc7110](#spc7110), [Registers](#registers) |
+| Hardware | [Hardware ownership](#hardware-ownership), [Bus](#bus), [Dma](#dma), [Sdd1](#sdd1), [Spc7110](#spc7110), [Registers](#registers) |
 | Compilation and execution | [Resources](#resources), [Attributes](#attributes), [Compilation](#compilation), [Memory](#memory), [Debugging in Mesen](#debugging-in-mesen) |
 
 ## SnesConsole
@@ -213,7 +213,7 @@ The clip loads no image and reserves no OAM slot. The chosen indices must match 
 
 ### Sprite ranges
 
-`new SpriteRange(first, capacity)` allocates an object at load time. The slots go from `first` to `first + capacity - 1` inclusive, within the 128 OAM entries. A zero, negative or out-of-range capacity gives an empty range. The game chooses disjoint ranges and keeps them between rounds. The reservation is a convention between the authors of the drawings.
+`new SpriteRange(first, capacity)` allocates an object at load time. The slots go from `first` to `first + capacity - 1` inclusive, within the 128 OAM entries. A zero, negative or out-of-range capacity gives an empty range. The game chooses disjoint ranges and keeps them between rounds. A range that overlaps another one still draws, but the overlap is reported. `Release()` hides its slots and gives them back. [Hardware ownership](#hardware-ownership)
 
 Every frame, call `BeginFrame()`, then `TryDraw(image, x, y, frame, flipX, flipY)` in the desired priority order, then `EndFrame()`. The last three parameters are optional. Coordinates are in screen pixels for a 256 × 224 view. Keep the OBJ size pair used at load time. An accepted drawing takes one slot and returns `true`. A sprite entirely off screen, an invalid frame or a full range returns `false` and leaves the next slot available. A partly visible sprite uses the hardware behavior of `SpriteImage.Draw`.
 
@@ -407,7 +407,7 @@ A window shape only sets the edges. What the window does comes from `Windows`: `
 
 ### Channels and limits
 
-The effects take HDMA channels 7 down to 2, in the order of creation. Channels 0 and 1 serve the sprite table and the video loads. S-DD1 cartridges use channel 3 for their decompression: in such a game, keep to four effects at a time. `Dma.ConfigureHdma` and `Dma.EnableHdma` write the same registers without telling `RasterEffect`: do not mix them.
+The effects take HDMA channels 7 down to 2, in the order of creation. Channels 0 and 1 serve the sprite table and the video loads. S-DD1 cartridges use channel 3 for their decompression: in such a game, keep to four effects at a time. The game's own HDMA channels, reserved with `Dma.Reserve` or `Dma.ConfigureHdma`, are skipped, and `Dma.EnableHdma` leaves the effects running. [Hardware ownership](#hardware-ownership)
 
 An effect owns its register while it runs. A wave or bands on a layer replace the scroll that `BackgroundLayer.SetScrollX` or `Ppu.SetScroll` write. A gradient changes its color on every line: `Palette.SetColor` on the same color is overwritten. A window shape replaces the edges set by `Windows.Set`.
 
@@ -798,6 +798,59 @@ The compiler accepts a WAV loop point in the RIFF `smpl` format (one forward, wh
 
 If the loop keeps no complete BRR block after alignment, the diagnostic gives the WAV file, the two source indices (end included), the source frequency and the length at 32 kHz before alignment. Adjust the bounds to keep at least one block of 16 samples.
 
+## Hardware ownership
+
+Several parts of a game write to the same hardware: the SDK sends the sprite table by DMA, a raster effect runs on an HDMA channel, the game may have its own HDMA table. When two of them take the same channel, the same sprite slots or the same VRAM words, the picture breaks in ways that are hard to trace. The SDK keeps track of who holds what and reports an overlap as soon as it is declared.
+
+### What each SDK operation uses
+
+| Operation | DMA channel | Memory | When it writes |
+|---|---|---|---|
+| `SnesConsole.WaitForFrame` | 0 | OAM, from the copy at `$0200`–`$041F` of low WRAM | start of each vertical blank |
+| `Video.Load…`, `Tilemap`, `VideoScene.Load` | 1 | VRAM, CGRAM | at once: during forced blank |
+| [Transfer queue](#transfer-queue), dynamic sprites | 1 | VRAM, CGRAM | vertical blank, right after the sprite table |
+| [RasterEffect](#raster-effects) | 7 down to 2, one per effect | its table on the WRAM heap | every line of the picture, once started |
+| `Sdd1.Decompress` | 3, from its first call | WRAM | at once |
+| `Graphics.ReserveSpriteTiles`, sprite loaders | — | OBJ tiles | at load time |
+| `VideoScene` reservations | — | VRAM words, colors | at `Load` |
+| `SpriteRange` | — | OAM slots of the copy | when drawing |
+
+### DMA channels
+
+- `int Dma.Reserve(int channel = -1)` reserves a channel for the game's own DMA or HDMA and returns it. With `-1`, it takes the first free channel from 7 down to 2. It returns `-1` when the channel is already held, or when the six channels are taken.
+- `void Dma.Release(int channel)` stops a channel of the game and makes it free again.
+- `int Dma.OwnerOf(int channel)` returns the holder of a channel: a `HardwareOwner` constant, `None`, `Sdk`, `Sdd1`, `RasterEffect` or `Game`. Channels 0 and 1 always belong to the SDK.
+- `Dma.ConfigureHdma` on a free channel makes it the game's, as if the game had reserved it. On a channel held by the SDK, the S-DD1 or an effect, it reports an overlap and writes nothing.
+- `Dma.EnableHdma(mask)` only switches the game's channels: a raster effect keeps running when the game calls `EnableHdma(0)`. A bit set for a channel of another holder reports an overlap.
+
+A game that keeps its HDMA tables next to raster effects can therefore call `Dma.ConfigureHdma` and `Dma.EnableHdma` as before: the effects take the channels left free. `Dma.Configure`, `Dma.Transfer` and `Bus` writes to `$4300`–`$437F`, `$420B` or `$420C` are not checked: they stay under the caller's responsibility.
+
+### Sprite slots and video memory
+
+A `SpriteRange` claims its slots when it is created. A range that overlaps another one still draws, but the overlap is reported with its first slot. `range.Release()` hides the slots used by the range and gives them back, for example before a new level creates its own ranges. Declare a range for the slots the game fills by hand with `Ppu.SetSprite` or `SpriteImage.Draw`: the automatic ranges and the manual slots then cannot meet without a report.
+
+`Graphics.ReserveSpriteTiles` and the reservations of a [VideoScene](#video-memory-plan-and-scene-loads) already refuse an overlap and return `-1`. With an explicit base, the overlap is now also reported, with its first OBJ tile, VRAM word or color. An automatic placement that finds no room returns `-1` without a report: it is a lack of room, not an overlap.
+
+### Reading the overlaps
+
+| Member of `Ownership` | Value |
+|---|---|
+| `int ConflictCount` | Number of overlaps reported since the start or since `ClearConflicts()` |
+| `int ConflictResource` | Kind of the last one: a `HardwareResource` constant, `DmaChannel`, `SpriteSlot`, `VramWord`, `SpriteTile` or `Color` |
+| `int ConflictIndex` | Its channel, slot, VRAM word, OBJ tile or color |
+| `int ConflictHolder` | For a channel, its holder: a `HardwareOwner` constant. `None` for the other resources |
+| `void ClearConflicts()` | Forgets the overlaps reported so far |
+
+In Mesen, these values are in the static variables of `SuperNes.Ownership`, named by the [debugging labels](#debugging-in-mesen).
+
+### Diagnostic builds
+
+Set `<SnesDiagnostics>true</SnesDiagnostics>` in the project's `PropertyGroup`, or build with `-p:SnesDiagnostics=true`. The first overlap then stops the ROM on the safety stop: HDMA off, no layer, red screen. In Mesen, the call stack names the game method that declared the overlap, and `Ownership` gives what overlapped. The checks cost the same in both builds; only the stop changes. [Test](../Tests/Graphics/Ownership.cs.txt)
+
+### Cost
+
+Measured in Mesen PAL: `Dma.Reserve` 0.32 ms, `Dma.ConfigureHdma` 0.60 ms, `Dma.EnableHdma` 0.29 ms, `Dma.OwnerOf` 0.20 ms, `Dma.Release` 0.31 ms. Creating a `SpriteRange` costs 1.6 to 1.9 ms whatever its size, and `Release` 1.4 ms: create the ranges at load time. Measured with Bench/Bench.ps1, Mushroom Quest keeps the same time per frame, 4.82 ms on average and 8.72 ms at worst; its code grows by about 900 bytes and its variables by 32 bytes. A game that only loads sprites, such as TheCrossing, takes 89 bytes of code and 16 bytes of variables more.
+
 ## Bus
 
 - `int Read8(int address)` — Reads one byte at the given 24-bit address on the console bus. Returns an integer from 0 to 255. Reading a register can acknowledge an event or advance a device.
@@ -807,12 +860,13 @@ If the loop keeps no complete BRR block after alignment, the diagnostic gives th
 
 - `void Configure(int channel, int mode, int portB, int address, int length)` — Prepares channel 0 to 7. mode contains the bits of the DMAP register (direction, step and transfer pattern). portB is the low byte of the destination or source register on bus B. address is the 24-bit address on bus A. length counts bytes on 16 bits. The hardware value 0 means 65536 bytes.
 - `void Transfer(int mask)` — Starts the channels of the mask at once, one bit per channel. `Dma.Transfer(2)` starts channel 1.
-- `void ConfigureHdma(int channel, int mode, int portB, int table, int indirectBank)` — Prepares a channel for a per-line transfer. table is the 24-bit address of the HDMA table. indirectBank is the bank number of the data in indirect mode. The table address, its content and the mode must match.
-- `void EnableHdma(int mask)` — Writes the mask of the HDMA channels to enable. A zero mask disables them all. Coordinate the channels with the game's transfers.
+- `void ConfigureHdma(int channel, int mode, int portB, int table, int indirectBank)` — Prepares a channel for a per-line transfer. table is the 24-bit address of the HDMA table. indirectBank is the bank number of the data in indirect mode. The table address, its content and the mode must match. A free channel becomes the game's; a channel of the SDK, the S-DD1 or a raster effect is left alone and the overlap is reported.
+- `void EnableHdma(int mask)` — Enables the game's HDMA channels of the mask and disables its other ones. A zero mask disables them all. The channels of raster effects and of the S-DD1 keep their state.
+- `int Reserve(int channel = -1)`, `void Release(int channel)` and `int OwnerOf(int channel)` reserve, free and identify the channels: see [Hardware ownership](#hardware-ownership).
 
 ## Sdd1
 
-- `void Decompress(int source, int wramOffset, int length)` — With the SDD1 profile, decompresses a stream from a LoROM resource address to a WRAM offset (0 to 0x1FFFF). length is the number of output bytes. Uses DMA channel 3 and the chip's C0–CF window.
+- `void Decompress(int source, int wramOffset, int length)` — With the SDD1 profile, decompresses a stream from a LoROM resource address to a WRAM offset (0 to 0x1FFFF). length is the number of output bytes. Uses DMA channel 3 and the chip's C0–CF window. The first call takes channel 3; if a raster effect or the game holds it, the call reports the overlap and decompresses nothing.
 
 ## Spc7110
 
@@ -1127,7 +1181,7 @@ Two methods that are never running at the same time share the same bytes for the
 
 The object heap and video memory depend on what the game loads during play: the report does not measure them. The SnesCS extension for VS Code shows this report as gauges.
 
-Objects and arrays are allocated on the WRAM heap from `$7E2000`, without a garbage collector. A capacity overflow or an out-of-range index triggers the runtime's safety stop. The OAM copy takes addresses `$0200` to `$041F` of low WRAM. The DMA channels used by the SDK are 0 for OAM, 1 for video and the transfer queue, 3 for S-DD1, and 7 down to 2 for [raster effects](#raster-effects). [Supported C# and compilation errors](#compilation-errors)
+Objects and arrays are allocated on the WRAM heap from `$7E2000`, without a garbage collector. A capacity overflow or an out-of-range index triggers the runtime's safety stop. The OAM copy takes addresses `$0200` to `$041F` of low WRAM. The DMA channels used by the SDK are 0 for OAM, 1 for video and the transfer queue, 3 for S-DD1, and 7 down to 2 for [raster effects](#raster-effects): see [Hardware ownership](#hardware-ownership). [Supported C# and compilation errors](#compilation-errors)
 
 ### Debugging in Mesen
 

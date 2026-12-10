@@ -8,12 +8,6 @@ namespace SuperNes;
 /// their methods right after SnesConsole.WaitForFrame.</summary>
 public sealed class RasterEffect
 {
-    // DMA channels 0 and 1 serve the sprite table and the video loads; effects take 7 down to 2,
-    // so that channel 3, used by S-DD1 cartridges, comes last.
-    static int used;
-    // HDMAEN is write-only: the SDK keeps its value.
-    static int enabled;
-
     // Largest wave table: two entries above the wave, 224 lines of 4 bytes after two headers,
     // one entry below and the final 0.
     const int WaveBytes = 10 + 2 + 224 * 4 + 5 + 1;
@@ -47,16 +41,8 @@ public sealed class RasterEffect
         this.copyBytes = copyBytes;
         this.bandEntries = bandEntries;
         this.widths = widths;
-        channel = -1;
-        for (int c = 7; c >= 2; c--)
-        {
-            if ((used & (1 << c)) == 0)
-            {
-                channel = c;
-                used |= 1 << c;
-                break;
-            }
-        }
+        // The first free channel from 7 down to 2: see Dma.Reserve.
+        channel = Dma.Claim(-1, HardwareOwner.RasterEffect);
     }
 
     /// <summary>HDMA channel of the effect, from 7 down to 2 in the order of creation, or -1 when the six channels were already taken.</summary>
@@ -236,9 +222,9 @@ public sealed class RasterEffect
         // A channel enabled during the picture would run this frame from an uninitialized state and write
         // garbage, so wait for the vertical blank: no wait right after WaitForFrame.
         while ((Bus.Read8(0x4212) & 0x80) == 0) { }
-        Dma.ConfigureHdma(channel, mode, port, Address(table) + shown, 0x7e);
-        enabled |= 1 << channel;
-        Bus.Write8(Registers.HDMAEN, enabled);
+        Dma.Configure(channel, mode, port, Address(table) + shown, 0);
+        Bus.Write8(0x4307 + (channel << 4), 0x7e);
+        Dma.SetHdma(channel, true);
         return true;
     }
 
@@ -246,16 +232,14 @@ public sealed class RasterEffect
     public void Stop()
     {
         if (channel < 0) return;
-        enabled &= ~(1 << channel);
-        Bus.Write8(Registers.HDMAEN, enabled);
+        Dma.SetHdma(channel, false);
     }
 
     /// <summary>Stops the effect and gives its channel back for another effect. The effect cannot start again.</summary>
     public void Release()
     {
         if (channel < 0) return;
-        Stop();
-        used &= ~(1 << channel);
+        Dma.Free(channel);
         channel = -1;
     }
 

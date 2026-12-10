@@ -59,6 +59,14 @@ public sealed class VideoScene
         return true;
     }
 
+    // An explicit base that overlaps a range already reserved in the plan: words, OBJ tiles or colors.
+    static void Report(int at, int end)
+    {
+        if (at >= Colors) Ownership.Report(HardwareResource.Color, at - Colors, HardwareOwner.None);
+        else if (end == 8192) Ownership.Report(HardwareResource.SpriteTile, at >> 4, HardwareOwner.None);
+        else Ownership.Report(HardwareResource.VramWord, at, HardwareOwner.None);
+    }
+
     int Reserve(int length, int alignment, int first, int low, int end)
     {
         if (Active == this || used >= starts.Length || length < 1 || length > end - low ||
@@ -80,7 +88,11 @@ public sealed class VideoScene
             int next = starts[i] + lengths[i];
             if (start < next && starts[i] < start + length)
             {
-                if (first != -1) return -1;
+                if (first != -1)
+                {
+                    Report(start > starts[i] ? start : starts[i], end);
+                    return -1;
+                }
                 start = (next + alignment - 1) & -alignment;
                 i = 0;
             }

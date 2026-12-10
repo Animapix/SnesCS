@@ -48,7 +48,11 @@ internal static class SpriteTileMemory
                 for (tile = start; tile < start + count; tile++) rows[tile >> 4] |= 1 << (tile & 15);
                 return start;
             }
-            if (firstTile >= 0) return -1;
+            if (firstTile >= 0)
+            {
+                Ownership.Report(HardwareResource.SpriteTile, tile, HardwareOwner.None);
+                return -1;
+            }
             start = (tile + alignment) & -alignment;
         }
         return -1;

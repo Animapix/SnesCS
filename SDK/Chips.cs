@@ -9,6 +9,8 @@ public static class Sdd1
     /// <param name="length">Number of decompressed bytes to transfer. A DMA count of 0 represents 65536 bytes.</param>
     public static void Decompress(int source,int wramOffset,int length)
     {
+        // Channel 3 becomes the S-DD1's at the first call. Taken by another holder, it is left alone.
+        if (Dma.OwnerOf(3)!=HardwareOwner.Sdd1 && Dma.Claim(3,HardwareOwner.Sdd1)<0) return;
         int position=(((source>>16)&127)<<15)|(source&32767);
         Bus.Write8(0x4804,position>>20);
         Bus.Write8(Registers.WMADDL,wramOffset);

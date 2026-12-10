@@ -2,6 +2,7 @@
   <PropertyGroup>
     <SnesSoundEffectVoices Condition="'$(SnesSoundEffectVoices)'==''">1</SnesSoundEffectVoices>
     <DefineConstants Condition="'$(SnesSoundEffectVoices)'=='2'">$(DefineConstants);SNES_TWO_EFFECT_VOICES</DefineConstants>
+    <DefineConstants Condition="'$(SnesDiagnostics)'=='true'">$(DefineConstants);SNES_DIAGNOSTICS</DefineConstants>
     <SnesCartridge Condition="'$(SnesCartridge)'==''">Standard</SnesCartridge>
     <SnesRegion Condition="'$(SnesRegion)'==''">NTSC</SnesRegion>
     <SnesTitle Condition="'$(SnesTitle)'==''">SNESCS</SnesTitle>

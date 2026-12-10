@@ -206,10 +206,96 @@ public static class Dma
     /// <param name="indirectBank">Bank containing the transfer data when indirect addressing is enabled.</param>
     public static void ConfigureHdma(int channel,int mode,int portB,int table,int indirectBank)
     {
+        // A free channel becomes the game's. A channel held by the SDK, the S-DD1 or an effect is left alone.
+        if (channel<0 || channel>7) return;
+        int bit=1<<channel;
+        if ((others&bit)!=0) { Ownership.Report(HardwareResource.DmaChannel,channel,OwnerOf(channel)); return; }
+        game|=bit;
         Configure(channel,mode,portB,table,0);
-        Bus.Write8(0x4307+((channel&7)<<4),indirectBank);
+        Bus.Write8(0x4307+(channel<<4),indirectBank);
     }
-    /// <summary>Enables the HDMA channels selected by the mask, one bit per channel. A mask of 0 disables all channels.</summary>
-    /// <param name="mask">One bit per HDMA channel to enable. Use 0 to disable all channels.</param>
-    public static void EnableHdma(int mask) => Bus.Write8(0x420c,mask);
+    /// <summary>Enables the game's HDMA channels selected by the mask and disables its other ones. The channels of
+    /// RasterEffect and of the S-DD1 keep their state: asking for one of them reports an overlap.</summary>
+    /// <param name="mask">One bit per HDMA channel to enable. Use 0 to disable all the game's channels.</param>
+    public static void EnableHdma(int mask)
+    {
+        int refused=mask&others&255;
+        if (refused!=0)
+        {
+            int c=0;
+            while ((refused&(1<<c))==0) c++;
+            Ownership.Report(HardwareResource.DmaChannel,c,OwnerOf(c));
+        }
+        hdma=(hdma&others)|(mask&~others&255);
+        Bus.Write8(Registers.HDMAEN,hdma);
+    }
+
+    // Channels of each holder, one bit per channel. Channels 0 and 1 always belong to the SDK.
+    const int Sdk=3;
+    static int game, effects, sdd1;
+    // Channels the game may not use.
+    static int others => Sdk|effects|sdd1;
+    // HDMAEN is write-only: the SDK keeps its value for every holder.
+    static int hdma;
+
+    /// <summary>Returns the holder of channel 0 to 7, a HardwareOwner constant. Channels 0 and 1 belong to the SDK.</summary>
+    /// <param name="channel">DMA channel, from 0 to 7.</param>
+    public static int OwnerOf(int channel)
+    {
+        if (channel<0 || channel>7) return HardwareOwner.None;
+        int bit=1<<channel;
+        if ((Sdk&bit)!=0) return HardwareOwner.Sdk;
+        if ((effects&bit)!=0) return HardwareOwner.RasterEffect;
+        if ((sdd1&bit)!=0) return HardwareOwner.Sdd1;
+        if ((game&bit)!=0) return HardwareOwner.Game;
+        return HardwareOwner.None;
+    }
+    /// <summary>Reserves a channel for the game's own DMA or HDMA. Returns the channel, or -1 when it is taken or when no channel is free.</summary>
+    /// <param name="channel">Channel 2 to 7, or -1 for the first free one from 7 down to 2.</param>
+    public static int Reserve(int channel=-1) => Claim(channel,HardwareOwner.Game);
+    /// <summary>Stops a channel of the game and makes it free again. Channels held by the SDK, the S-DD1 or an effect are left alone.</summary>
+    /// <param name="channel">Channel 2 to 7.</param>
+    public static void Release(int channel)
+    {
+        if (channel>=2 && channel<=7 && (game&(1<<channel))!=0) Free(channel);
+    }
+
+    internal static int Claim(int channel,int owner)
+    {
+        int taken=others|game;
+        if (channel==-1)
+        {
+            // From 7 down, so that channel 3, used by S-DD1 cartridges, comes last.
+            for (int c=7; c>=2; c--)
+                if ((taken&(1<<c))==0) { SetOwner(c,owner); return c; }
+            return -1;
+        }
+        if (channel<0 || channel>7) return -1;
+        if ((taken&(1<<channel))!=0)
+        {
+            Ownership.Report(HardwareResource.DmaChannel,channel,OwnerOf(channel));
+            return -1;
+        }
+        SetOwner(channel,owner);
+        return channel;
+    }
+    internal static void Free(int channel)
+    {
+        int keep=~(1<<channel);
+        game&=keep; effects&=keep; sdd1&=keep;
+        hdma&=keep;
+        Bus.Write8(Registers.HDMAEN,hdma);
+    }
+    internal static void SetHdma(int channel,bool on)
+    {
+        if (on) hdma|=1<<channel; else hdma&=~(1<<channel);
+        Bus.Write8(Registers.HDMAEN,hdma);
+    }
+    static void SetOwner(int channel,int owner)
+    {
+        int bit=1<<channel;
+        if (owner==HardwareOwner.Game) game|=bit;
+        else if (owner==HardwareOwner.RasterEffect) effects|=bit;
+        else sdd1|=bit;
+    }
 }

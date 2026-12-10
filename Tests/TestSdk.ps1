@@ -23,7 +23,7 @@ if (-not $filter -and -not $Serial) {
     # Full run: each section runs in its own copy of this script, with its own work folder,
     # several at a time. The longest sections start first.
     $names = @([regex]::Matches([IO.File]::ReadAllText($PSCommandPath), "(?m)^\s+Section '([^']+)'") | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
-    $longest = 'ldtk','gameplay','sram','audio','input','mode7','sprites','screen-fade','raster-effect','text','color-math','diagnostics','players'
+    $longest = 'ldtk','gameplay','sram','audio','input','mode7','sprites','screen-fade','raster-effect','ownership','text','color-math','diagnostics','players'
     $names = @($longest | Where-Object { $names -contains $_ }) + @($names | Where-Object { $longest -notcontains $_ })
     $limit = [Math]::Max(2, [Math]::Min(16, [Environment]::ProcessorCount / 2))
     $logs = Join-Path ([IO.Path]::GetTempPath()) ("SnesCS logs " + [guid]::NewGuid())
@@ -279,6 +279,17 @@ try {
         if ($LASTEXITCODE) { throw 'Multi-bank raster effect build failed' }
         Test-Rom 'raster-effect.lua'
         Write-Host 'Raster effects: gradient, scroll bands, waves, disc and band windows, custom table and channels verified line by line, single and multi-bank.'
+    }
+    Section 'ownership' {
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Graphics/Ownership.cs.txt"))
+        Copy-Item "$PSScriptRoot/Graphics/ownership.lua" .
+        Build-Rom
+        Test-Rom 'ownership.lua'
+        # The same ROM built for diagnostics must stop at the first overlap.
+        & $dotnet build SnesGame.csproj -p:SnesDiagnostics=true -nodeReuse:false --nologo
+        if ($LASTEXITCODE) { throw 'Diagnostic ownership build failed' }
+        Test-Rom 'ownership.lua'
+        Write-Host 'Ownership: game HDMA next to an SDK effect and the transfer queue, overlaps of channels, sprite slots and video memory reported, safety stop in a diagnostic build.'
     }
     Section 'input' {
         [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/ButtonRepeat.cs.txt"))

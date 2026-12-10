@@ -29,6 +29,7 @@ fault:
  sep #$20
  lda #$80
  sta $2100
+ stz $420c              ; HDMA off: nothing redraws over the red screen
  stz $2121
  lda #$1f
  sta $2122

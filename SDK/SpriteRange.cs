@@ -4,7 +4,8 @@ namespace SuperNes;
 /// <summary>Assigns consecutive buffered sprite slots in draw order. Create once and keep the range exclusive.</summary>
 public sealed class SpriteRange
 {
-    readonly int first, capacity;
+    readonly int first;
+    int capacity;
     int used, previous;
 
     /// <summary>Claims a range by convention. Invalid or empty ranges accept no draws.</summary>
@@ -14,7 +15,59 @@ public sealed class SpriteRange
     {
         this.first = first;
         if (first >= 0 && first < 128 && capacity > 0 && capacity <= 128 - first)
+        {
             this.capacity = capacity;
+            // The range still works when it overlaps another one: the overlap is only reported.
+            int overlap = -1;
+            for (int word = 3; word >= 0; word--)
+            {
+                int mask = Mask(word, first, capacity);
+                int both = Claimed(word) & mask;
+                if (both != 0)
+                {
+                    int bit = 0;
+                    while ((both & (1 << bit)) == 0) bit++;
+                    overlap = word * 32 + bit;
+                }
+                SetClaimed(word, Claimed(word) | mask);
+            }
+            if (overlap >= 0) Ownership.Report(HardwareResource.SpriteSlot, overlap, HardwareOwner.None);
+        }
+    }
+
+    /// <summary>Hides the slots used by the range and gives them back, so that a new range can take them
+    /// without an overlap. The range accepts no more draws.</summary>
+    public void Release()
+    {
+        for (int i = 0; i < previous; i++) Graphics.HideSprite(first + i);
+        for (int word = 0; word < 4; word++) SetClaimed(word, Claimed(word) & ~Mask(word, first, capacity));
+        capacity = 0;
+        used = 0;
+        previous = 0;
+    }
+
+    // Slots claimed by the ranges, 32 per word.
+    static int claimed0, claimed1, claimed2, claimed3;
+
+    static int Claimed(int word) => word == 0 ? claimed0 : word == 1 ? claimed1 : word == 2 ? claimed2 : claimed3;
+
+    static void SetClaimed(int word, int value)
+    {
+        if (word == 0) claimed0 = value;
+        else if (word == 1) claimed1 = value;
+        else if (word == 2) claimed2 = value;
+        else claimed3 = value;
+    }
+
+    // Bits of word 0 to 3 that fall between first and first + count - 1.
+    static int Mask(int word, int first, int count)
+    {
+        int low = word * 32;
+        int from = first > low ? first : low;
+        int to = first + count < low + 32 ? first + count : low + 32;
+        if (from >= to) return 0;
+        int bits = to - from == 32 ? -1 : (1 << (to - from)) - 1;
+        return bits << (from - low);
     }
 
     /// <summary>Starts preparing the next frame using the same slots.</summary>
