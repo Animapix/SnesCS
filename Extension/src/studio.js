@@ -26,7 +26,8 @@ class StudioEditor {
     const source = fs.readFileSync(path.join(folder.fsPath, 'studio.html'), 'utf8');
     panel.webview.html = studioHtml(source, panel.webview.cspSource, crypto.randomBytes(16).toString('base64'));
 
-    const session = { ready: false, edits: 0, invalid: false };
+    const session = { ready: false, edits: 0, invalid: false, exports: 0 };
+    const base = path.basename(document.uri.fsPath).slice(0, -EXTENSION.length) || 'Music';
     sessions.set(document.uri.toString(), session);
     // The text the studio already shows: no need to send it back.
     let shown = null;
@@ -34,10 +35,16 @@ class StudioEditor {
       const text = document.getText();
       if (text === shown) return;
       shown = text;
-      panel.webview.postMessage({ type: 'load', text });
+      panel.webview.postMessage({ type: 'load', text, base });
     };
 
     const subscriptions = [
+      // Once the music has been exported to the game, each save exports it again, so
+      // Play in the game always plays the music as it is in the studio.
+      vscode.workspace.onDidSaveTextDocument(saved => {
+        if (saved === document && fs.existsSync(path.join(path.dirname(document.uri.fsPath), base + '.bank.json')))
+          panel.webview.postMessage({ type: 'exportForSnes' });
+      }),
       vscode.workspace.onDidChangeTextDocument(event => {
         if (event.document === document && event.contentChanges.length) load();
       }),
@@ -59,6 +66,9 @@ class StudioEditor {
             `${path.basename(document.uri.fsPath)} is not a StudioSNES project, or its version is not supported.`,
             'Open as text');
           if (choice) vscode.commands.executeCommand('vscode.openWith', document.uri, 'default');
+        } else if (message.type === 'exportForSnes' && Array.isArray(message.files)) {
+          await exportForSnes(document, panel, message.files);
+          session.exports++;
         } else if (message.type === 'export') {
           await exportFile(document, panel, message);
         }
@@ -86,6 +96,40 @@ async function exportFile(document, panel, message) {
   }
   await vscode.workspace.fs.writeFile(target, Buffer.from(message.data, 'base64'));
   panel.webview.postMessage({ type: 'status', text: `Exported ${vscode.workspace.asRelativePath(target)}.` });
+}
+
+/** The folder of the game that contains `file`: the closest folder with a .csproj. */
+function gameFolder(file) {
+  for (let folder = path.dirname(file); ; folder = path.dirname(folder)) {
+    try {
+      if (fs.readdirSync(folder).some(name => name.toLowerCase().endsWith('.csproj'))) return folder;
+    } catch { /* unreadable folder: keep going up */ }
+    if (path.dirname(folder) === folder) return null;
+  }
+}
+
+/**
+ * Writes the MIDI, the WAV of each instrument and the .bank.json next to the project
+ * file. They are made from the project, so they are replaced without asking.
+ */
+async function exportForSnes(document, panel, files) {
+  const folder = path.dirname(document.uri.fsPath);
+  const written = [];
+  for (const file of files) {
+    const name = path.basename(String(file.name));
+    if (!/\.(mid|wav|bank\.json)$/i.test(name)) continue;
+    await vscode.workspace.fs.writeFile(vscode.Uri.file(path.join(folder, name)), Buffer.from(file.data, 'base64'));
+    written.push(name);
+  }
+  const midi = written.find(name => name.toLowerCase().endsWith('.mid'));
+  const game = gameFolder(document.uri.fsPath);
+  const relative = path.relative(game || folder, path.join(folder, midi || '')).split(path.sep).join('/');
+  const sounds = written.filter(name => name.toLowerCase().endsWith('.wav')).length;
+  panel.webview.postMessage({
+    type: 'status',
+    text: `Exported ${midi} and ${sounds} instrument${sounds > 1 ? 's' : ''}. In your game: Music.Play("${relative}", true); Each save exports again.`,
+  });
+  return written;
 }
 
 /**
@@ -119,4 +163,4 @@ function register(context) {
   });
 }
 
-module.exports = { VIEW_TYPE, EXTENSION, register, newMusic, sessions };
+module.exports = { VIEW_TYPE, EXTENSION, register, newMusic, gameFolder, sessions };

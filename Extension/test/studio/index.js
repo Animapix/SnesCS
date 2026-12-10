@@ -4,7 +4,8 @@
 // copied to a temporary folder (the test writes Music/ in it). Creates a music with
 // "SnesCS: New music", checks that it opens in StudioSNES and that the page starts, then
 // changes the file from outside, as Ctrl+Z or Git would, and opens a file that is not a
-// project.
+// project. Last, exports a music to the game on save and checks the MIDI, the bank and the
+// looped WAV; set SNESCS_TEST_KEEP=1 to keep Music/Moon* and build the game afterwards.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -59,5 +60,43 @@ exports.run = async function () {
   await wait(() => studio.sessions.get(brokenUri.toString()) && studio.sessions.get(brokenUri.toString()).invalid, 'the bad file was not refused');
   console.log('SNESCS-TEST bad file refused');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+
+  // Export to the game: once a .bank.json exists, each save writes the MIDI, the bank
+  // and one WAV per instrument next to the project.
+  const moon = await vscode.commands.executeCommand('snescs.newMusic', { project, name: 'Moon' });
+  const moonUri = vscode.Uri.file(moon);
+  await wait(() => studio.sessions.get(moonUri.toString()) && studio.sessions.get(moonUri.toString()).ready, 'the studio page did not start');
+  const music = JSON.parse(fs.readFileSync(moon, 'utf8'));
+  const flute = [[0, 72, 4], [4, 76, 4], [8, 79, 8]], bass = [[0, 48, 2], [8, 55, 2]], drum = [[0, 48, 1], [4, 48, 1], [8, 48, 1], [12, 48, 1]];
+  music.patterns[0].notes = [
+    ...flute.map(([step, pitch, duration]) => ({ track: 0, step, pitch, duration })),
+    ...bass.map(([step, pitch, duration]) => ({ track: 1, step, pitch, duration })),
+    ...drum.map(([step, pitch, duration]) => ({ track: 2, step, pitch, duration })),
+  ];
+  music.order = [0, 0];
+  const moonDocument = vscode.workspace.textDocuments.find(d => d.uri.toString() === moonUri.toString());
+  const moonEdit = new vscode.WorkspaceEdit();
+  moonEdit.replace(moonUri, new vscode.Range(0, 0, moonDocument.lineCount, 0), JSON.stringify(music, null, 2) + '\n');
+  await vscode.workspace.applyEdit(moonEdit);
+  const musicFolder = path.dirname(moon);
+  fs.writeFileSync(path.join(musicFolder, 'Moon.bank.json'), '[]\n');
+  await moonDocument.save();
+  await wait(() => studio.sessions.get(moonUri.toString()).exports === 1, 'the save did not export the music');
+  const bank = JSON.parse(fs.readFileSync(path.join(musicFolder, 'Moon.bank.json'), 'utf8'));
+  assert.deepStrictEqual(bank, [{ Wave: 'Moon-Flute.wav', Root: 72 }, { Wave: 'Moon-Bass.wav', Root: 48 }, { Wave: 'Moon-Drum.wav', Root: 48 }]);
+  const midi = fs.readFileSync(path.join(musicFolder, 'Moon.mid'));
+  assert.strictEqual(midi.subarray(0, 4).toString(), 'MThd');
+  // The flute holds its notes with a loop on 16-sample blocks; the bass plays once.
+  const loopOf = file => {
+    const wav = fs.readFileSync(path.join(musicFolder, file));
+    const at = wav.indexOf('smpl');
+    return at < 0 ? null : { start: wav.readUInt32LE(at + 52), end: wav.readUInt32LE(at + 56), samples: wav.readUInt32LE(40) / 2 };
+  };
+  const loop = loopOf('Moon-Flute.wav');
+  console.log(`SNESCS-TEST flute loop=${JSON.stringify(loop)}`);
+  assert.ok(loop && loop.start % 16 === 0 && (loop.end + 1) % 16 === 0 && loop.end === loop.samples - 1, 'the flute loop is not on BRR blocks');
+  assert.strictEqual(loopOf('Moon-Bass.wav'), null);
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  if (!process.env.SNESCS_TEST_KEEP) for (const name of fs.readdirSync(musicFolder)) if (name.startsWith('Moon')) fs.rmSync(path.join(musicFolder, name));
   console.log('SNESCS-TEST all checks passed');
 };

@@ -41,7 +41,7 @@ Other tests in VS Code, each with an empty profile (`--user-data-dir`):
 - `test/update`: on a game whose `.csproj` names an older SnesCS, checks the panel notice, updates the game from it and checks the `.csproj`; needs an Internet connection;
 - `test/profile`: on a game such as The Crossing, with Mesen found (for example through `MESEN_EXE`), measures the time per frame, checks the figures and the panel, then opens the most expensive method;
 - `test/start`: in an empty folder, checks the walkthrough on first launch, creates a game in the folder given by `SNESCS_TEST_PARENT` with the latest SnesCS, ticks the error step, then builds the game;
-- `test/studio`: on a copy of a game in a temporary folder, such as `Templates/Game` (it writes `Music/`), creates a music, checks that it opens in StudioSNES and that the page starts, changes the file from outside, then opens a file that is not a project.
+- `test/studio`: on a copy of a game in a temporary folder, such as `Templates/Game` (it writes `Music/`), creates a music, checks that it opens in StudioSNES and that the page starts, changes the file from outside, opens a file that is not a project, then exports a music to the game on save and checks the bank and the loop of the WAV on 16-sample blocks. With `SNESCS_TEST_KEEP=1`, the `Music/Moon*` files stay, to build a game that plays them and listen in Mesen.
 
 `media/studio/studio.html` is StudioSNES: one page, without any dependency, that also works alone in a browser. In VS Code, `src/studio.js` gives it the text of the `.studiosnes.json` file and writes back each edit; the page hides its New, Open and Save buttons there.
 

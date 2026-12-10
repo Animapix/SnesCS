@@ -102,7 +102,17 @@ Run **SnesCS: New music…** from the Command Palette: the extension creates `Mu
 - **Instruments**: square, triangle, saw or noise, with attack, release, a pitch slide and a loop to hold long notes. The presets include a coin and a jump sound.
 - **Play** plays the whole music. The counter shows how many notes play at once: a SnesCS game plays 7 at most.
 
-**Ctrl+S** saves the project, **Ctrl+Z** undoes. **Export MIDI** writes the music, which a game plays with `Music.Play("Music/Theme.mid", true)`, and **WAV** writes the selected sound, which it plays with `Audio.Play("Music/Coin.wav")`. See the [audio page](https://github.com/Animapix/SnesCS/blob/main/docs/sdk/audio.md) of the SDK reference.
+**Ctrl+S** saves the project, **Ctrl+Z** undoes.
+
+**Export to the game** writes, next to the project, everything your game needs to play the music with the studio's instruments: `Theme.mid`, one WAV per instrument (`Theme-Flute.wav`…) and `Theme.bank.json`, which tells SnesCS which WAV each track uses. Held notes keep their loop. After that, each **Ctrl+S** exports again. In your game:
+
+```csharp
+Audio.Initialize();
+Music.Play("Music/Theme.mid", true);   // before the game loop
+Music.Update();                        // in the game loop, after SnesConsole.WaitForFrame()
+```
+
+The studio refuses to export a music with more than 7 notes at once, or a note more than two octaves above the root note of its instrument: the console cannot play them. The console ends a held note quickly: the release set in the studio is not played. **WAV** writes the selected sound alone, for a sound effect played with `Audio.Play("Music/Coin.wav")`. See the [audio page](https://github.com/Animapix/SnesCS/blob/main/docs/sdk/audio.md) of the SDK reference.
 
 ## Export my game
 
