@@ -381,7 +381,21 @@ test('PNG paths resolve like the compiler: relative path, or bare name in the pr
   assert.strictEqual(resolvePng(project, 'Enemy.png', exists), null);
 });
 
-const { projectRegion, buildRegion } = require('../src/projects');
+const { projectRegion, buildRegion, withRegion } = require('../src/projects');
+
+test('the region switch writes <SnesRegion> in the .csproj and keeps the rest of the file', () => {
+  const template = '<Project Sdk="Microsoft.NET.Sdk">\r\n  <PropertyGroup>\r\n    <TargetFramework>net10.0</TargetFramework>\r\n  </PropertyGroup>\r\n</Project>\r\n';
+  const pal = withRegion(template, 'PAL');
+  assert.strictEqual(pal, '<Project Sdk="Microsoft.NET.Sdk">\r\n  <PropertyGroup>\r\n    <SnesRegion>PAL</SnesRegion>\r\n    <TargetFramework>net10.0</TargetFramework>\r\n  </PropertyGroup>\r\n</Project>\r\n');
+  assert.strictEqual(projectRegion(pal), 'PAL');
+  assert.strictEqual(withRegion(pal, 'NTSC'), pal.replace('PAL', 'NTSC'), 'the existing property is changed, not added twice');
+  assert.strictEqual(withRegion(pal, 'PAL'), pal);
+  const tabs = '<Project>\n\t<PropertyGroup>\n\t\t<A>1</A>\n\t</PropertyGroup>\n</Project>';
+  assert.strictEqual(withRegion(tabs, 'PAL'), '<Project>\n\t<PropertyGroup>\n\t\t<SnesRegion>PAL</SnesRegion>\n\t\t<A>1</A>\n\t</PropertyGroup>\n</Project>');
+  const bare = '<Project Sdk="Microsoft.NET.Sdk">\n  <Import Project="x.targets" />\n</Project>\n';
+  assert.strictEqual(projectRegion(withRegion(bare, 'PAL')), 'PAL');
+  assert.match(withRegion(bare, 'PAL'), /<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <SnesRegion>PAL<\/SnesRegion>\n  <\/PropertyGroup>\n  <Import/);
+});
 
 test('the project region comes from <SnesRegion>, NTSC by default', () => {
   assert.strictEqual(projectRegion('<Project><PropertyGroup><SnesRegion>PAL</SnesRegion></PropertyGroup></Project>'), 'PAL');

@@ -70,9 +70,11 @@ The extension checks the same rules as the compiler: dimensions that are multipl
 
 ## PAL or NTSC region
 
-The PAL/NTSC switch of the SnesCS panel and the 🌐 button of the status bar, next to **Play**, show the game's region: PAL (Europe, 50 frames per second) or NTSC (Japan and America, 60 frames per second). One click changes it, so you can compare the speed of the game on both consoles. The **Use the project's region** link goes back to the `<SnesRegion>` setting of the .csproj file.
+The PAL/NTSC switch of the SnesCS panel and the 🌐 button of the status bar, next to **Play**, show the game's region: PAL (Europe, 50 frames per second) or NTSC (Japan and America, 60 frames per second). One click changes it, so you can compare the speed of the game on both consoles.
 
-The choice is saved in the `snescs.region` setting of the open folder and passed to `dotnet build` with `-p:SnesRegion`. The `.csproj` file is not changed. **The project's region** uses the project's `<SnesRegion>`, or NTSC by default. Emulators read the region from the ROM header.
+The choice is saved in the `.csproj` file of the game, as `<SnesRegion>PAL</SnesRegion>` or `<SnesRegion>NTSC</SnesRegion>`, so `dotnet build` and the exported ROM use the same region. Without this property, a game is NTSC. Emulators read the region from the ROM header.
+
+The `snescs.region` setting can still override the project without changing it. The panel then says so, with a **Use the project's region** link. A region chosen with an older version of the extension was kept in this setting: the next click on the switch removes it and saves the region in the `.csproj` file.
 
 ## Cartridge budget
 

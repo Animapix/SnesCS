@@ -2,7 +2,7 @@
   "name": "snescs",
   "displayName": "SnesCS",
   "description": "Builds a SnesCS game and runs it in the Super NES emulator of your choice.",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "publisher": "animapix",
   "license": "MPL-2.0",
   "repository": {
@@ -259,7 +259,7 @@
           ],
           "default": "project",
           "scope": "resource",
-          "markdownDescription": "Console region for the games started with the Play button. `PAL` or `NTSC` overrides the project's `<SnesRegion>` without changing the `.csproj` file."
+          "markdownDescription": "Overrides the console region of the project without changing its `.csproj` file. Leave it on the project's region: the PAL/NTSC switch of the SnesCS panel saves `<SnesRegion>` in the `.csproj` file."
         }
       }
     },

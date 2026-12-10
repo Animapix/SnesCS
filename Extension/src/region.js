@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 'use strict';
-// PAL or NTSC for the games launched with Play, without editing the .csproj.
-// The choice is the snescs.region setting, saved in the workspace.
+// PAL or NTSC for the game: the switch writes <SnesRegion> in its .csproj, so the region
+// is the same for Play, Export and dotnet build. The snescs.region setting, when set by
+// hand, still overrides the project without changing it.
 const vscode = require('vscode');
 const fs = require('fs');
-const { REGIONS, buildRegion } = require('./projects');
+const { REGIONS, buildRegion, withRegion } = require('./projects');
 
 function readProject(project) {
   try { return fs.readFileSync(project, 'utf8'); } catch { return ''; }
@@ -38,33 +39,52 @@ function summary(projects) {
     text: info.label,
     region: info.label,
     label: `${info.label} · ${info.fps} frames per second`,
-    description: chosen === 'project' ? 'project setting' : 'chosen here',
+    description: chosen === 'project' ? 'project setting' : 'snescs.region setting',
     tooltip: `${info.label} console (${info.area}), ${info.fps} frames per second.\n` +
-      (chosen === 'project' ? 'Region set by the project (<SnesRegion>, NTSC by default).' : 'Chosen in the extension; the .csproj file is not changed.') +
+      (chosen === 'project' ? 'Region saved in the .csproj file (<SnesRegion>, NTSC by default).' : 'Set by the snescs.region setting; the .csproj file says otherwise.') +
       '\nClick to change it.',
   };
 }
 
-/** Asks PAL, NTSC or the project's region. `value` skips the question (used by the tests). */
-async function chooseRegion(getProjects, value) {
-  const projects = getProjects();
-  const own = projects.length ? buildRegion('project', readProject(projects[0])).own : 'NTSC';
-  const current = setting(projects[0]);
+/** Writes <SnesRegion> in the .csproj, through the editor so an open, unsaved file is not lost. */
+async function saveRegion(project, value) {
+  const document = await vscode.workspace.openTextDocument(vscode.Uri.file(project));
+  const text = document.getText();
+  const changed = withRegion(text, value);
+  if (changed === text) return true;
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(text.length)), changed);
+  return (await vscode.workspace.applyEdit(edit)) && document.save();
+}
+
+/**
+ * Asks PAL or NTSC and saves it in the .csproj of `getProject()`, the game of the panel.
+ * "project" only removes a snescs.region setting. `value` skips the question (used by the tests).
+ */
+async function chooseRegion(getProject, value) {
+  const project = getProject();
+  const current = project ? regionFor(project).region : 'NTSC';
   const items = [
     { value: 'PAL', label: 'PAL', description: 'Europe · 50 frames per second',
       detail: 'Like a European console. Movement counted in pixels per frame looks slower.' },
     { value: 'NTSC', label: 'NTSC', description: 'Japan and America · 60 frames per second',
       detail: 'Like a Japanese or American console. The game runs a little faster.' },
-    { value: 'project', label: 'The project\'s region', description: `currently ${own}`,
-      detail: 'Uses <SnesRegion> from the .csproj file, or NTSC if there is none.' },
   ].map(item => ({ ...item, picked: item.value === current, label: item.value === current ? `$(check) ${item.label}` : item.label }));
-  const choice = value ? items.find(item => item.value === value) : await vscode.window.showQuickPick(items, {
+  const choice = value === 'project' ? { value } : value ? items.find(item => item.value === value) : await vscode.window.showQuickPick(items, {
     title: 'Console region',
-    placeHolder: 'Which console should your game run on?',
+    placeHolder: 'Which console should your game run on? It is saved in the .csproj file.',
   });
   if (!choice) return null;
-  const target = vscode.workspace.workspaceFolders ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
-  await vscode.workspace.getConfiguration('snescs').update('region', choice.value === 'project' ? undefined : choice.value, target);
+  // A region chosen before 0.3.2 was kept in the settings: remove it, the .csproj decides now.
+  const config = vscode.workspace.getConfiguration('snescs', project ? vscode.Uri.file(project) : undefined);
+  const inspect = config.inspect('region') || {};
+  if (inspect.workspaceFolderValue !== undefined) await config.update('region', undefined, vscode.ConfigurationTarget.WorkspaceFolder);
+  if (inspect.workspaceValue !== undefined) await config.update('region', undefined, vscode.ConfigurationTarget.Workspace);
+  if (inspect.globalValue !== undefined) await config.update('region', undefined, vscode.ConfigurationTarget.Global);
+  if (choice.value !== 'project' && project && !(await saveRegion(project, choice.value))) {
+    vscode.window.showErrorMessage(`The region could not be saved in ${project}.`);
+    return null;
+  }
   return choice.value;
 }
 

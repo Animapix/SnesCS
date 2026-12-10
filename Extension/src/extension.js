@@ -76,7 +76,7 @@ function activate(context) {
     vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('snescs.emulator')) view.refresh(); }),
     vscode.workspace.onDidChangeWorkspaceFolders(refresh),
     vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('snescs')) showRegion(); }),
-    vscode.commands.registerCommand('snescs.chooseRegion', async value => { const chosen = await region.chooseRegion(() => projects, typeof value === 'string' ? value : undefined); showRegion(); return chosen; }),
+    vscode.commands.registerCommand('snescs.chooseRegion', async value => { const chosen = await region.chooseRegion(() => (projects.includes(currentProject(context)) ? currentProject(context) : projects[0]), typeof value === 'string' ? value : undefined); showRegion(); return chosen; }),
     vscode.commands.registerCommand('snescs.play', () => play(context)),
     vscode.commands.registerCommand('snescs.playProject', item => play(context, item && item.project)),
     vscode.commands.registerCommand('snescs.exportGame', arg => exportGame(context, arg && arg.project ? arg : {})),

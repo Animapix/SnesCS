@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.2
+
+- **PAL or NTSC region**: the switch of the SnesCS panel and the status bar button now save the region in the `.csproj` file (`<SnesRegion>`), so `dotnet build` and every computer get the same region. A region chosen with an older version, kept in the VS Code settings, is removed at the next click.
+
 ## 0.3.1
 
 - **Get started guide**: a new last step, "Add music to your game", shows how to compose a music in StudioSNES and play it from `Game.cs`. The first export of a music ticks it.

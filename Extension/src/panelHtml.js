@@ -96,8 +96,8 @@ function lastBuild(result) {
 function regionNote(region) {
   if (!region || !region.active) return '';
   return region.fromProject
-    ? '<p class="note">Project region.</p>'
-    : `<p class="note">Chosen here; the project says ${escape(region.own)}. ${action({ type: 'region', value: 'project' }, 'Use the project\'s region', 'link')}</p>`;
+    ? ''
+    : `<p class="note">The snescs.region setting overrides the project, which says ${escape(region.own)}. ${action({ type: 'region', value: 'project' }, 'Use the project\'s region', 'link')}</p>`;
 }
 
 function gaugeBlock(gauge) {

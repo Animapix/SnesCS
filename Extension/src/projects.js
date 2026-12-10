@@ -64,4 +64,27 @@ function buildRegion(setting, csprojText) {
   return { region: own, override: false, own };
 }
 
-module.exports = { isSnesProject, findOwningProject, findNewestRom, REGIONS, projectRegion, buildRegion };
+/**
+ * The .csproj text with <SnesRegion> set to `region`: the existing property is changed,
+ * otherwise it is added at the top of the first <PropertyGroup> (or of a new one).
+ * The rest of the file, its line ends and its indentation are kept.
+ */
+function withRegion(csprojText, region) {
+  const text = csprojText || '';
+  const existing = /<SnesRegion>[^<]*<\/SnesRegion>/i;
+  if (existing.test(text)) return text.replace(existing, `<SnesRegion>${region}</SnesRegion>`);
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const group = /([ \t]*)<PropertyGroup\s*>/.exec(text);
+  if (group) {
+    const at = group.index + group[0].length;
+    const after = /\r?\n([ \t]*)</.exec(text.slice(at));
+    const indent = after ? after[1] : group[1] + '  ';
+    return text.slice(0, at) + eol + indent + `<SnesRegion>${region}</SnesRegion>` + text.slice(at);
+  }
+  const project = /<Project\b[^>]*>/.exec(text);
+  if (!project) return text;
+  const at = project.index + project[0].length;
+  return text.slice(0, at) + eol + `  <PropertyGroup>${eol}    <SnesRegion>${region}</SnesRegion>${eol}  </PropertyGroup>` + text.slice(at);
+}
+
+module.exports = { isSnesProject, findOwningProject, findNewestRom, REGIONS, projectRegion, buildRegion, withRegion };
