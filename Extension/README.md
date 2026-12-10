@@ -84,7 +84,7 @@ The figures come from the `snes-budget.json` file written by the SnesCS compiler
 
 The Super NES shows 50 pictures per second in PAL and 60 in NTSC. Your game loop has 20 ms (PAL) or 16.7 ms (NTSC) to prepare each one. If it takes longer, the console shows the same picture twice and the game slows down.
 
-Click **Measure** in the **Time per frame** section of the SnesCS panel, or run **SnesCS: Measure where my game spends its time** from the Command Palette. The extension builds the game and runs it in Mesen without a window, for about 20 seconds. The game plays by itself: after 2 seconds, it measures 300 frames while Start is pressed now and then, the right arrow is held, and B and A are pressed in turn.
+Click **Measure** in the **Time per frame** section of the SnesCS panel, or run **SnesCS: Measure where my game spends its time** from the Command Palette. The extension builds the game and runs it in Mesen without a window, for a few seconds. The game plays by itself: after 2 seconds, it measures 300 frames while Start is pressed now and then, the right arrow is held, and B and A are pressed in turn.
 
 The section then shows:
 
@@ -92,6 +92,17 @@ The section then shows:
 - **Most expensive methods**: the methods of your game that take the most time, in milliseconds per frame. The pale part of each bar is the time spent in the SnesCS functions the method calls, such as `Graphics.DrawSprite`. Click a name to open its code.
 
 The measure needs [Mesen](https://www.mesen.ca/). Your games can still open in another emulator.
+
+## Music and sound effects
+
+Run **SnesCS: New music…** from the Command Palette: the extension creates `Music/Theme.studiosnes.json` in your game and opens it in **StudioSNES**, a small studio made for the Super NES. A `.studiosnes.json` file always opens there; to see its text, right-click its tab and choose **Reopen Editor With…**.
+
+- **Sequencer**: up to 8 tracks. Click the grid to place a note, drag it to move it, drag its right edge to make it longer, right-click to erase it.
+- **Patterns and arrangement**: a pattern is one bar of 16 steps. The arrangement plays patterns one after the other, such as A, A, B, A.
+- **Instruments**: square, triangle, saw or noise, with attack, release, a pitch slide and a loop to hold long notes. The presets include a coin and a jump sound.
+- **Play** plays the whole music. The counter shows how many notes play at once: a SnesCS game plays 7 at most.
+
+**Ctrl+S** saves the project, **Ctrl+Z** undoes. **Export MIDI** writes the music, which a game plays with `Music.Play("Music/Theme.mid", true)`, and **WAV** writes the selected sound, which it plays with `Audio.Play("Music/Coin.wav")`. See the [audio page](https://github.com/Animapix/SnesCS/blob/main/docs/sdk/audio.md) of the SDK reference.
 
 ## Export my game
 

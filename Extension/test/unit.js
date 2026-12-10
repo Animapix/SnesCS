@@ -215,6 +215,35 @@ test('colours the SNES cannot tell apart count once', () => {
   assert.strictEqual(cssColor(info.colors[0]), '#100000');
 });
 
+const { studioHtml, newProject, validateMusicName } = require('../src/studioFiles');
+const studioPage = fs.readFileSync(path.join(__dirname, '..', 'media', 'studio', 'studio.html'), 'utf8');
+/** The validate() function of the studio page, run outside the browser. */
+function studioValidate() {
+  const script = /<script>([\s\S]*)<\/script>/.exec(studioPage)[1];
+  const waves = /const waves = (\[[^\]]*\])/.exec(script)[1];
+  const body = /function validate\(q\) \{[\s\S]*?\n      \}\n/.exec(script)[0];
+  return new Function(`const waves = ${waves}; ${body}; return validate;`)();
+}
+
+test('the studio page runs only its own script in the webview', () => {
+  const html = studioHtml(studioPage, 'vscode-resource:', 'abc123');
+  assert.match(html, /<meta http-equiv="Content-Security-Policy" content="default-src 'none'; [^"]*script-src 'nonce-abc123'"/);
+  assert.strictEqual((html.match(/<script nonce="abc123">/g) || []).length, (studioPage.match(/<script>/g) || []).length);
+  assert.ok(!/<script>/.test(html));
+  assert.ok(!/https?:\/\//.test(studioPage.replace(/http:\/\/www\.w3\.org\/2000\/svg/g, '')), 'the studio loads something from the network');
+  assert.match(studioPage, /<html lang="en">/);
+});
+
+test('a new music is a project the studio accepts', () => {
+  const validate = studioValidate();
+  assert.strictEqual(validate(newProject('Forest')), true);
+  assert.strictEqual(validate({ ...newProject('Forest'), tempo: 500 }), false);
+  assert.strictEqual(validate({ format: 'Other' }), false);
+  assert.strictEqual(validateMusicName('Forest 2'), null);
+  assert.ok(validateMusicName('../Forest'));
+  assert.ok(validateMusicName(''));
+});
+
 test('palette squares use a style the VS Code hover keeps', () => {
   // The pattern VS Code applies to <span style> in Markdown hovers (markdownRenderer).
   const allowed = /^(color\:(#[0-9a-fA-F]+|var\(--vscode(-[a-zA-Z0-9]+)+\));)?(background-color\:(#[0-9a-fA-F]+|var\(--vscode(-[a-zA-Z0-9]+)+\));)?(display\:inline-block;)?(border-radius:[0-9]+px;)?$/;
@@ -392,7 +421,7 @@ test('the panel shows the update notice with its button', () => {
   assert.ok(html.includes('&quot;type&quot;:&quot;updateSdk&quot;'));
   assert.ok(!renderBody(panelState).includes('is available'), 'no notice without a newer version');
 });
-
+
 const { STEPS, nextStep, celebration, newlyDone } = require('../src/progress');
 
 test('the guide steps match the walkthrough, each with its done twin', () => {

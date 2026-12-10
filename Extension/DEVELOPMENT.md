@@ -40,7 +40,10 @@ Other tests in VS Code, each with an empty profile (`--user-data-dir`):
 - `test/export`: on the same game, exports in PAL to the folder given by `SNESCS_TEST_EXPORT` and checks that the copy is the Release ROM, with the PAL region byte;
 - `test/update`: on a game whose `.csproj` names an older SnesCS, checks the panel notice, updates the game from it and checks the `.csproj`; needs an Internet connection;
 - `test/profile`: on a game such as The Crossing, with Mesen found (for example through `MESEN_EXE`), measures the time per frame, checks the figures and the panel, then opens the most expensive method;
-- `test/start`: in an empty folder, checks the walkthrough on first launch, creates a game in the folder given by `SNESCS_TEST_PARENT` with the latest SnesCS ticks the error step, then builds the game.
+- `test/start`: in an empty folder, checks the walkthrough on first launch, creates a game in the folder given by `SNESCS_TEST_PARENT` with the latest SnesCS, ticks the error step, then builds the game;
+- `test/studio`: on a copy of a game in a temporary folder, such as `Templates/Game` (it writes `Music/`), creates a music, checks that it opens in StudioSNES and that the page starts, changes the file from outside, then opens a file that is not a project.
+
+`media/studio/studio.html` is StudioSNES: one page, without any dependency, that also works alone in a browser. In VS Code, `src/studio.js` gives it the text of the `.studiosnes.json` file and writes back each edit; the page hides its New, Open and Save buttons there.
 
 ## Publish on the Visual Studio Marketplace
 

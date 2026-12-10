@@ -26,7 +26,7 @@ Errors are reported at the line of the game's `.cs` file, with a `SNES0xx` code 
 | `Tools/` | Asar for Windows, macOS and Linux with its sources and licenses, and a Mesen script that shows the sprite load. |
 | `Templates/` | The `dotnet new snes` template: a two-player demo. |
 | `NuGet/` | The `SnesCS` package: its project, its README and its own `SnesCS.targets`. |
-| `Extension/` | The VS Code extension, in JavaScript without a build step: play button, emulator choice, explanations of the `SNES0xx` errors, image preview, budget gauges, time per frame (from `snes-code.json` and Mesen). `test/sdk.js` checks it against the compiler and the docs. |
+| `Extension/` | The VS Code extension, in JavaScript without a build step: play button, emulator choice, explanations of the `SNES0xx` errors, image preview, budget gauges, time per frame (from `snes-code.json` and Mesen), StudioSNES for music and sound effects (`media/studio/studio.html`). `test/sdk.js` checks it against the compiler and the docs. |
 | `Examples/` | Two complete games used as checks: The Crossing and VideoModes. |
 | `Tests/` | The tests in Mesen 2, one file per section. [How they work](../Tests/README.md). |
 | `Bench/` | Cost measurements of the generated code and a profiler. [How to use them](DEVELOPMENT.md#measure-the-generated-code). |

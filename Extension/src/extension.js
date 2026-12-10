@@ -15,6 +15,7 @@ const imagePreview = require('./imagePreview');
 const region = require('./region');
 const sdkVersion = require('./sdkVersion');
 const profiler = require('./profiler');
+const studio = require('./studio');
 const { findBudgetFile, readReport } = require('./budget');
 
 const EMULATOR_DOWNLOAD = 'https://www.mesen.ca/';
@@ -79,6 +80,8 @@ function activate(context) {
     vscode.commands.registerCommand('snescs.refresh', refresh),
     vscode.commands.registerCommand('snescs.updateSdk', arg => updateSdk(context, arg && arg.project)),
     vscode.commands.registerCommand('snescs.measureTime', arg => measureTime(context, arg && arg.project)),
+    studio.register(context),
+    vscode.commands.registerCommand('snescs.newMusic', async (arg = {}) => studio.newMusic(arg.project || await pickProject(context), arg)),
     vscode.commands.registerCommand('snescs.openMethod', arg => openMethod(arg && arg.project, arg && arg.method)),
   );
   // Once per session: a game on an older SnesCS gets an update notice in the panel.
@@ -87,7 +90,7 @@ function activate(context) {
   imagePreview.register(context, () => projects);
   const checked = setup.register(context, output, detectEmulator, () => view.refresh(), () => projects.length > 0);
   // The returned object is the extension's API, used by the integration test.
-  return Promise.all([refresh(), checked]).then(() => ({ view }));
+  return Promise.all([refresh(), checked]).then(() => ({ view, studio }));
 }
 
 function deactivate() {}

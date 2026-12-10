@@ -1,0 +1,1877 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>StudioSNES · Music and sound workshop</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #090b12;
+        --panel: #111522;
+        --line: #293047;
+        --text: #f5f7ff;
+        --muted: #a8afc2;
+        --accent: #25aae1;
+        --readout: #89d6f5;
+        --pink: #e07ab0;
+        --gold: #f5c78e;
+        font:
+          14px Inter,
+          ui-sans-serif,
+          system-ui,
+          "Segoe UI",
+          sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background-color: var(--bg);
+        background-image:
+          linear-gradient(#8b9ecf0c 1px, transparent 1px),
+          linear-gradient(90deg, #8b9ecf0c 1px, transparent 1px);
+        background-size: 32px 32px;
+        color: var(--text);
+      }
+      header,
+      main {
+        max-width: 1600px;
+        margin: auto;
+      }
+      header,
+      .row,
+      .spread,
+      .actions,
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .spread,
+      header {
+        justify-content: space-between;
+      }
+      header {
+        background: var(--bg);
+        min-height: 72px;
+        padding: 12px 3vw;
+        border-bottom: 1px solid var(--line);
+      }
+      .brand {
+        font-size: 26px;
+        font-weight: 800;
+        letter-spacing: -1.6px;
+      }
+      .brand b {
+        color: var(--accent);
+      }
+      .brand-logo {
+        width: clamp(125px, 14vw, 188px);
+        height: auto;
+      }
+      .product-name {
+        border-left: 1px solid var(--line);
+        padding-left: 16px;
+        margin-left: 6px;
+        font-size: 19px;
+        letter-spacing: -0.5px;
+      }
+      button,
+      select,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      button,
+      select,
+      input[type="text"],
+      input[type="number"] {
+        background: #171c2d;
+        border: 1px solid #38425b;
+        border-radius: 6px;
+        padding: 7px 10px;
+      }
+      button {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      button:hover,
+      select:hover {
+        border-color: var(--accent);
+        background: #202940;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible {
+        outline: 2px solid #89d6f5;
+        outline-offset: 2px;
+      }
+      button.active,
+      .primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #071521;
+      }
+      .primary:hover,
+      button.active:hover {
+        background: #89d6f5;
+      }
+      .play {
+        background: #9f1f63;
+        color: white;
+        border-color: #b7397d;
+        min-width: 106px;
+      }
+      .play:hover {
+        background: #741648;
+      }
+      main {
+        padding: 21px 3vw 32px;
+      }
+      .project {
+        font-weight: 700;
+        font-size: clamp(20px, 2.2vw, 34px);
+        letter-spacing: -1px;
+        background: transparent !important;
+        border: 1px solid transparent !important;
+        min-width: 0;
+        width: min(380px, 100%);
+        padding: 0 !important;
+      }
+      .project:hover {
+        border-color: var(--line) !important;
+      }
+      .eyebrow,
+      small,
+      .mono,
+      output,
+      .steps,
+      .pos {
+        font-family: Consolas, monospace;
+      }
+      .eyebrow {
+        font-size: 11px;
+        letter-spacing: 1.6px;
+        color: var(--accent);
+        font-weight: bold;
+        text-transform: uppercase;
+      }
+      .transport {
+        flex-wrap: wrap;
+        margin-bottom: 19px;
+      }
+      .transport input[type="number"] {
+        width: 66px;
+      }
+      .pos {
+        color: var(--readout);
+        font-size: 14px;
+      }
+      .columns {
+        display: grid;
+        grid-template-columns: minmax(0, 1.9fr) minmax(315px, 0.85fr);
+        gap: 16px;
+        align-items: start;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      .panelhead,
+      .section {
+        padding: 16px 18px;
+      }
+      .panelhead {
+        border-bottom: 1px solid var(--line);
+      }
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h2 {
+        font-size: 19px;
+        letter-spacing: -0.5px;
+      }
+      h3 {
+        font-size: 14px;
+      }
+      .muted,
+      .hint,
+      small {
+        color: var(--muted);
+      }
+      .hint,
+      small {
+        font-size: 12px;
+        line-height: 1.5;
+      }
+      .tracks,
+      .order,
+      .waves {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .tracks {
+        margin: 11px 0 15px;
+      }
+      .track {
+        border-left: 4px solid var(--c);
+        font-size: 13px;
+      }
+      .track[aria-pressed="true"] {
+        background: color-mix(in srgb, var(--c) 16%, var(--panel));
+        color: var(--c);
+        border-color: var(--c);
+      }
+      .toolbar {
+        flex-wrap: wrap;
+        margin-bottom: 10px;
+      }
+      .toolbar select {
+        max-width: 130px;
+      }
+      .gridbox {
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        overflow: hidden;
+        background: #0c101b;
+      }
+      .ruler,
+      .roll {
+        display: grid;
+        grid-template-columns: 55px 1fr;
+      }
+      .steps {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        background: #171c2d;
+      }
+      .steps span {
+        padding: 5px;
+        color: #b8c5dc;
+        font-size: 11px;
+        border-left: 1px solid var(--line);
+      }
+      .keys div {
+        height: 20px;
+        text-align: right;
+        padding: 2px 6px;
+        background: #dce3f1;
+        color: #17202f;
+        border-bottom: 1px solid #94a0b2;
+        font:
+          12px Consolas,
+          monospace;
+      }
+      .keys .black {
+        background: #273046;
+        color: white;
+      }
+      .grid {
+        height: 260px;
+        position: relative;
+        touch-action: none;
+        user-select: none;
+        cursor: crosshair;
+        background-image:
+          linear-gradient(to right, #43506b 1px, transparent 1px),
+          linear-gradient(to right, #252d42 1px, transparent 1px),
+          linear-gradient(to bottom, #252d42 1px, transparent 1px);
+        background-size:
+          25% 100%,
+          6.25% 100%,
+          100% 20px;
+      }
+      .note {
+        position: absolute;
+        height: 17px;
+        border-radius: 3px;
+        background: var(--c);
+        box-shadow: inset 0 -3px #0002;
+        cursor: grab;
+      }
+      .note:after {
+        content: "";
+        position: absolute;
+        right: 3px;
+        top: 4px;
+        height: 8px;
+        border-right: 2px solid #0006;
+      }
+      .handle {
+        position: absolute;
+        right: 0;
+        width: 30%;
+        max-width: 14px;
+        height: 100%;
+        cursor: ew-resize;
+      }
+      .cursor {
+        position: absolute;
+        pointer-events: none;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        background: white;
+        box-shadow: 0 0 6px #fff;
+        z-index: 3;
+      }
+      .section + .section {
+        border-top: 1px solid var(--line);
+      }
+      .order {
+        margin: 10px 0;
+      }
+      .order button {
+        min-width: 52px;
+        color: var(--accent);
+      }
+      .order button.active {
+        color: #071521;
+      }
+      .order small {
+        color: inherit;
+        margin-right: 6px;
+      }
+      .instrument {
+        border-top: 3px solid #9f1f63;
+      }
+      .instrument .panelhead {
+        padding-top: 12px;
+      }
+      .scope {
+        position: relative;
+        background: #090b12;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        overflow: hidden;
+        margin: 10px 0;
+      }
+      .scope canvas {
+        width: 100%;
+        height: 84px;
+        display: block;
+        touch-action: none;
+      }
+      .scope .axis {
+        padding: 0 8px 5px;
+        display: flex;
+        justify-content: space-between;
+        color: #a8afc2;
+        font:
+          10px Consolas,
+          monospace;
+      }
+      .waves button {
+        flex: 1;
+        padding: 5px 2px;
+        font-size: 11px;
+      }
+      .waves strong {
+        display: block;
+        font:
+          20px Consolas,
+          monospace;
+      }
+      .sliders {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px 16px;
+        margin-top: 12px;
+      }
+      label {
+        font-size: 12px;
+        color: #dce3f1;
+      }
+      output {
+        color: var(--accent);
+        font-size: 11px;
+      }
+      input[type="range"] {
+        width: 100%;
+        margin: 5px 0 0;
+        accent-color: var(--accent);
+        cursor: pointer;
+      }
+      select {
+        max-width: 100%;
+      }
+      .instrument .section {
+        padding: 13px 16px;
+      }
+      .actions {
+        flex-wrap: wrap;
+      }
+      .grow {
+        flex: 1;
+      }
+      .pill {
+        font:
+          12px Consolas,
+          monospace;
+        color: var(--readout);
+      }
+      #budget.warn {
+        color: var(--gold);
+      }
+      .footer {
+        margin-top: 14px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+      details {
+        color: var(--muted);
+        max-width: 760px;
+        font-size: 13px;
+      }
+      summary {
+        cursor: pointer;
+      }
+      details p {
+        margin: 8px 0;
+      }
+      .status {
+        color: var(--readout);
+        font-size: 13px;
+      }
+      #hold {
+        touch-action: none;
+      }
+      /* In VS Code, the file is the project: Ctrl+S saves it. */
+      .vscode #new,
+      .vscode #open,
+      .vscode #save {
+        display: none;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      @media (max-width: 930px) {
+        .columns {
+          grid-template-columns: 1fr;
+        }
+        .instrument .section {
+          max-width: none;
+        }
+      }
+      @media (max-width: 650px) {
+        header,
+        .transport {
+          align-items: flex-start;
+          gap: 14px;
+          flex-direction: column;
+        }
+        main {
+          padding: 14px 10px;
+        }
+        .section,
+        .panelhead {
+          padding: 12px;
+        }
+        .toolbar,
+        .spread {
+          flex-wrap: wrap;
+        }
+        .actions {
+          gap: 5px;
+        }
+        .keys div {
+          font-size: 11px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <img
+          class="brand-logo"
+          alt="GameCodeur"
+          src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyBpZD0iQ2FscXVlXzEiIGRhdGEtbmFtZT0iQ2FscXVlIDEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDcxMC4xNSAxMDAuMzYiPgogIDxkZWZzPgogICAgPHN0eWxlPgogICAgICAuY2xzLTEgewogICAgICAgIGZpbGw6ICNmZmY7CiAgICAgIH0KCiAgICAgIC5jbHMtMiB7CiAgICAgICAgZmlsbDogIzI4YThkZjsKICAgICAgfQoKICAgICAgLmNscy0zIHsKICAgICAgICBmaWxsOiAjOWYxZjYzOwogICAgICB9CiAgICA8L3N0eWxlPgogIDwvZGVmcz4KICA8Zz4KICAgIDxwYXRoIGNsYXNzPSJjbHMtMSIgZD0iTTIxNi4wNCw3Ni41NmMtMy43MiwwLTcuMTMtLjYzLTEwLjIzLTEuODktMy4xLTEuMjYtNS43Ny0zLjAyLTguMDItNS4yNy0yLjI1LTIuMjUtMy45OC00Ljg5LTUuMi03LjkyLTEuMjItMy4wMy0xLjgyLTYuMzEtMS44Mi05Ljg1cy42My02LjgxLDEuODktOS44MWMxLjI2LTMuMDEsMy4wNS01LjYyLDUuMzctNy44NSwyLjMyLTIuMjMsNS4wNC0zLjk2LDguMTYtNS4yLDMuMTItMS4yNCw2LjU0LTEuODYsMTAuMjYtMS44NiwyLjU3LDAsNS4wMy4zNCw3LjM3LDEuMDMsMi4zNC42OSw0LjQ4LDEuNjMsNi40LDIuODIsMS45MywxLjE5LDMuNTMsMi41Nyw0LjgyLDQuMTNsLTYuNCw2Ljc1Yy0xLjE5LTEuMTUtMi40My0yLjEyLTMuNzItMi45My0xLjI5LS44LTIuNjUtMS40Mi00LjEtMS44Ni0xLjQ1LS40NC0yLjkzLS42NS00LjQ0LS42NS0yLjE2LDAtNC4xNC4zOS01Ljk2LDEuMTctMS44MS43OC0zLjQxLDEuODYtNC43OSwzLjI0LTEuMzgsMS4zOC0yLjQ0LDMuMDEtMy4yLDQuODktLjc2LDEuODgtMS4xNCwzLjkzLTEuMTQsNi4xM3MuNCw0LjE5LDEuMjEsNi4wOWMuOCwxLjkxLDEuOSwzLjU2LDMuMzEsNC45NiwxLjQsMS40LDMuMDQsMi41LDQuOTIsMy4zMSwxLjg4LjgsMy45LDEuMjEsNi4wNiwxLjIxLDEuNTYsMCwzLjAyLS4yMyw0LjM3LS42OSwxLjM1LS40NiwyLjU1LTEuMTEsMy41OC0xLjk2LDEuMDMtLjg1LDEuODQtMS44NSwyLjQxLTMsLjU3LTEuMTUuODYtMi4zNi44Ni0zLjY1di0xLjY1bDEuMzgsMS45M2gtMTMuNzd2LTguNjFoMjIuMzFjLjA1LjUxLjEsMS4xMy4xNywxLjg2LjA3Ljc0LjExLDEuNDYuMTQsMi4xNy4wMi43MS4wMywxLjI3LjAzLDEuNjksMCwzLjEyLS41Niw1Ljk5LTEuNjksOC42MS0xLjEzLDIuNjItMi42OSw0Ljg3LTQuNjgsNi43NS0yLDEuODgtNC4zNSwzLjM0LTcuMDYsNC4zNy0yLjcxLDEuMDMtNS42NSwxLjU1LTguODEsMS41NVoiLz4KICAgIDxwYXRoIGNsYXNzPSJjbHMtMSIgZD0iTTI0MC45Nyw3NS44N2wxOC45NC00OC4yMWg5LjIzbDE4LjgsNDguMjFoLTEwLjYxbC05LjcxLTI1Ljk2Yy0uMjgtLjczLS42MS0xLjY4LTEtMi44Mi0uMzktMS4xNS0uNzktMi4zNi0xLjIxLTMuNjUtLjQxLTEuMjgtLjgtMi41MS0xLjE3LTMuNjgtLjM3LTEuMTctLjY0LTIuMTUtLjgzLTIuOTNoMS44NmMtLjI4LDEuMDEtLjU5LDIuMDgtLjkzLDMuMi0uMzQsMS4xMy0uNywyLjI3LTEuMDcsMy40NC0uMzcsMS4xNy0uNzYsMi4zMS0xLjE3LDMuNDEtLjQxLDEuMS0uOCwyLjE4LTEuMTcsMy4yNGwtOS43MSwyNS43NmgtMTAuMjZaTTI0OS43OCw2NS43NGwzLjM3LTguMjZoMjIuMTFsMy40NCw4LjI2aC0yOC45MloiLz4KICAgIDxwYXRoIGNsYXNzPSJjbHMtMSIgZD0iTTI5NC42OCw3NS44N1YyNy42Nmg5LjQzbDE3LjU2LDI4LjU4LTYuMi0uMDcsMTcuNzctMjguNTFoOS4wMnY0OC4yMWgtMTAuMTJ2LTE2LjUzYzAtNC4xMy4xLTcuODUuMzEtMTEuMTZzLjU2LTYuNTksMS4wNy05Ljg1bDEuMjQsMy4yNC0xNC4xMiwyMS45aC00LjU1bC0xMy44NC0yMS43NiwxLjE3LTMuMzdjLjUsMy4wOC44Niw2LjIzLDEuMDcsOS40Ny4yMSwzLjI0LjMxLDcuMDguMzEsMTEuNTR2MTYuNTNoLTEwLjEyWiIvPgogICAgPHBhdGggY2xhc3M9ImNscy0xIiBkPSJNNDQwLjgyLDc2LjU2Yy0zLjUzLDAtNi43OC0uNjEtOS43NC0xLjgzLTIuOTYtMS4yMi01LjUzLTIuOTQtNy43MS01LjE2LTIuMTgtMi4yMy0zLjg3LTQuODctNS4wNi03LjkyLTEuMTktMy4wNS0xLjc5LTYuMzktMS43OS0xMC4wMnMuNjItNi44MSwxLjg2LTkuODFjMS4yNC0zLjAxLDIuOTgtNS42Miw1LjIzLTcuODUsMi4yNS0yLjIzLDQuODktMy45Niw3LjkyLTUuMnM2LjMxLTEuODYsOS44NS0xLjg2YzIuMywwLDQuNTYuMzEsNi43OC45MywyLjIzLjYyLDQuMjcsMS41Myw2LjEzLDIuNzIsMS44NiwxLjE5LDMuNDUsMi42Miw0Ljc5LDQuMjdsLTYuNDcsNy4xNmMtMS4wNi0xLjEtMi4xOC0yLjA1LTMuMzctMi44Ni0xLjE5LS44LTIuNDQtMS40Mi0zLjc1LTEuODYtMS4zMS0uNDQtMi43LS42NS00LjE3LS42NS0xLjk3LDAtMy44Mi4zNy01LjU0LDEuMS0xLjcyLjc0LTMuMjMsMS43Ni00LjUxLDMuMDYtMS4yOSwxLjMxLTIuMzEsMi44OS0zLjA2LDQuNzUtLjc2LDEuODYtMS4xNCwzLjkxLTEuMTQsNi4xNnMuMzcsNC4zNywxLjEsNi4yM2MuNzMsMS44NiwxLjc3LDMuNDQsMy4xLDQuNzUsMS4zMywxLjMxLDIuOTMsMi4zMiw0Ljc5LDMuMDMsMS44Ni43MSwzLjkxLDEuMDcsNi4xNiwxLjA3LDEuNDcsMCwyLjg5LS4yMSw0LjI3LS42MiwxLjM4LS40MSwyLjY1LS45OSwzLjgyLTEuNzIsMS4xNy0uNzMsMi4yMS0xLjU4LDMuMTMtMi41NWw1LjEsOC4wNmMtMS4xNSwxLjI0LTIuNjUsMi4zNy00LjUxLDMuMzctMS44NiwxLjAxLTMuOTQsMS44LTYuMjMsMi4zOC0yLjMuNTctNC42MS44Ni02Ljk2Ljg2WiIvPgogICAgPHBhdGggY2xhc3M9ImNscy0xIiBkPSJNNDg4LjU0LDc2LjU2Yy0zLjU4LDAtNi44Ni0uNjItOS44NS0xLjg2LTIuOTktMS4yNC01LjU5LTIuOTctNy44Mi01LjItMi4yMy0yLjIzLTMuOTQtNC44Ny01LjEzLTcuOTItMS4xOS0zLjA1LTEuNzktNi4zNy0xLjc5LTkuOTVzLjYtNi45NiwxLjc5LTkuOTljMS4xOS0zLjAzLDIuOS01LjY2LDUuMTMtNy44OCwyLjIzLTIuMjMsNC44My0zLjk2LDcuODItNS4yLDIuOTgtMS4yNCw2LjI0LTEuODYsOS43OC0xLjg2czYuODUuNjIsOS44MSwxLjg2YzIuOTYsMS4yNCw1LjU1LDIuOTgsNy43OCw1LjIzLDIuMjMsMi4yNSwzLjk0LDQuODksNS4xMyw3LjkyLDEuMTksMy4wMywxLjc5LDYuMzQsMS43OSw5Ljkycy0uNiw2Ljg5LTEuNzksOS45MmMtMS4xOSwzLjAzLTIuOSw1LjY3LTUuMTMsNy45Mi0yLjIzLDIuMjUtNC44MiwzLjk5LTcuNzgsNS4yMy0yLjk2LDEuMjQtNi4yMSwxLjg2LTkuNzQsMS44NlpNNDg4LjQ3LDY2Ljc4YzIuMDcsMCwzLjk1LS4zOCw1LjY1LTEuMTQsMS43LS43NiwzLjE3LTEuODEsNC40MS0zLjE3LDEuMjQtMS4zNSwyLjIxLTIuOTUsMi45My00Ljc5LjcxLTEuODQsMS4wNy0zLjg2LDEuMDctNi4wNnMtLjM2LTQuMjItMS4wNy02LjA2Yy0uNzEtMS44NC0xLjY5LTMuNDMtMi45My00Ljc5LTEuMjQtMS4zNS0yLjcxLTIuNDEtNC40MS0zLjE3LTEuNy0uNzYtMy41OC0xLjE0LTUuNjUtMS4xNHMtMy44OC4zOC01LjU4LDEuMTRjLTEuNy43Ni0zLjE5LDEuODEtNC40OCwzLjE3LTEuMjksMS4zNS0yLjI2LDIuOTUtMi45Myw0Ljc5LS42NywxLjg0LTEsMy44Ni0xLDYuMDZzLjMzLDQuMjIsMSw2LjA2Yy42NywxLjg0LDEuNjQsMy40MywyLjkzLDQuNzksMS4yOCwxLjM1LDIuNzgsMi40MSw0LjQ4LDMuMTcsMS43Ljc2LDMuNTYsMS4xNCw1LjU4LDEuMTRaIi8+CiAgICA8cGF0aCBjbGFzcz0iY2xzLTEiIGQ9Ik01MjIuMzUsNzUuODdWMjcuNjZoMTkuNzZjMy41NCwwLDYuNzQuNTksOS42MSwxLjc2czUuMzUsMi44Miw3LjQ0LDQuOTZjMi4wOSwyLjEzLDMuNjgsNC42Nyw0Ljc5LDcuNjEsMS4xLDIuOTQsMS42NSw2LjIsMS42NSw5Ljc4cy0uNTUsNi43OC0xLjY1LDkuNzRjLTEuMSwyLjk2LTIuNjksNS41MS00Ljc1LDcuNjQtMi4wNywyLjEzLTQuNTUsMy43OS03LjQ0LDQuOTYtMi44OSwxLjE3LTYuMTEsMS43Ni05LjY0LDEuNzZoLTE5Ljc2Wk01MzIuNjgsNjguMzZsLTEuMS0xLjc5aDEwLjE5YzIuMDcsMCwzLjkyLS4zNSw1LjU4LTEuMDcsMS42NS0uNzEsMy4wNi0xLjcsNC4yNC0yLjk2LDEuMTctMS4yNiwyLjA1LTIuODEsMi42NS00LjY1LjYtMS44NC44OS0zLjg4Ljg5LTYuMTNzLS4zLTQuMjgtLjg5LTYuMDljLS42LTEuODEtMS40OC0zLjM2LTIuNjUtNC42NS0xLjE3LTEuMjgtMi41OC0yLjI4LTQuMjQtMy0xLjY1LS43MS0zLjUxLTEuMDctNS41OC0xLjA3aC0xMC40bDEuMzEtMS42NXYzMy4wNloiLz4KICAgIDxwYXRoIGNsYXNzPSJjbHMtMSIgZD0iTTYzOC41Myw3Ni4yOGMtMy45LDAtNy4zOC0uODEtMTAuNDMtMi40NC0zLjA1LTEuNjMtNS40NS0zLjg4LTcuMi02Ljc1LTEuNzUtMi44Ny0yLjYyLTYuMTItMi42Mi05Ljc0di0yOS43NWgxMC40djI5LjEzYzAsMS45My40NCwzLjY2LDEuMzEsNS4yLjg3LDEuNTQsMi4wNSwyLjc3LDMuNTUsMy42OCwxLjQ5LjkyLDMuMTYsMS4zOCw0Ljk5LDEuMzhzMy41OS0uNDYsNS4xMy0xLjM4YzEuNTQtLjkyLDIuNzUtMi4xNSwzLjY1LTMuNjguOS0xLjU0LDEuMzQtMy4yNywxLjM0LTUuMnYtMjkuMTNoMTAuMDV2MjkuNzVjMCwzLjYzLS44Niw2Ljg4LTIuNTgsOS43NC0xLjcyLDIuODctNC4xMiw1LjEyLTcuMiw2Ljc1LTMuMDgsMS42My02LjU0LDIuNDQtMTAuNCwyLjQ0WiIvPgogICAgPHBhdGggY2xhc3M9ImNscy0xIiBkPSJNNjcwLjgzLDc1Ljg3VjI3LjY2aDIxLjM1YzIuOTgsMCw1LjY5LjY4LDguMTMsMi4wMywyLjQzLDEuMzUsNC4zNSwzLjE4LDUuNzUsNS40OCwxLjQsMi4zLDIuMSw0LjkxLDIuMSw3Ljg1cy0uNyw1LjUyLTIuMSw3Ljg5Yy0xLjQsMi4zNy0zLjMyLDQuMjQtNS43NSw1LjYxLTIuNDMsMS4zOC01LjE0LDIuMDctOC4xMywyLjA3aC0xMS4zNnYxNy4yOWgtOS45OVpNNjgwLjgxLDUwLjE4aDEwLjg4YzEuMjQsMCwyLjMzLS4yOSwzLjI3LS44Ni45NC0uNTcsMS42Ni0xLjM4LDIuMTctMi40MXMuNzYtMi4xOS43Ni0zLjQ4YzAtMS4zOC0uMy0yLjU3LS44OS0zLjU4LS42LTEuMDEtMS40Ny0xLjgtMi42Mi0yLjM4LTEuMTUtLjU3LTIuNDgtLjg2LTMuOTktLjg2aC05LjU3djEzLjU3Wk02OTguMTcsNzUuODdsLTEyLjI2LTIxLjc2LDEwLjYxLTEuNzIsMTMuNjQsMjMuNTUtMTEuOTgtLjA3WiIvPgogICAgPGc+CiAgICAgIDxwb2x5Z29uIGNsYXNzPSJjbHMtMSIgcG9pbnRzPSIzNjQuOTMgMzYuNzUgMzg3LjM4IDM2Ljc1IDM4Ny4zOCAyNy42NiAzNTQuOCAyNy42NiAzNTQuOCAzNi43NSAzNjQuOTMgMzYuNzUiLz4KICAgICAgPHBvbHlnb24gY2xhc3M9ImNscy0xIiBwb2ludHM9IjM2NC45MyA1NS42OSAzODQuMDcgNTUuNjkgMzg0LjA3IDQ2Ljg4IDM1OS42MiA0Ni44OCAzNTQuOCA0Ni44OCAzNTQuOCA3NS44NyAzODcuODYgNzUuODcgMzg3Ljg2IDY2Ljc4IDM2NC45MyA2Ni43OCAzNjQuOTMgNTUuNjkiLz4KICAgIDwvZz4KICAgIDxnPgogICAgICA8cG9seWdvbiBjbGFzcz0iY2xzLTEiIHBvaW50cz0iNTg1LjA5IDM2Ljc1IDYwNy41NCAzNi43NSA2MDcuNTQgMjcuNjYgNTc0Ljk3IDI3LjY2IDU3NC45NyAzNi43NSA1ODUuMDkgMzYuNzUiLz4KICAgICAgPHBvbHlnb24gY2xhc3M9ImNscy0xIiBwb2ludHM9IjU4NS4wOSA1NS42OSA2MDQuMjMgNTUuNjkgNjA0LjIzIDQ2Ljg4IDU3OS43OSA0Ni44OCA1NzQuOTcgNDYuODggNTc0Ljk3IDc1Ljg3IDYwOC4wMiA3NS44NyA2MDguMDIgNjYuNzggNTg1LjA5IDY2Ljc4IDU4NS4wOSA1NS42OSIvPgogICAgPC9nPgogIDwvZz4KICA8Zz4KICAgIDxnPgogICAgICA8Zz4KICAgICAgICA8cmVjdCBjbGFzcz0iY2xzLTIiIHg9IjI4LjU2IiB5PSI0Mi44NSIgd2lkdGg9IjQyLjg1IiBoZWlnaHQ9IjE0LjI4IiByeD0iMyIgcnk9IjMiLz4KICAgICAgICA8cmVjdCBjbGFzcz0iY2xzLTIiIHg9IjI4LjU2IiB5PSI0Mi44NSIgd2lkdGg9IjQyLjg1IiBoZWlnaHQ9IjE0LjI4IiByeD0iMyIgcnk9IjMiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDk5Ljk3IDApIHJvdGF0ZSg5MCkiLz4KICAgICAgPC9nPgogICAgICA8cGF0aCBjbGFzcz0iY2xzLTIiIGQ9Ik05OS42OSw0NC43N2MtLjEyLTEuMDktMS4wNC0xLjkyLTIuMTQtMS45MmgtNC43M3MtNy44NiwwLTcuODYsMGgtNi42M2MtMS4xOCwwLTIuMTQuOTYtMi4xNCwyLjE0djEwYzAsMS4xOC45NiwyLjE0LDIuMTQsMi4xNGgzLjkxYzEuNDQsMCwyLjQ1LDEuMzgsMi4wNSwyLjc2LTQuMzgsMTUuMjItMTguNjIsMjYuMjctMzUuMzYsMjUuNzktMTkuMTItLjU1LTM0LjU4LTE2LjQxLTM0LjY2LTM1LjU0UzMwLjIyLDE0LjI4LDQ5Ljk5LDE0LjI4YzYuNjksMCwxMi45NCwxLjg0LDE4LjI5LDUuMDQuODQuNSwxLjkxLjM2LDIuNi0uMzNsNy4yMy03LjIzYy45NS0uOTUuODEtMi41NC0uMzEtMy4yOUM2OS4yOSwyLjc1LDU4LjkzLS40Myw0Ny44Mi4wNSwyMS43LDEuMTYuNjcsMjIuNTguMDIsNDguNzFjLS43LDI4LjE0LDIxLjk4LDUxLjI2LDQ5Ljk3LDUxLjI2czQ5Ljk5LTIyLjQyLDQ5Ljk5LTQ5Ljk5YzAtMS43Ni0uMS0zLjUtLjI4LTUuMjJaIi8+CiAgICA8L2c+CiAgICA8Zz4KICAgICAgPGNpcmNsZSBjbGFzcz0iY2xzLTMiIGN4PSIxMjAuNiIgY3k9IjUwLjM3IiByPSI3LjE0Ii8+CiAgICAgIDxjaXJjbGUgY2xhc3M9ImNscy0zIiBjeD0iMTM0Ljg5IiBjeT0iMzYuMDkiIHI9IjcuMTQiLz4KICAgICAgPGNpcmNsZSBjbGFzcz0iY2xzLTMiIGN4PSIxNDkuMTciIGN5PSI1MC4zNyIgcj0iNy4xNCIvPgogICAgICA8Y2lyY2xlIGNsYXNzPSJjbHMtMyIgY3g9IjEzNC44OSIgY3k9IjY0LjY2IiByPSI3LjE0Ii8+CiAgICAgIDxnPgogICAgICAgIDxwYXRoIGNsYXNzPSJjbHMtMyIgZD0iTTE3NC4zNyw3Ni42N2wtOS4yNi00LjMyYy0uODktLjQxLTEuOTQtLjE3LTIuNTYuNTktNi43OCw4LjMxLTE3LjIyLDEzLjUtMjguODYsMTMuMTItMTIuODMtLjQyLTIzLjk4LTcuNzQtMjkuOTMtMTguMjktMS43Myw1LjIyLTQuMiwxMC4xMS03LjI5LDE0LjU0LDkuMTgsMTEuMDIsMjIuOTgsMTguMDUsMzguNDEsMTguMDUsMTYuNTQsMCwzMS4yMi04LjA4LDQwLjMyLTIwLjQ5LjgtMS4wOS4zOS0yLjYzLS44My0zLjJaIi8+CiAgICAgICAgPHBhdGggY2xhc3M9ImNscy0zIiBkPSJNMTc1LjIxLDIwLjg4QzE2NS40LDcuNTEsMTQ5LjEyLS44NCwxMzEuMDEuNTRjLTIwLjgxLDEuNTgtMzguMDksMTYuMDctNDMuOTYsMzUuMzVoMTUuMmM1LjU2LTEyLjUsMTguMDctMjEuMjIsMzIuNjMtMjEuMjIsMTEuMTcsMCwyMS4xNCw1LjEzLDI3LjY4LDEzLjE2LjYxLjc1LDEuNjcuOTgsMi41NS41N2w5LjI2LTQuMzJjMS4yMi0uNTcsMS42My0yLjExLjg0LTMuMloiLz4KICAgICAgPC9nPgogICAgPC9nPgogIDwvZz4KPC9zdmc+"
+        /><span class="product-name">Studio<b>SNES</b></span>
+      </div>
+      <div class="actions">
+        <button id="new">＋ New</button><button id="open">Open</button
+        ><button id="save">↓ Save</button
+        ><input id="file" type="file" accept=".json,.studiosnes" hidden />
+      </div>
+    </header>
+    <main>
+      <div class="spread transport">
+        <div>
+          <div class="eyebrow">Music project</div>
+          <input
+            id="title"
+            class="project"
+            aria-label="Project name"
+            maxlength="64"
+          />
+        </div>
+        <div class="actions">
+          <label
+            >Tempo
+            <input id="tempo" type="number" min="40" max="240" /> BPM</label
+          ><button class="play" id="play">▶ Play</button
+          ><button id="stop">■ Stop</button
+          ><span class="pos" id="position">01 · 01</span>
+        </div>
+      </div>
+      <div class="columns">
+        <div class="panel">
+          <div class="panelhead spread">
+            <h2>Sequencer</h2>
+            <span class="pill" id="budget"></span>
+          </div>
+          <div class="section">
+            <div class="spread">
+              <h3>Tracks</h3>
+              <button id="addTrack">＋ Track</button>
+            </div>
+            <div class="tracks" id="tracks"></div>
+            <div class="spread toolbar">
+              <div class="row">
+                <label
+                  >Pattern
+                  <select id="pattern"></select></label
+                ><button id="addPat" title="Create an empty pattern">
+                  ＋ Pattern
+                </button>
+              </div>
+              <div class="row">
+                <label
+                  >Octave
+                  <select id="oct"></select></label
+                ><button id="erase" aria-pressed="false">Eraser</button>
+              </div>
+            </div>
+            <div class="gridbox">
+              <div class="ruler">
+                <div></div>
+                <div class="steps">
+                  <span>1</span><span>2</span><span>3</span><span>4</span>
+                </div>
+              </div>
+              <div class="roll">
+                <div class="keys" id="keys"></div>
+                <div id="grid" class="grid" aria-label="Note grid"></div>
+              </div>
+            </div>
+            <p class="hint" style="margin-top: 8px">
+              Click to place a note. Drag it to move it, drag its right edge to
+              make it longer. Right-click erases it.
+            </p>
+          </div>
+          <div class="section">
+            <div class="spread">
+              <h2>Arrangement</h2>
+              <small id="length"></small>
+            </div>
+            <div id="order" class="order"></div>
+            <div class="actions">
+              <button id="append">＋ Add the pattern</button
+              ><button id="remove">Remove the bar</button>
+            </div>
+          </div>
+          <div class="section spread">
+            <span class="hint">SnesCS · 7 music voices + 1 sound effect</span
+            ><button id="midi">↓ Export MIDI</button>
+          </div>
+        </div>
+        <aside class="panel instrument">
+          <div class="panelhead spread">
+            <h2>Instrument</h2>
+            <small id="trackNum"></small>
+          </div>
+          <div class="section">
+            <div class="row">
+              <select
+                class="grow"
+                id="inst"
+                aria-label="Instrument of the track"
+              ></select
+              ><button id="addInst" title="Create a blank instrument">
+                ＋ Blank
+              </button>
+            </div>
+            <div class="row" style="margin-top: 8px">
+              <input
+                class="grow"
+                style="width: 0"
+                id="iname"
+                aria-label="Instrument name"
+                maxlength="40"
+              /><select
+                id="preset"
+                aria-label="Apply a preset"
+              ></select>
+            </div>
+            <div class="scope">
+              <canvas
+                id="scope"
+                aria-label="Waveform and loop markers"
+              ></canvas>
+              <div class="axis">
+                <span>0 ms</span><span>PCM · 32 kHz</span
+                ><span id="duration"></span>
+              </div>
+            </div>
+            <div class="waves" id="waves"></div>
+            <div class="sliders" id="params"></div>
+          </div>
+          <div class="section">
+            <label
+              >Sample playback
+              <select style="width: 100%; margin-top: 4px" id="mode">
+                <option value="once">Play once</option>
+                <option value="loop">Hold the note with a loop</option>
+              </select></label
+            >
+            <div class="sliders" id="loops"></div>
+          </div>
+          <div class="section actions">
+            <button class="primary" id="listen">▷ Listen</button
+            ><button id="hold">Hold the note</button
+            ><button id="wav">↓ WAV</button>
+          </div>
+        </aside>
+      </div>
+      <div class="footer">
+        <details>
+          <summary>How it sounds, and what the Super NES can play</summary>
+          <p>
+            A bar holds 16 steps. Each box of the arrangement points to a
+            pattern: changing the pattern changes all its bars. The instrument
+            chosen for a track applies to the whole track. Tracks that share an
+            instrument share its settings; "Blank" creates a separate one.
+          </p>
+          <p>
+            Each voice plays one mono PCM sample, transposed. Drums stop at the
+            end of their sample. A loop holds until the note is released. Voices
+            that are fading out are reused first. With eight voices busy, new
+            notes are skipped, by track then by pitch.
+          </p>
+          <p>
+            The MIDI file keeps the notes, the tempo, the channels and the
+            instrument names. In a SnesCS game, the music plays with the
+            built-in sound unless a .bank.json file links its channels to WAV
+            files, and voice 8 stays free for sound effects. A WAV becomes a
+            BRR sound effect. BRR compression, interpolation and the DSP
+            envelopes can change the sound in the ROM.
+          </p>
+        </details>
+        <span class="status" role="status" id="status"></span>
+      </div>
+    </main>
+    <script>
+      "use strict";
+      const $ = (id) => document.getElementById(id),
+        SR = 32000,
+        colors = [
+          "#25aae1",
+          "#e07ab0",
+          "#a8dca2",
+          "#f5c78e",
+          "#94cfff",
+          "#ffc0ed",
+          "#bdd889",
+          "#c2b9ee",
+        ];
+      const waves = ["square", "triangle", "saw", "noise"],
+        waveNames = ["Square", "Triangle", "Saw", "Noise"],
+        names = [
+          "C",
+          "C♯",
+          "D",
+          "D♯",
+          "E",
+          "F",
+          "F♯",
+          "G",
+          "G♯",
+          "A",
+          "A♯",
+          "B",
+        ];
+      const pitchName = (n) => names[n % 12] + (Math.floor(n / 12) - 1);
+      function instrument(
+        name,
+        wave,
+        root,
+        volume,
+        attack,
+        release,
+        slide,
+        length,
+        mode,
+      ) {
+        return {
+          name,
+          wave,
+          root,
+          volume,
+          attack,
+          release,
+          slide,
+          length,
+          mode,
+          start: 0.34,
+          end: 0.82,
+        };
+      }
+      const bank = [
+        instrument("Flute", "triangle", 72, 68, 35, 100, 0, 500, "loop"),
+        instrument("Bass", "square", 48, 45, 4, 36, 0, 165, "once"),
+        instrument("Drum", "noise", 48, 56, 1, 25, -12, 110, "once"),
+        instrument("Coin", "square", 79, 45, 2, 70, 12, 230, "once"),
+        instrument("Jump", "saw", 55, 48, 6, 75, 15, 320, "once"),
+      ];
+      const blank = () =>
+        instrument("Blank sound", "triangle", 60, 60, 5, 50, 0, 400, "once");
+      function project(demo) {
+        const p = {
+          format: "StudioSNES",
+          version: 1,
+          title: demo ? "Moonlit glade" : "Untitled",
+          tempo: 112,
+          instruments: structuredClone(bank.slice(0, 3)),
+          tracks: [0, 1, 2],
+          patterns: [{ name: "A", notes: [] }],
+          order: [0],
+        };
+        if (demo) {
+          p.patterns.push({ name: "B", notes: [] });
+          p.order = [0, 0, 1, 0];
+          for (let i = 0; i < 2; i++) {
+            let ns = p.patterns[i].notes;
+            const add = (track, step, pitch, duration) =>
+              ns.push({ track, step, pitch, duration });
+            (i
+              ? [
+                  [0, 79, 3],
+                  [3, 76, 1],
+                  [4, 74, 4],
+                  [8, 72, 8],
+                ]
+              : [
+                  [0, 72, 3],
+                  [3, 74, 1],
+                  [4, 76, 3],
+                  [7, 79, 1],
+                  [8, 81, 4],
+                  [12, 79, 2],
+                  [14, 76, 2],
+                ]
+            ).forEach((n) => add(0, ...n));
+            [0, 4, 6, 8, 12, 14].forEach((s, j) =>
+              add(1, s, [48, 48, 55, 53, 55, 50][j] + i * 2, 2),
+            );
+            [0, 4, 8, 10, 12, 15].forEach((s) => add(2, s, 48, 1));
+          }
+        }
+        return p;
+      }
+      let p = project(true),
+        track = 0,
+        pat = 0,
+        bar = 0,
+        oct = 5,
+        erase = false,
+        dirty = false;
+      const ins = () => p.instruments[p.tracks[track]],
+        notes = () => p.patterns[pat].notes;
+      const message = (s) => ($("status").textContent = s);
+      const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+      function change() {
+        dirty = true;
+        stop();
+        message("");
+        host.changed();
+      }
+      const cache = new WeakMap();
+      function sampleData(i) {
+        if (cache.has(i)) return cache.get(i);
+        const count = Math.round((i.length * SR) / 1000),
+          a = new Float32Array(count);
+        const sustain = new Float32Array(count);
+        // Accumulated oscillator cycles at PCM frame boundaries.
+        const cycles = new Float64Array(count + 1);
+        let phase = 0,
+          seed = 4131;
+        for (let j = 0; j < count; j++) {
+          let t = j / SR,
+            f =
+              440 * 2 ** ((i.root - 69 + i.slide * Math.min(1, t / 0.16)) / 12);
+          const increment = Math.min(f, SR * 0.45) / SR;
+          cycles[j + 1] = cycles[j] + increment;
+          phase = (phase + increment) % 1;
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          let v =
+            i.wave === "square"
+              ? phase < 0.5
+                ? 1
+                : -1
+              : i.wave === "triangle"
+                ? 1 - 4 * Math.abs(phase - 0.5)
+                : i.wave === "saw"
+                  ? phase * 2 - 1
+                  : seed / 2147483648 - 1;
+          const env =
+            Math.min(1, j / Math.max(64, i.attack * 32)) *
+            Math.min(1, (count - 1 - j) / Math.max(48, i.release * 32)) *
+            (i.wave === "noise" ? Math.exp((-4 * j) / count) : 1);
+          sustain[j] = (v * i.volume) / 100;
+          a[j] = (v * env * i.volume) / 100;
+        }
+        const data = { shaped: a, sustain, cycles };
+        cache.set(i, data);
+        return data;
+      }
+      function pcm(i) {
+        return sampleData(i).shaped;
+      }
+      function nearestPhaseFrame(cycles, target) {
+        let low = 0,
+          high = cycles.length - 1;
+        while (low < high) {
+          const mid = Math.floor((low + high) / 2);
+          if (cycles[mid] < target) low = mid + 1;
+          else high = mid;
+        }
+        if (low && target - cycles[low - 1] < cycles[low] - target)
+          return low - 1;
+        return low;
+      }
+      function tonalLoop(cycles, start, end) {
+        const last = cycles.length - 1;
+        const available = Math.floor(cycles[last] - cycles[start]);
+        if (available >= 1) {
+          const periods = clamp(
+            Math.round(cycles[end] - cycles[start]),
+            1,
+            available,
+          );
+          return [start, nearestPhaseFrame(cycles, cycles[start] + periods)];
+        }
+        // Near the end of the buffer, move the entrance back one period.
+        if (cycles[last] >= 1) {
+          const stop = cycles[end] >= 1 ? end : last;
+          return [nearestPhaseFrame(cycles, cycles[stop] - 1), stop];
+        }
+        return null;
+      }
+      // Blend the outgoing tail into the waveform immediately before the
+      // loop entrance. The two sides then meet at consecutive PCM frames.
+      function prepareLoop(buffer, start, end) {
+        const samples = buffer.getChannelData(0);
+        const width = Math.min(
+          Math.round(SR * 0.006),
+          Math.floor((end - start) / 2),
+        );
+        for (let j = 0; j < width; j++) {
+          const index = end - width + j;
+          const beforeStart = start - width + j;
+          const incoming = beforeStart >= 0 ? samples[beforeStart] : samples[0];
+          const mix = (1 - Math.cos((Math.PI * (j + 1)) / width)) / 2;
+          samples[index] += (incoming - samples[index]) * mix;
+        }
+      }
+      let ctx,
+        master,
+        voices = [],
+        preview = null,
+        run = null;
+      function audio() {
+        if (!ctx) {
+          ctx = new AudioContext();
+          master = ctx.createGain();
+          master.gain.value = 0.18;
+          master.connect(ctx.destination);
+        }
+        if (ctx.state === "suspended") ctx.resume();
+        return ctx;
+      }
+      function cut(v, t) {
+        const end = Math.min(v.end, Math.max(ctx.currentTime, t) + 0.005);
+        if (v.start >= end) {
+          v.src.stop(end);
+          v.end = end;
+          return;
+        }
+        if (end <= t) return;
+        fadeOut(v, Math.max(ctx.currentTime, t), end);
+      }
+      function fadeOut(v, t, end) {
+        // Preserve the current level even during an existing release ramp.
+        const previous = v.fade;
+        const level =
+          previous && t > previous.start
+            ? previous.level *
+              clamp((v.end - t) / (v.end - previous.start), 0, 1)
+            : 1;
+        v.g.gain.cancelAndHoldAtTime(t);
+        v.g.gain.setValueAtTime(level, t);
+        v.fade = { start: t, level };
+        v.g.gain.linearRampToValueAtTime(0, end);
+        v.src.stop(end);
+        v.end = end;
+      }
+      function keyOff(v, t) {
+        if (!v || v.off <= t) return;
+        v.off = t;
+        let end = Math.min(v.end, t + Math.max(0.003, v.release / 1000));
+        if (end <= t) return;
+        fadeOut(v, t, end);
+      }
+      function sound(i, n, t, duration) {
+        const c = audio();
+        let occupied = voices.filter(
+          (v) => v.start <= t && v.end > t + 0.000001,
+        );
+        if (occupied.length >= 8) {
+          const tail = occupied.find((v) => v.off <= t + 0.000001);
+          if (tail) {
+            cut(tail, Math.max(c.currentTime, t - 0.005));
+            t = Math.max(t, tail.end);
+          } else return null;
+        }
+        const data = sampleData(i);
+        const looped = i.mode === "loop";
+        const a = looped ? data.sustain : data.shaped,
+          buf = c.createBuffer(1, a.length, SR);
+        buf.copyToChannel(a, 0);
+        const src = c.createBufferSource(),
+          g = c.createGain();
+        src.buffer = buf;
+        const rate = 2 ** ((n - i.root) / 12);
+        src.playbackRate.value = rate;
+        src.loop = looped;
+        if (src.loop) {
+          let start = Math.round(a.length * i.start);
+          let end = Math.round(a.length * i.end);
+          const aligned =
+            i.wave !== "noise" && tonalLoop(data.cycles, start, end);
+          if (aligned) [start, end] = aligned;
+          else prepareLoop(buf, start, end);
+          src.loopStart = start / SR;
+          src.loopEnd = end / SR;
+        }
+        // Attack runs once per key press, independently of the loop cursor.
+        const attack = c.createGain();
+        if (looped) {
+          attack.gain.setValueAtTime(0, t);
+          attack.gain.linearRampToValueAtTime(
+            1,
+            t + Math.max(0.002, i.attack / 1000),
+          );
+        }
+        src.connect(attack).connect(g).connect(master);
+        let v = {
+          src,
+          g,
+          start: t,
+          end: src.loop ? Infinity : t + buf.duration / rate,
+          release: i.release,
+          off: Infinity,
+        };
+        voices.push(v);
+        src.onended = () => {
+          voices = voices.filter((x) => x !== v);
+          src.disconnect();
+          attack.disconnect();
+          g.disconnect();
+        };
+        src.start(t);
+        if (Number.isFinite(duration)) keyOff(v, t + duration);
+        return v;
+      }
+      function audition(hold = false, n = ins().root) {
+        const t = audio().currentTime;
+        if (preview && preview.end > t) cut(preview, t);
+        preview = sound(
+          ins(),
+          n,
+          t,
+          hold ? Infinity : Math.max(0.28, ins().length / 1000),
+        );
+      }
+      function stop() {
+        if (run) {
+          clearInterval(run.timer);
+          run = null;
+        }
+        if (ctx) {
+          for (const v of voices)
+            if (v.end > ctx.currentTime) cut(v, ctx.currentTime);
+          voices = [];
+        }
+        preview = null;
+        $("play").textContent = "▶ Play";
+        $("position").textContent = "01 · 01";
+        document.querySelector(".cursor")?.remove();
+      }
+      function events() {
+        return p.order
+          .flatMap((id, b) =>
+            p.patterns[id].notes.map((n) => ({ ...n, time: b * 16 + n.step })),
+          )
+          .sort(
+            (a, b) => a.time - b.time || a.track - b.track || a.pitch - b.pitch,
+          );
+      }
+      function peak(ev, firstOver = Infinity) {
+        let counts = new Int16Array(p.order.length * 16 + 1),
+          max = 0;
+        for (let n of ev) {
+          counts[n.time]++;
+          counts[n.time + n.duration]--;
+        }
+        let v = 0;
+        for (let s = 0; s < counts.length; s++) {
+          v += counts[s];
+          if (v > firstOver) return s;
+          max = Math.max(max, v);
+        }
+        return max;
+      }
+      function play() {
+        stop();
+        let c = audio(),
+          ev = events(),
+          dt = 15 / p.tempo,
+          start = c.currentTime + 0.06,
+          index = 0,
+          total = p.order.length * 16;
+        run = { timer: 0 };
+        $("play").textContent = "↺ Restart";
+        function tick() {
+          if (!run) return;
+          let now = c.currentTime;
+          while (
+            index < ev.length &&
+            start + ev[index].time * dt <= now + 0.1
+          ) {
+            let n = ev[index++];
+            sound(
+              p.instruments[p.tracks[n.track]],
+              n.pitch,
+              Math.max(now, start + n.time * dt),
+              dt * n.duration,
+            );
+          }
+          let s = Math.max(0, Math.floor((now - start) / dt));
+          if (s >= total) {
+            if (!voices.some((v) => v.end > now)) stop();
+            return;
+          }
+          let b = Math.floor(s / 16);
+          if (bar !== b || pat !== p.order[b]) {
+            bar = b;
+            pat = p.order[b];
+            renderGrid();
+            arrange();
+          }
+          $("position").textContent =
+            String(b + 1).padStart(2, "0") +
+            " · " +
+            String((s % 16) + 1).padStart(2, "0");
+          let cursor = document.querySelector(".cursor");
+          if (!cursor) {
+            cursor = document.createElement("i");
+            cursor.className = "cursor";
+            $("grid").append(cursor);
+          }
+          cursor.style.left = (s % 16) * 6.25 + "%";
+        }
+        run.timer = setInterval(tick, 20);
+        tick();
+      }
+
+      function option(el, value, label) {
+        el.add(new Option(label, value));
+      }
+      function button(el, label, fn) {
+        let b = document.createElement("button");
+        b.textContent = label;
+        b.onclick = fn;
+        el.append(b);
+        return b;
+      }
+      function selectTrack(t) {
+        stop();
+        track = t;
+        const first = notes()
+          .filter((n) => n.track === t)
+          .sort((a, b) => a.step - b.step)[0];
+        oct = clamp(Math.floor((first?.pitch ?? ins().root) / 12) - 1, 0, 7);
+        render();
+      }
+      function budget() {
+        let max = peak(events()),
+          el = $("budget");
+        el.classList.toggle("warn", max > 7);
+        el.textContent =
+          max +
+          " / 8 voices at peak" +
+          (max > 8
+            ? " · saturated"
+            : max > 7
+              ? " · over the MIDI limit"
+              : "");
+      }
+      function arrange() {
+        let el = $("order");
+        el.replaceChildren();
+        p.order.forEach((v, j) => {
+          let b = button(el, "", () => {
+            stop();
+            bar = j;
+            pat = v;
+            render();
+          });
+          let s = document.createElement("small");
+          s.textContent = String(j + 1).padStart(2, "0");
+          b.append(s, p.patterns[v].name);
+          b.classList.toggle("active", bar === j);
+          b.title = "Edit bar " + (j + 1);
+        });
+        $("length").textContent =
+          p.order.length + " bar" + (p.order.length > 1 ? "s" : "");
+        $("remove").disabled = p.order.length === 1;
+        $("append").textContent = "＋ Add " + p.patterns[pat].name;
+        $("pattern").value = pat;
+      }
+      function renderGrid() {
+        let el = $("grid");
+        el.replaceChildren();
+        $("keys").replaceChildren();
+        $("oct").value = oct;
+        const top = (oct + 2) * 12;
+        for (let r = 0; r < 13; r++) {
+          let k = document.createElement("div"),
+            n = top - r;
+          k.textContent = pitchName(n);
+          if (names[n % 12].includes("♯")) k.className = "black";
+          $("keys").append(k);
+        }
+        for (let n of notes()) {
+          if (n.track !== track || n.pitch > top || n.pitch < top - 12)
+            continue;
+          let b = document.createElement("div");
+          b.className = "note";
+          b.dataset.index = notes().indexOf(n);
+          b.style.cssText =
+            "--c:" +
+            colors[track] +
+            ";left:calc(" +
+            n.step * 6.25 +
+            "% + 1px);width:calc(" +
+            n.duration * 6.25 +
+            "% - 3px);top:" +
+            ((top - n.pitch) * 20 + 2) +
+            "px";
+          b.title =
+            pitchName(n.pitch) +
+            " · " +
+            n.duration +
+            (n.duration > 1 ? " steps" : " step");
+          let h = document.createElement("i");
+          h.className = "handle";
+          b.append(h);
+          el.append(b);
+        }
+      }
+      function slider(el, key, label, min, max, step, format, update) {
+        const id = "param-" + key;
+        let l = document.createElement("label");
+        l.htmlFor = id;
+        l.innerHTML =
+          '<span class="spread"><span></span><output></output></span>';
+        l.querySelector("span span").textContent = label;
+        let input = document.createElement("input");
+        input.type = "range";
+        input.id = id;
+        input.min = min;
+        input.max = max;
+        input.step = step;
+        input.value = ins()[key];
+        const out = l.querySelector("output");
+        out.value = format(ins()[key]);
+        input.oninput = () => {
+          change();
+          let i = ins();
+          i[key] = update ? update(+input.value) : +input.value;
+          input.value = i[key];
+          out.value = format(i[key]);
+          cache.delete(i);
+          if (key === "length") loopControls();
+          draw();
+          audition();
+        };
+        l.append(input);
+        el.append(l);
+      }
+      function draw() {
+        const canvas = $("scope"),
+          rect = canvas.getBoundingClientRect(),
+          w = Math.max(1, Math.round(rect.width * devicePixelRatio)),
+          h = Math.max(1, Math.round(rect.height * devicePixelRatio));
+        canvas.width = w;
+        canvas.height = h;
+        let g = canvas.getContext("2d"),
+          i = ins(),
+          a = pcm(i);
+        g.strokeStyle = "#293047";
+        g.lineWidth = 1;
+        g.beginPath();
+        for (let x = 0; x < w; x += w / 16) {
+          g.moveTo(x, 0);
+          g.lineTo(x, h);
+        }
+        for (let y of [0.25, 0.5, 0.75]) {
+          g.moveTo(0, h * y);
+          g.lineTo(w, h * y);
+        }
+        g.stroke();
+        if (i.mode === "loop") {
+          g.fillStyle = "#25aae11c";
+          g.fillRect(w * i.start, 0, w * (i.end - i.start), h);
+        }
+        g.beginPath();
+        g.strokeStyle = "#89d6f5";
+        for (let x = 0; x < w; x++) {
+          let lo = 1,
+            hi = -1;
+          for (
+            let j = Math.floor((x * a.length) / w);
+            j <
+            Math.max(
+              Math.floor((x * a.length) / w) + 1,
+              Math.floor(((x + 1) * a.length) / w),
+            );
+            j++
+          ) {
+            lo = Math.min(lo, a[j]);
+            hi = Math.max(hi, a[j]);
+          }
+          g.moveTo(x, h * (0.5 - 0.46 * hi));
+          g.lineTo(x, h * (0.5 - 0.46 * lo) + 1);
+        }
+        g.stroke();
+        if (i.mode === "loop") {
+          for (let [pos, c] of [
+            [i.start, "#89d6f5"],
+            [i.end, "#e07ab0"],
+          ]) {
+            g.fillStyle = c;
+            g.fillRect(w * pos, 0, 2 * devicePixelRatio, h);
+            g.fillRect(
+              w * pos - 3 * devicePixelRatio,
+              0,
+              7 * devicePixelRatio,
+              8 * devicePixelRatio,
+            );
+          }
+        }
+        $("duration").textContent = i.length + " ms";
+      }
+      function editor() {
+        let i = ins();
+        $("inst").replaceChildren();
+        p.instruments.forEach((v, j) => option($("inst"), j, v.name));
+        $("inst").value = p.tracks[track];
+        $("iname").value = i.name;
+        $("preset").value = "";
+        $("mode").value = i.mode;
+        $("trackNum").textContent =
+          "TRACK " + String(track + 1).padStart(2, "0");
+        $("waves").replaceChildren();
+        waves.forEach((v, j) => {
+          let b = button($("waves"), "", () => {
+            change();
+            i.wave = v;
+            cache.delete(i);
+            editor();
+            audition();
+          });
+          let s = document.createElement("strong");
+          s.textContent = ["⊓", "△", "⩘", "≋"][j];
+          b.append(s, waveNames[j]);
+          b.classList.toggle("active", v === i.wave);
+        });
+        let e = $("params");
+        e.replaceChildren();
+        slider(e, "root", "Root note", 24, 96, 1, pitchName);
+        slider(e, "volume", "Volume", 0, 100, 1, (v) => v + " %");
+        slider(e, "attack", "Attack", 0, 250, 1, (v) => v + " ms");
+        slider(e, "release", "Release", 0, 500, 1, (v) => v + " ms");
+        slider(
+          e,
+          "slide",
+          "Slide",
+          -24,
+          24,
+          1,
+          (v) => (v > 0 ? "+" : "") + v + " semitones",
+        );
+        slider(e, "length", "Sample length", 60, 1200, 5, (v) => v + " ms");
+        loopControls();
+        draw();
+      }
+      function loopControls() {
+        let l = $("loops"),
+          i = ins();
+        l.replaceChildren();
+        l.style.display = i.mode === "loop" ? "grid" : "none";
+        if (i.mode === "loop") {
+          let ms = (v) => Math.round(i.length * v) + " ms";
+          slider(l, "start", "Loop start", 0, 0.99, 0.001, ms, (v) =>
+            Math.min(v, i.end - 0.01),
+          );
+          slider(l, "end", "Loop end", 0.01, 1, 0.001, ms, (v) =>
+            Math.max(v, i.start + 0.01),
+          );
+        }
+      }
+      function render() {
+        $("title").value = p.title;
+        $("tempo").value = p.tempo;
+        $("pattern").replaceChildren();
+        p.patterns.forEach((v, j) => option($("pattern"), j, v.name));
+        $("tracks").replaceChildren();
+        p.tracks.forEach((id, j) => {
+          let b = button(
+            $("tracks"),
+            String(j + 1).padStart(2, "0") + "  " + p.instruments[id].name,
+            () => selectTrack(j),
+          );
+          b.className = "track";
+          b.style.setProperty("--c", colors[j]);
+          b.setAttribute("aria-pressed", j === track);
+        });
+        $("addTrack").disabled = p.tracks.length >= 8;
+        $("addPat").disabled = p.patterns.length >= 64;
+        $("append").disabled = p.order.length >= 256;
+        $("addInst").disabled = p.instruments.length >= 64;
+        arrange();
+        budget();
+        renderGrid();
+        editor();
+      }
+      for (let j = 0; j <= 7; j++) option($("oct"), j, j);
+      option($("preset"), "", "Presets…");
+      bank.forEach((v, j) => option($("preset"), j, v.name));
+      $("oct").onchange = (e) => {
+        oct = +e.target.value;
+        renderGrid();
+      };
+      $("pattern").onchange = (e) => {
+        stop();
+        pat = +e.target.value;
+        bar = -1;
+        render();
+      };
+      $("tempo").onchange = (e) => {
+        change();
+        p.tempo = clamp(Math.round(+e.target.value) || 112, 40, 240);
+        e.target.value = p.tempo;
+      };
+      $("title").onchange = (e) => {
+        change();
+        p.title = e.target.value.trim() || "Untitled";
+        e.target.value = p.title;
+      };
+      $("inst").onchange = (e) => {
+        change();
+        p.tracks[track] = +e.target.value;
+        selectTrack(track);
+      };
+      $("iname").onchange = (e) => {
+        change();
+        ins().name = e.target.value.trim() || "Instrument";
+        render();
+      };
+      $("preset").onchange = (e) => {
+        if (e.target.value === "") return;
+        change();
+        p.instruments[p.tracks[track]] = structuredClone(bank[+e.target.value]);
+        selectTrack(track);
+        audition();
+      };
+      $("addInst").onclick = () => {
+        change();
+        p.instruments.push(blank());
+        p.tracks[track] = p.instruments.length - 1;
+        selectTrack(track);
+      };
+      $("mode").onchange = (e) => {
+        change();
+        ins().mode = e.target.value;
+        editor();
+        audition();
+      };
+      $("addTrack").onclick = () => {
+        change();
+        p.tracks.push(0);
+        selectTrack(p.tracks.length - 1);
+      };
+      $("addPat").onclick = () => {
+        change();
+        pat = p.patterns.length;
+        p.patterns.push({
+          name: pat < 26 ? String.fromCharCode(65 + pat) : "M" + (pat + 1),
+          notes: [],
+        });
+        bar = -1;
+        render();
+      };
+      $("append").onclick = () => {
+        change();
+        p.order.push(pat);
+        bar = p.order.length - 1;
+        render();
+      };
+      $("remove").onclick = () => {
+        if (bar < 0) return message("Select a bar to remove.");
+        change();
+        p.order.splice(bar, 1);
+        bar = Math.min(bar, p.order.length - 1);
+        pat = p.order[bar];
+        render();
+      };
+      $("erase").onclick = () => {
+        erase = !erase;
+        $("erase").classList.toggle("active", erase);
+        $("erase").setAttribute("aria-pressed", erase);
+      };
+      const grid = $("grid");
+      function cell(e) {
+        let r = grid.getBoundingClientRect();
+        return [
+          clamp(Math.floor(((e.clientX - r.left) * 16) / r.width), 0, 15),
+          (oct + 2) * 12 - clamp(Math.floor((e.clientY - r.top) / 20), 0, 12),
+        ];
+      }
+      function collides(n) {
+        return notes().some(
+          (m) =>
+            m !== n &&
+            m.track === n.track &&
+            m.pitch === n.pitch &&
+            m.step < n.step + n.duration &&
+            n.step < m.step + m.duration,
+        );
+      }
+      let drag;
+      grid.oncontextmenu = (e) => e.preventDefault();
+      grid.onpointerdown = (e) => {
+        if (e.button !== 0 && e.button !== 2) return;
+        let [s, k] = cell(e),
+          b = e.target.closest(".note"),
+          n = b && notes()[+b.dataset.index];
+        change();
+        if (erase || e.button === 2) {
+          if (n) notes().splice(notes().indexOf(n), 1);
+          renderGrid();
+          budget();
+          return;
+        }
+        let fresh = !n;
+        if (fresh) {
+          n = { track, step: s, pitch: k, duration: 1 };
+          notes().push(n);
+        }
+        drag = {
+          n,
+          s,
+          k,
+          orig: { ...n },
+          resize: fresh || e.target.classList.contains("handle"),
+        };
+        grid.setPointerCapture(e.pointerId);
+        audition(false, n.pitch);
+        renderGrid();
+        budget();
+      };
+      grid.onpointermove = (e) => {
+        if (!drag) return;
+        let [s, k] = cell(e),
+          { n, orig, resize } = drag,
+          last = { ...n };
+        if (resize)
+          n.duration = clamp(orig.duration + s - drag.s, 1, 16 - n.step);
+        else {
+          n.step = clamp(orig.step + s - drag.s, 0, 16 - n.duration);
+          n.pitch = clamp(orig.pitch + k - drag.k, 12, 108);
+        }
+        if (collides(n)) Object.assign(n, last);
+        if (n.pitch !== last.pitch) audition(false, n.pitch);
+        renderGrid();
+        budget();
+      };
+      grid.onlostpointercapture = () => {
+        drag = null;
+        host.changed();
+      };
+      let marker;
+      const scope = $("scope");
+      scope.onpointerdown = (e) => {
+        if (ins().mode !== "loop") return;
+        let r = scope.getBoundingClientRect(),
+          x = (e.clientX - r.left) / r.width;
+        marker =
+          Math.abs(x - ins().start) < Math.abs(x - ins().end) ? "start" : "end";
+        scope.setPointerCapture(e.pointerId);
+        scope.onpointermove(e);
+      };
+      scope.onpointermove = (e) => {
+        if (!marker) return;
+        let r = scope.getBoundingClientRect(),
+          i = ins(),
+          x = (e.clientX - r.left) / r.width;
+        change();
+        i[marker] =
+          marker === "start"
+            ? clamp(x, 0, i.end - 0.01)
+            : clamp(x, i.start + 0.01, 1);
+        loopControls();
+        draw();
+        audition();
+      };
+      scope.onlostpointercapture = () => (marker = null);
+      $("listen").onclick = () => audition();
+      $("hold").onpointerdown = (e) => {
+        e.preventDefault();
+        e.target.setPointerCapture(e.pointerId);
+        audition(true);
+        e.target.classList.add("active");
+      };
+      function releaseHold() {
+        if (preview && ctx) keyOff(preview, ctx.currentTime);
+        $("hold").classList.remove("active");
+      }
+      $("hold").onlostpointercapture = releaseHold;
+      window.addEventListener("blur", releaseHold);
+      $("play").onclick = play;
+      $("stop").onclick = stop;
+      function download(name, data, type) {
+        if (host.vscode) return host.save(name, data);
+        let url = URL.createObjectURL(new Blob([data], { type })),
+          a = document.createElement("a");
+        a.href = url;
+        a.download = name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      }
+      $("save").onclick = () => {
+        download(
+          p.title + ".studiosnes.json",
+          JSON.stringify(p, null, 2),
+          "application/json",
+        );
+        dirty = false;
+        message("Project saved.");
+      };
+      function reset(q) {
+        stop();
+        p = q;
+        bar = 0;
+        pat = p.order[0];
+        dirty = false;
+        erase = false;
+        $("erase").classList.remove("active");
+        $("erase").setAttribute("aria-pressed", "false");
+        selectTrack(0);
+      }
+      $("new").onclick = () => {
+        if (
+          !dirty ||
+          confirm(
+            "Create a new project and lose the current changes?",
+          )
+        ) {
+          reset(project(false));
+          message("Empty project created.");
+        }
+      };
+      function validate(q) {
+        const int = (v, a, b) => Number.isInteger(v) && v >= a && v <= b,
+          num = (v, a, b) => Number.isFinite(v) && v >= a && v <= b,
+          str = (s, max) =>
+            typeof s === "string" && s.trim().length > 0 && s.length <= max,
+          arr = (v, min, max) => Array.isArray(v) && int(v.length, min, max);
+        if (
+          !q ||
+          q.format !== "StudioSNES" ||
+          q.version !== 1 ||
+          !str(q.title, 64) ||
+          !int(q.tempo, 40, 240) ||
+          !arr(q.instruments, 1, 64) ||
+          !arr(q.tracks, 1, 8) ||
+          !arr(q.patterns, 1, 64) ||
+          !arr(q.order, 1, 256)
+        )
+          return false;
+        if (
+          !q.instruments.every(
+            (i) =>
+              i &&
+              str(i.name, 40) &&
+              waves.includes(i.wave) &&
+              int(i.root, 24, 96) &&
+              int(i.volume, 0, 100) &&
+              int(i.attack, 0, 250) &&
+              int(i.release, 0, 500) &&
+              int(i.slide, -24, 24) &&
+              int(i.length, 60, 1200) &&
+              ["once", "loop"].includes(i.mode) &&
+              num(i.start, 0, 0.99) &&
+              num(i.end, 0.01, 1) &&
+              i.end - i.start >= 0.0099999,
+          )
+        )
+          return false;
+        if (
+          !q.tracks.every((i) => int(i, 0, q.instruments.length - 1)) ||
+          !q.order.every((i) => int(i, 0, q.patterns.length - 1))
+        )
+          return false;
+        return q.patterns.every((m) => {
+          if (!m || !str(m.name, 40) || !arr(m.notes, 0, 12416)) return false;
+          let slots = new Map();
+          for (let n of m.notes) {
+            if (
+              !n ||
+              !int(n.pitch, 12, 108) ||
+              !int(n.track, 0, q.tracks.length - 1) ||
+              !int(n.step, 0, 15) ||
+              !int(n.duration, 1, 16 - n.step)
+            )
+              return false;
+            let key = n.track * 128 + n.pitch,
+              mask = ((1 << n.duration) - 1) << n.step;
+            if ((slots.get(key) || 0) & mask) return false;
+            slots.set(key, (slots.get(key) || 0) | mask);
+          }
+          return true;
+        });
+      }
+      $("open").onclick = () => $("file").click();
+      $("file").onchange = async (e) => {
+        try {
+          let f = e.target.files[0];
+          if (!f) return;
+          if (f.size > 16e6) throw Error();
+          let q = JSON.parse(await f.text());
+          if (!validate(q)) throw Error();
+          if (
+            dirty &&
+            !confirm(
+              "Open this file and lose the current changes?",
+            )
+          )
+            return;
+          reset(q);
+          message("Project opened.");
+        } catch {
+          message("Unreadable project or unsupported version.");
+        } finally {
+          e.target.value = "";
+        }
+      };
+      function wav(i) {
+        let a = pcm(i),
+          buf = new ArrayBuffer(44 + 2 * a.length),
+          v = new DataView(buf),
+          tag = (k, s) =>
+            [...s].forEach((c, j) => v.setUint8(k + j, c.charCodeAt(0)));
+        tag(0, "RIFF");
+        v.setUint32(4, buf.byteLength - 8, true);
+        tag(8, "WAVE");
+        tag(12, "fmt ");
+        v.setUint32(16, 16, true);
+        v.setUint16(20, 1, true);
+        v.setUint16(22, 1, true);
+        v.setUint32(24, SR, true);
+        v.setUint32(28, SR * 2, true);
+        v.setUint16(32, 2, true);
+        v.setUint16(34, 16, true);
+        tag(36, "data");
+        v.setUint32(40, a.length * 2, true);
+        a.forEach((s, j) =>
+          v.setInt16(44 + 2 * j, Math.round(s * 32767), true),
+        );
+        return buf;
+      }
+      $("wav").onclick = () => {
+        download(ins().name + ".wav", wav(ins()), "audio/wav");
+        message("WAV sample exported.");
+      };
+      function midi(ev) {
+        let bytes = [],
+          utf = new TextEncoder(),
+          tempo = Math.round(60000000 / p.tempo);
+        function variable(v) {
+          let a = [v & 127];
+          while ((v >>= 7)) a.unshift(128 | (v & 127));
+          return a;
+        }
+        function meta(type, data) {
+          bytes.push(0, 255, type, ...variable(data.length), ...data);
+        }
+        meta(81, [tempo >> 16, (tempo >> 8) & 255, tempo & 255]);
+        meta(3, utf.encode(p.title));
+        p.tracks.forEach((id, j) => {
+          meta(32, [j]);
+          meta(4, utf.encode(p.instruments[id].name));
+          bytes.push(0, 192 + j, 0);
+        });
+
+        let list = [];
+        for (let n of ev) {
+          list.push(
+            [n.time, 1, n.track, n.pitch],
+            [n.time + n.duration, 0, n.track, n.pitch],
+          );
+        }
+        list.sort(
+          (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3],
+        );
+        let last = 0;
+        for (let [time, on, ch, key] of list) {
+          bytes.push(
+            ...variable((time - last) * 24),
+            (on ? 144 : 128) + ch,
+            key,
+            on ? 96 : 0,
+          );
+          last = time;
+        }
+        bytes.push(...variable((p.order.length * 16 - last) * 24), 255, 47, 0);
+        let l = bytes.length;
+        return Uint8Array.from(
+          [
+            77,
+            84,
+            104,
+            100,
+            0,
+            0,
+            0,
+            6,
+            0,
+            0,
+            0,
+            1,
+            0,
+            96,
+            77,
+            84,
+            114,
+            107,
+            l >>> 24,
+            (l >>> 16) & 255,
+            (l >>> 8) & 255,
+            l & 255,
+          ].concat(bytes),
+        );
+      }
+      $("midi").onclick = () => {
+        let ev = events();
+        if (peak(ev) > 7) {
+          let s = peak(ev, 7);
+          return message(
+            "Bar " +
+              (1 + Math.floor(s / 16)) +
+              ", step " +
+              (1 + (s % 16)) +
+              ": SnesCS plays at most 7 notes at once. Shorten or move a note.",
+          );
+        }
+        download(p.title + ".mid", midi(ev), "audio/midi");
+        message("MIDI arrangement exported.");
+      };
+      // The page also works on its own, in a browser. Inside the SnesCS extension for
+      // VS Code, the extension owns the .studiosnes.json file: it sends the project
+      // when the file opens or changes (undo, Git), and each edit goes back to the
+      // file, which VS Code saves with Ctrl+S. Exports are written into the game.
+      const host = (() => {
+        const api =
+          typeof acquireVsCodeApi === "function" ? acquireVsCodeApi() : null;
+        let sent = null,
+          timer = 0;
+        const text = () => JSON.stringify(p, null, 2) + "\n";
+        function send() {
+          clearTimeout(timer);
+          if (sent === null) return;
+          const now = text();
+          if (now === sent) return;
+          sent = now;
+          api.postMessage({ type: "edit", text: now });
+        }
+        function load(q, source) {
+          stop();
+          p = q;
+          track = clamp(track, 0, p.tracks.length - 1);
+          if (pat >= p.patterns.length) {
+            bar = 0;
+            pat = p.order[0];
+          } else if (p.order[bar] !== pat) bar = p.order.indexOf(pat);
+          dirty = false;
+          sent = source;
+          render();
+        }
+        if (api) {
+          document.body.classList.add("vscode");
+          window.addEventListener("message", (e) => {
+            const m = e.data;
+            if (m.type === "status") return message(m.text);
+            if (m.type !== "load" || m.text === sent) return;
+            let q = null;
+            try {
+              q = JSON.parse(m.text);
+            } catch {}
+            if (!validate(q)) {
+              sent = null;
+              message("This file is not a StudioSNES project, or its version is not supported.");
+              return api.postMessage({ type: "invalid" });
+            }
+            load(q, m.text);
+          });
+        }
+        return {
+          vscode: !!api,
+          changed() {
+            if (!api) return;
+            clearTimeout(timer);
+            timer = setTimeout(send, 150);
+          },
+          save(name, data) {
+            const bytes =
+              typeof data === "string"
+                ? new TextEncoder().encode(data)
+                : new Uint8Array(data instanceof ArrayBuffer ? data : data.buffer);
+            let binary = "";
+            for (let j = 0; j < bytes.length; j += 8192)
+              binary += String.fromCharCode(...bytes.subarray(j, j + 8192));
+            api.postMessage({ type: "export", name, data: btoa(binary) });
+          },
+          ready() {
+            if (api) api.postMessage({ type: "ready" });
+          },
+        };
+      })();
+      window.addEventListener("resize", draw);
+      render();
+      host.ready();
+    </script>
+  </body>
+</html>

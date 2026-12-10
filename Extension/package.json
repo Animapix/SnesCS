@@ -2,7 +2,7 @@
   "name": "snescs",
   "displayName": "SnesCS",
   "description": "Builds a SnesCS game and runs it in the Super NES emulator of your choice.",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "publisher": "animapix",
   "license": "MPL-2.0",
   "repository": {
@@ -38,6 +38,12 @@
   ],
   "contributes": {
     "commands": [
+      {
+        "command": "snescs.newMusic",
+        "title": "New music…",
+        "category": "SnesCS",
+        "icon": "$(music)"
+      },
       {
         "command": "snescs.play",
         "title": "Play in the emulator",
@@ -125,6 +131,18 @@
         }
       ]
     },
+    "customEditors": [
+      {
+        "viewType": "snescs.studio",
+        "displayName": "StudioSNES",
+        "selector": [
+          {
+            "filenamePattern": "*.studiosnes.json"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
     "views": {
       "snescs": [
         {
@@ -155,6 +173,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "snescs.newMusic",
+          "when": "snescs.projectOpen"
+        },
         {
           "command": "snescs.play",
           "when": "snescs.projectOpen"

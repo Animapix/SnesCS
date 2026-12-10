@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.0
+
+- **StudioSNES**: compose music and sound effects for the Super NES in VS Code. **SnesCS: New music…** creates a `.studiosnes.json` file in your game and opens it in the studio: tracks, patterns, instruments with loops, MIDI and WAV export.
+
 ## 0.2.1
 
 - **Time per frame** is much faster on busy games: about 6 seconds instead of 2 minutes for a full platformer, with the same figures.

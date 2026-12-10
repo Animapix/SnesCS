@@ -67,7 +67,7 @@ $vsixManifest = @"
 "@
 
 $types = @{ '.vsixmanifest' = 'text/xml'; '.json' = 'application/json'; '.js' = 'application/javascript';
-            '.md' = 'text/markdown'; '.svg' = 'image/svg+xml'; '.png' = 'image/png'; '.txt' = 'text/plain' }
+            '.md' = 'text/markdown'; '.svg' = 'image/svg+xml'; '.png' = 'image/png'; '.txt' = 'text/plain'; '.html' = 'text/html' }
 $extensions = @('.vsixmanifest', '.txt') + @($files | ForEach-Object { $_.Extension.ToLowerInvariant() }) | Sort-Object -Unique
 foreach ($extension in $extensions) {
     if (-not $types.ContainsKey($extension)) { throw "No content type for $extension files" }
