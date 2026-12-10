@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 'use strict';
 // "Get started": checks the tools, creates a new game, and keeps the context keys
-// that tick the walkthrough steps (snescs.dotnetReady, snescs.emulatorReady, snescs.hasPlayed).
+// that tick the walkthrough steps (snescs.dotnetReady, snescs.emulatorReady, snescs.hasPlayed,
+// snescs.errorExplained). Each step has a "done" twin in package.json, shown once its key is true,
+// and a notification congratulates the student when a step gets done during the session.
 const vscode = require('vscode');
 const childProcess = require('child_process');
 const fs = require('fs');
@@ -9,11 +11,16 @@ const os = require('os');
 const path = require('path');
 const { DOWNLOAD, REQUIRED_MAJOR, findDotnet, validateGameName } = require('./dotnet');
 const sdkVersion = require('./sdkVersion');
+const { celebration, newlyDone } = require('./progress');
 
 const WALKTHROUGH = 'animapix.snescs#start';
 const TEMPLATE_PACKAGE = 'SnesCS.Templates';
 let dotnet = null;
 let output = null;
+let extensionContext = null;
+let hasProject = () => false;
+let emulatorReady = false;
+let lastChecked = null; // the steps found done at the previous check, null before the first one
 
 function run(command, args, options = {}) {
   return new Promise((resolve, reject) => {
@@ -30,9 +37,31 @@ async function checkSetup(detectEmulator) {
   // Once .NET 10 is found it stays; only look again while it is missing.
   if (!dotnet || !dotnet.ready) dotnet = await findDotnet({ platform: process.platform, env: process.env, homedir: os.homedir() }, run);
   const emulator = detectEmulator();
+  emulatorReady = !!(emulator && !emulator.missing);
   await vscode.commands.executeCommand('setContext', 'snescs.dotnetReady', !!(dotnet && dotnet.ready));
-  await vscode.commands.executeCommand('setContext', 'snescs.emulatorReady', !!(emulator && !emulator.missing));
+  await vscode.commands.executeCommand('setContext', 'snescs.emulatorReady', emulatorReady);
+  // Congratulate only for a step done since the last check, not for what was already there.
+  const now = doneSteps();
+  if (lastChecked) for (const id of newlyDone(lastChecked, now)) if (id === 'dotnet' || id === 'emulator') celebrate(id);
+  lastChecked = now;
   return { dotnet, emulator };
+}
+
+/** Which steps of the guide are done, by step id. */
+function doneSteps() {
+  const state = key => !!(extensionContext && extensionContext.globalState.get(key, false));
+  return {
+    dotnet: !!(dotnet && dotnet.ready), emulator: emulatorReady, newGame: hasProject(),
+    play: state('snescs.hasPlayed'), error: state('snescs.errorExplained'),
+  };
+}
+
+/** The notification for a step just done, with a button to the next step of the guide. */
+function celebrate(stepId) {
+  const message = celebration(stepId, doneSteps());
+  if (!message) return;
+  vscode.window.showInformationMessage(message.text, message.button)
+    .then(choice => { if (choice) openWalkthrough(message.next); });
 }
 
 /** The dotnet command to run: the one found on the PATH or in its install folder. */
@@ -53,12 +82,28 @@ async function requireDotnet() {
   return false;
 }
 
-function openWalkthrough() {
-  return vscode.commands.executeCommand('workbench.action.openWalkthrough', WALKTHROUGH, false);
+/** Opens the Get started guide, on a given step when `stepId` is a step id. */
+function openWalkthrough(stepId) {
+  const target = typeof stepId === 'string' ? { category: WALKTHROUGH, step: `${WALKTHROUGH}#${stepId}` } : WALKTHROUGH;
+  return vscode.commands.executeCommand('workbench.action.openWalkthrough', target, false);
 }
 
-async function templateInstalled() {
-  try { await run(dotnetCommand(), ['new', 'list', 'snes']); return true; } catch { return false; }
+/**
+ * The SnesCS template lives in a template folder of the extension's own (--debug:custom-hive),
+ * not in the computer's list: a template installed by hand, outdated or registered twice,
+ * cannot break "Create a new game". Returns the hive folder, with the latest template in it.
+ */
+async function templateHive(progress) {
+  const hive = path.join(extensionContext.globalStorageUri.fsPath, 'dotnet-templates');
+  const installed = extensionContext.globalState.get('snescs.templateVersion');
+  const latest = await sdkVersion.fetchLatest();
+  // Offline, a template already in the folder is good enough.
+  if (installed && fs.existsSync(hive) && (!latest || latest === installed)) return hive;
+  progress.report({ message: 'installing the SnesCS template…' });
+  const id = latest ? `${TEMPLATE_PACKAGE}::${latest}` : TEMPLATE_PACKAGE;
+  await run(dotnetCommand(), ['new', 'install', id, '--debug:custom-hive', hive], { log: true });
+  await extensionContext.globalState.update('snescs.templateVersion', latest || 'unknown');
+  return hive;
 }
 
 /**
@@ -95,12 +140,9 @@ async function newGame(options = {}) {
 
   try {
     await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Creating ${name}` }, async progress => {
-      if (!(await templateInstalled())) {
-        progress.report({ message: 'installing the SnesCS template…' });
-        await run(dotnetCommand(), ['new', 'install', TEMPLATE_PACKAGE], { log: true });
-      }
+      const hive = await templateHive(progress);
       progress.report({ message: 'creating the files…' });
-      await run(dotnetCommand(), ['new', 'snes', '-n', name, '-o', target], { log: true });
+      await run(dotnetCommand(), ['new', 'snes', '-n', name, '-o', target, '--debug:custom-hive', hive], { log: true });
       // A template installed earlier still names its own SnesCS version: a new game starts on the latest.
       const csproj = path.join(target, `${name}.csproj`);
       const text = fs.existsSync(csproj) ? fs.readFileSync(csproj, 'utf8') : '';
@@ -109,8 +151,9 @@ async function newGame(options = {}) {
     });
   } catch (error) {
     output.appendLine(error.output || error.message);
-    const choice = await vscode.window.showErrorMessage('Creating the game failed. Check your Internet connection: the SnesCS template is downloaded from NuGet.', 'Show details');
-    if (choice) output.show();
+    // Not awaited: the command returns at once, whether or not the student clicks.
+    vscode.window.showErrorMessage('Creating the game failed. Check your Internet connection: the SnesCS template is downloaded from NuGet.', 'Show details')
+      .then(choice => { if (choice) output.show(); });
     return null;
   }
 
@@ -127,22 +170,35 @@ async function newGame(options = {}) {
 
 /** Ticks the "Run your game" step, now and in the next sessions. */
 async function markPlayed(context) {
+  const first = !context.globalState.get('snescs.hasPlayed', false);
   await context.globalState.update('snescs.hasPlayed', true);
   await vscode.commands.executeCommand('setContext', 'snescs.hasPlayed', true);
+  if (first) celebrate('play');
 }
 
-function register(context, channel, detectEmulator, onChange) {
+/** Ticks the "Understand an error" step, now and in the next sessions. */
+async function markExplained(context) {
+  const first = !context.globalState.get('snescs.errorExplained', false);
+  await context.globalState.update('snescs.errorExplained', true);
+  await vscode.commands.executeCommand('setContext', 'snescs.errorExplained', true);
+  if (first) celebrate('error');
+}
+
+function register(context, channel, detectEmulator, onChange, projectOpen) {
   output = channel;
+  extensionContext = context;
+  if (projectOpen) hasProject = projectOpen;
   const check = async () => { await checkSetup(detectEmulator); if (onChange) onChange(); };
   context.subscriptions.push(
     vscode.commands.registerCommand('snescs.newGame', newGame),
     vscode.commands.registerCommand('snescs.checkSetup', check),
-    vscode.commands.registerCommand('snescs.openWalkthrough', openWalkthrough),
+    vscode.commands.registerCommand('snescs.openWalkthrough', () => openWalkthrough()),
     // After installing .NET or an emulator, the student comes back to VS Code.
     vscode.window.onDidChangeWindowState(state => { if (state.focused) check(); }),
     vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('snescs.emulator')) check(); }),
   );
   vscode.commands.executeCommand('setContext', 'snescs.hasPlayed', context.globalState.get('snescs.hasPlayed', false));
+  vscode.commands.executeCommand('setContext', 'snescs.errorExplained', context.globalState.get('snescs.errorExplained', false));
 
   // Show the walkthrough once, the first time the extension starts.
   if (!context.globalState.get('snescs.walkthroughShown')) {
@@ -153,6 +209,6 @@ function register(context, channel, detectEmulator, onChange) {
 }
 
 /** What the last check found, for the integration test. */
-function status() { return { dotnet }; }
+function status() { return { dotnet, steps: doneSteps() }; }
 
-module.exports = { status, register, checkSetup, dotnetCommand, requireDotnet, markPlayed, newGame, openWalkthrough };
+module.exports = { status, register, checkSetup, dotnetCommand, requireDotnet, markPlayed, markExplained, newGame, openWalkthrough };

@@ -87,11 +87,16 @@ a { color: var(--vscode-textLink-foreground); }
 </style></head><body>${body}</body></html>`;
 }
 
-function register(context) {
+/** `onExplained` runs after an explanation is shown, to tick the guide step. */
+function register(context, onExplained) {
   context.subscriptions.push(
     vscode.languages.registerHoverProvider(SELECTOR, hovers),
     vscode.languages.registerCodeActionsProvider(SELECTOR, actions, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
-    vscode.commands.registerCommand('snescs.explainError', explain),
+    vscode.commands.registerCommand('snescs.explainError', async (code, message) => {
+      const shown = await explain(code, message);
+      if (shown && onExplained) await onExplained();
+      return shown;
+    }),
   );
 }
 

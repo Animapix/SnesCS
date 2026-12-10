@@ -79,9 +79,9 @@ function activate(context) {
   );
   // Once per session: a game on an older SnesCS gets an update notice in the panel.
   sdkVersion.fetchLatest().then(latest => view.setLatestSdk(latest));
-  errorHelp.register(context);
+  errorHelp.register(context, () => setup.markExplained(context));
   imagePreview.register(context, () => projects);
-  const checked = setup.register(context, output, detectEmulator, () => view.refresh());
+  const checked = setup.register(context, output, detectEmulator, () => view.refresh(), () => projects.length > 0);
   // The returned object is the extension's API, used by the integration test.
   return Promise.all([refresh(), checked]).then(() => ({ view }));
 }

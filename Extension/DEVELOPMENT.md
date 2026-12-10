@@ -39,7 +39,7 @@ Other tests in VS Code, each with an empty profile (`--user-data-dir`):
 - `test/budget`: on a game that has already been built, such as The Crossing, reads the panel gauges then checks that they follow a new report;
 - `test/export`: on the same game, exports in PAL to the folder given by `SNESCS_TEST_EXPORT` and checks that the copy is the Release ROM, with the PAL region byte;
 - `test/update`: on a game whose `.csproj` names an older SnesCS, checks the panel notice, updates the game from it and checks the `.csproj`; needs an Internet connection;
-- `test/start`: in an empty folder, checks the walkthrough on first launch, creates a game in the folder given by `SNESCS_TEST_PARENT`, then builds it.
+- `test/start`: in an empty folder, checks the walkthrough on first launch, creates a game in the folder given by `SNESCS_TEST_PARENT` with the latest SnesCS, ticks the error step, then builds the game.
 
 ## Publish on the Visual Studio Marketplace
 

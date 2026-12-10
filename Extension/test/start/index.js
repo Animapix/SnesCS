@@ -35,6 +35,16 @@ exports.run = async function () {
   console.log(`SNESCS-TEST files=${files.join(', ')}`);
   for (const file of ['FirstGame.csproj', 'Game.cs']) assert.ok(files.includes(file), `${file} missing`);
 
+  const csproj = fs.readFileSync(path.join(target, 'FirstGame.csproj'), 'utf8');
+  console.log(`SNESCS-TEST sdk=${/Include="SnesCS" Version="([^"]+)"/.exec(csproj)[1]}`);
+
+  // The guide: a step opens by its id, and explaining an error ticks the last step.
+  await vscode.commands.executeCommand('workbench.action.openWalkthrough', { category: 'animapix.snescs#start', step: 'animapix.snescs#start#play' }, false);
+  assert.strictEqual(setup.status().steps.error, false);
+  assert.ok(await vscode.commands.executeCommand('snescs.explainError', 'SNES011', 'float is not available'));
+  assert.strictEqual(setup.status().steps.error, true, 'explaining an error did not tick the step');
+  console.log(`SNESCS-TEST steps=${JSON.stringify(setup.status().steps)}`);
+
   // A second game with the same name must be refused, not overwrite the first.
   assert.strictEqual(await vscode.commands.executeCommand('snescs.newGame', { name: 'FirstGame', parent, open: false }), null);
 

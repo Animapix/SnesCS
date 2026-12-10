@@ -238,6 +238,20 @@
             },
             "completionEvents": [
               "onContext:snescs.dotnetReady"
+            ],
+            "when": "!snescs.dotnetReady"
+          },
+          {
+            "id": "dotnetDone",
+            "title": "✅ .NET 10 is installed",
+            "description": "Done! .NET 10 was found on this computer: your C# code can now become a Super NES cartridge.\nNext step: install an emulator to play it.",
+            "when": "snescs.dotnetReady",
+            "media": {
+              "image": "media/walkthrough/done.svg",
+              "altText": "A big green check mark: this step is done."
+            },
+            "completionEvents": [
+              "onContext:snescs.dotnetReady"
             ]
           },
           {
@@ -246,6 +260,20 @@
             "description": "An emulator runs your cartridge like a real console. Mesen is the most accurate, but bsnes, Snes9x and ares work too.\n[Download Mesen](https://www.mesen.ca/)\nIf your emulator is not found automatically, tell the extension where it is.\n[Choose my emulator](command:snescs.chooseEmulator)",
             "media": {
               "markdown": "media/walkthrough/emulator.md"
+            },
+            "completionEvents": [
+              "onContext:snescs.emulatorReady"
+            ],
+            "when": "!snescs.emulatorReady"
+          },
+          {
+            "id": "emulatorDone",
+            "title": "✅ Your emulator is ready",
+            "description": "Done! The extension found your Super NES emulator and will open your games in it.\nTo use another emulator later:\n[Choose my emulator](command:snescs.chooseEmulator)",
+            "when": "snescs.emulatorReady",
+            "media": {
+              "image": "media/walkthrough/done.svg",
+              "altText": "A big green check mark: this step is done."
             },
             "completionEvents": [
               "onContext:snescs.emulatorReady"
@@ -260,6 +288,20 @@
             },
             "completionEvents": [
               "onContext:snescs.projectOpen"
+            ],
+            "when": "!snescs.projectOpen"
+          },
+          {
+            "id": "newGameDone",
+            "title": "✅ Your game is open",
+            "description": "Done! This folder holds a SnesCS game. Its code starts in Game.cs: open it to read how the mushrooms move.\nNext step: run it.",
+            "when": "snescs.projectOpen",
+            "media": {
+              "image": "media/walkthrough/done.svg",
+              "altText": "A big green check mark: this step is done."
+            },
+            "completionEvents": [
+              "onContext:snescs.projectOpen"
             ]
           },
           {
@@ -268,6 +310,20 @@
             "description": "The ▷ button at the top right of the editor builds your game, then opens it in the emulator. You will also find it at the bottom left, in the status bar.\n[Play](command:snescs.play)",
             "media": {
               "markdown": "media/walkthrough/play.md"
+            },
+            "completionEvents": [
+              "onContext:snescs.hasPlayed"
+            ],
+            "when": "!snescs.hasPlayed"
+          },
+          {
+            "id": "playDone",
+            "title": "✅ Your game runs",
+            "description": "Done! Your game runs in the emulator. Each click on ▷ saves your files, builds the game again and opens it.\nChange a number in Game.cs, then play again to see the difference.\n[Play](command:snescs.play)",
+            "when": "snescs.hasPlayed",
+            "media": {
+              "image": "media/walkthrough/done.svg",
+              "altText": "A big green check mark: this step is done."
             },
             "completionEvents": [
               "onContext:snescs.hasPlayed"
@@ -281,7 +337,21 @@
               "markdown": "media/walkthrough/error.md"
             },
             "completionEvents": [
-              "onCommand:snescs.explainError"
+              "onContext:snescs.errorExplained"
+            ],
+            "when": "!snescs.errorExplained"
+          },
+          {
+            "id": "errorDone",
+            "title": "✅ You know how to read an error",
+            "description": "Done! You finished the guide. When a line is underlined, hover over it and click \"Why?\".\nThe SnesCS panel, on the left, keeps the Play button, the region and the cartridge budget at hand.\n[Open the SDK reference](https://github.com/Animapix/SnesCS/blob/main/docs/SDK.md)",
+            "when": "snescs.errorExplained",
+            "media": {
+              "image": "media/walkthrough/done.svg",
+              "altText": "A big green check mark: this step is done."
+            },
+            "completionEvents": [
+              "onContext:snescs.errorExplained"
             ]
           }
         ]

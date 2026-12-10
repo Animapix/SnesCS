@@ -384,6 +384,34 @@ test('the panel shows the update notice with its button', () => {
   assert.ok(html.includes('&quot;type&quot;:&quot;updateSdk&quot;'));
   assert.ok(!renderBody(panelState).includes('is available'), 'no notice without a newer version');
 });
+
+const { STEPS, nextStep, celebration, newlyDone } = require('../src/progress');
+
+test('the guide steps match the walkthrough, each with its done twin', () => {
+  const steps = require('../package.json').contributes.walkthroughs[0].steps;
+  assert.deepStrictEqual(steps.filter(s => !s.id.endsWith('Done')).map(s => s.id), STEPS.map(s => s.id));
+  for (const step of STEPS) {
+    const todo = steps.find(s => s.id === step.id);
+    const done = steps.find(s => s.id === `${step.id}Done`);
+    assert.ok(done, `${step.id} has no done twin`);
+    const key = todo.completionEvents[0].replace('onContext:', '');
+    assert.strictEqual(todo.when, `!${key}`);
+    assert.strictEqual(done.when, key);
+    assert.deepStrictEqual(done.completionEvents, todo.completionEvents);
+    assert.ok(done.title.startsWith('✅'), `${step.id}: the done title has no check mark`);
+    assert.ok(fs.existsSync(path.join(__dirname, '..', done.media.image)));
+  }
+});
+
+test('a step just done names the next step still to do', () => {
+  assert.deepStrictEqual(celebration('dotnet', {}), { text: '✅ .NET 10 is installed! Next step: install a Super NES emulator.', button: 'Next step', next: 'emulator' });
+  assert.strictEqual(celebration('dotnet', { emulator: true }).next, 'newGame', 'an emulator already found is skipped');
+  const last = celebration('error', { dotnet: true, emulator: true, newGame: true, play: true });
+  assert.strictEqual(last.next, null);
+  assert.match(last.text, /finished the Get started guide/);
+  assert.strictEqual(nextStep({ dotnet: true }).id, 'emulator');
+  assert.deepStrictEqual(newlyDone({ dotnet: false, emulator: true }, { dotnet: true, emulator: true }), ['dotnet']);
+});
 
 (async () => {
   for (const run of tests) await run();
