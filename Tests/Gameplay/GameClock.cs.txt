@@ -1,0 +1,69 @@
+using SuperNes;
+
+// GameClock in PAL and NTSC, checked by game-clock.lua. Results from 0x7f1000, 4 bytes each:
+// region, video frames of 3 s, logic steps, smallest and largest steps per frame, distance moved,
+// steps after a missed frame, missed frames, regional steps. 0x7f0010 marks the start (1) and end (2)
+// of the 3 seconds for the emulator's frame count. 0x7f0002 becomes 1 when everything is written.
+static class Game
+{
+    static int address = 0x7f1000;
+
+    static void Put(int value)
+    {
+        Bus.Write8(address, value);
+        Bus.Write8(address + 1, value >> 8);
+        Bus.Write8(address + 2, value >> 16);
+        Bus.Write8(address + 3, value >> 24);
+        address += 4;
+    }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Bus.Write8(0x7f0002, 0);
+        GameClock.SetMode(ClockMode.RealTime);
+        GameClock.Wait();
+
+        // Three seconds of game: logic steps, and a 1 pixel per frame speed at 60 Hz in subpixels.
+        int duration = GameClock.FramesFor(3000);
+        int start = GameClock.Frames;
+        int steps = 0, fewest = 99, most = 0, position = 0;
+        int speed = GameClock.PerFrame(256);
+        Bus.Write8(0x7f0010, 1);
+        while (GameClock.Frames - start < duration)
+        {
+            int now = GameClock.Wait();
+            steps += now;
+            if (now < fewest) fewest = now;
+            if (now > most) most = now;
+            position += speed;
+        }
+        Bus.Write8(0x7f0010, 2);
+
+        // A frame whose work lasts too long and ends during the display of the next frame:
+        // the next Wait catches up one frame.
+        SnesConsole.WaitForFrame();
+        while ((Bus.Read8(Registers.HVBJOY) & 0x80) != 0) { }
+        int late = GameClock.Wait();
+        int lateFrames = GameClock.LateFrames;
+
+        GameClock.SetMode(ClockMode.Regional);
+        int regional = GameClock.Wait() + GameClock.Wait() * 10;
+
+        Put(GameClock.IsPal ? 1 : 0);
+        Put(duration);
+        Put(steps);
+        Put(fewest);
+        Put(most);
+        Put(position);
+        Put(late);
+        Put(lateFrames);
+        Put(regional);
+        Put(GameClock.FramesFor(1000));
+        Put(GameClock.PerFrame(-256));
+        Put(GameClock.PerFrame(384));
+        Bus.Write8(0x7f0002, 1);
+        Bus.Write8(0x7f0000, 1);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

@@ -12,7 +12,7 @@ Public types belong to the `SuperNes` namespace. Coordinates and sizes are in pi
 | Geometry and spatial selection | [Camera2D](#camera2d), [Subpixel](#subpixel), [GameMath](#gamemath), [Collision](#collision), [CollisionGrid](#collisiongrid), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
 | Slot management | [IndexPool](#indexpool) |
 | Pseudo-random numbers | [GameRandom](#gamerandom) |
-| Timing | [FrameCadence](#framecadence) |
+| Timing | [GameClock](#gameclock), [FrameCadence](#framecadence) |
 | Audio | [Audio](#audio), [Music](#music) |
 | Hardware | [Hardware ownership](#hardware-ownership), [Bus](#bus), [Dma](#dma), [Sdd1](#sdd1), [Spc7110](#spc7110), [Registers](#registers) |
 | Compilation and execution | [Resources](#resources), [Attributes](#attributes), [Compilation](#compilation), [Memory](#memory), [Debugging in Mesen](#debugging-in-mesen) |
@@ -27,7 +27,7 @@ Public types belong to the `SuperNes` namespace. Coordinates and sizes are in pi
 
 ### Budget of a PAL frame
 
-At 50 frames per second, the loop has about 20 ms between two vertical blanks. Calling `WaitForFrame()` once per iteration keeps the game in sync with the video. If the loop arrives after the next vertical blank, the console may show the same image twice.
+At 50 frames per second, the loop has about 20 ms between two vertical blanks. Calling `WaitForFrame()` once per iteration keeps the game in sync with the video. If the loop arrives after the next vertical blank, the console may show the same image twice. To keep the same durations in PAL and NTSC, or to catch up a missed frame, see [GameClock](#gameclock).
 
 Load graphics while the screen is still black at startup. To animate a sprite already loaded with `Graphics.LoadSheet`, change its frame number with `SpriteImage.Draw`. The sheet stays in VRAM. During play, keep the start of VBlank for the operations that access VRAM, such as `Tilemap.SetTile`, or prepare tile and palette copies at any time with the [transfer queue](#transfer-queue). Movement logic and terrain reads from ROM can continue while the picture is drawn.
 
@@ -616,6 +616,35 @@ bulletY = Subpixel.Add(bulletY, bulletSpeedY);
 Measured in Mesen PAL, call included: `Angle` 0.16 ms for a short vector, 0.47 ms for a vector of several million; `Distance` 0.21 and 0.57 ms; `VelocityX` or `VelocityY` 0.15 ms; `Sqrt` 0.29 ms for 200 and 0.78 ms for `int.MaxValue`. In a copy of Mushroom Quest where eight enemies call `Angle`, `Distance`, `VelocityX` and `VelocityY` every frame, the average frame goes from 4.82 to 11.79 ms and the worst from 8.72 to 15.77 ms, with the loop: about 0.9 ms per enemy. Aim when an enemy fires or every few frames rather than every frame.
 
 The routines are 65816 code, 744 bytes for the four of them, emitted only in games that call `GameMath`. `Angle` adds a 129-byte arc tangent table, `Distance` a 129-byte table, and the speeds use the 512-byte sine table shared with Mode 7 and raster waves. [Test](../Tests/Gameplay/GameMath.cs.txt)
+
+## GameClock
+
+A PAL console shows 50 frames per second, an NTSC console 60. A game that moves its hero by one pixel per frame therefore runs 17 % slower in PAL, and a 3-second timer counted in frames lasts 3.6 seconds. This was the case of most games of the time. `GameClock` lets a game keep that behavior or give the same durations on both consoles.
+
+```csharp
+GameClock.SetMode(ClockMode.RealTime);   // 60 logic steps per second, PAL or NTSC
+while (true)
+{
+    int steps = GameClock.Wait();          // replaces SnesConsole.WaitForFrame()
+    for (int i = 0; i < steps; i++) Logic();   // movement, timers, animations: tuned for 60 Hz
+    Draw();
+}
+```
+
+| Call | Result |
+|---|---|
+| `int Wait()` | Waits for the next frame like `SnesConsole.WaitForFrame` and returns the logic steps to run. `ClockMode.Regional` (default): 1 per frame. `ClockMode.RealTime`: 1 per frame in NTSC; in PAL, 1 per frame and 2 one frame in five, that is 60 per second. |
+| `void SetMode(int clockMode)` | `ClockMode.Regional` or `ClockMode.RealTime`. |
+| `bool IsPal`, `int FramesPerSecond` | Region of the console, read from the PPU at the first use, whatever the region of the ROM. |
+| `int FramesFor(int milliseconds)` | Video frames that last this time on this console, rounded: 150 for 3,000 ms in PAL, 180 in NTSC. |
+| `int PerFrame(int perFrameAt60Hz)` | A speed set for 60 Hz converted to this console: unchanged in NTSC, × 6 / 5 rounded in PAL. For a game that keeps one update per frame and wants smooth motion: the steps of `RealTime` give the exact logic but move twice one frame in five in PAL. |
+| `int Frames`, `int LateFrames` | Frames since the first `Wait`, missed frames included, and the number of missed frames. |
+
+**Missed frame.** When the game's work lasts longer than one frame, `Wait` sees that a vertical blank began while the game was still working and returns one more step: the game keeps its pace. Only one frame is caught up: after a longer pause, such as a loading, the game resumes where it stopped instead of jumping forward. For this, `Wait` sets the vertical timer to line 225 and reads its TIMEUP flag ($4211), which stays set until read. The RDNMI flag would not do: the console also clears it at the end of the vertical blank, and a frame that ends during the display would go unnoticed. The CPU keeps interrupts masked, so the timer only raises the flag. `Wait` writes $4200 (NMITIMEN) with automatic controller reading on; a game that uses the IRQ timer or reads $4211 itself must not use `GameClock.Wait`.
+
+**Measured in Mesen** on the [test](../Tests/Gameplay/GameClock.cs.txt), in RealTime mode over 3 seconds: 180 logic steps in both regions, 150 video frames in PAL and 180 in NTSC as counted by the emulator, 1 or 2 steps per frame in PAL and never 0. A speed of `PerFrame(256)` moves 180.00 pixels in NTSC and 179.88 in PAL: no visible drift. After a frame whose work ends during the display of the next frame, `Wait` returns 2 steps and `LateFrames` counts 1.
+
+**Cost** in PAL: `Wait` takes 0.25 ms more than `WaitForFrame`, in vertical blank; `PerFrame` 0.44 ms and `FramesFor` 1.07 ms, to compute once at load time rather than each frame. In a copy of Mushroom Quest whose main loop calls `GameClock.Wait`, the average frame goes from 4.82 to 4.97 ms, for 546 bytes of code and 24 bytes of variables. A game that does not use `GameClock` is unchanged.
 
 ## CollisionGrid
 

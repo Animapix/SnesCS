@@ -23,7 +23,7 @@ if (-not $filter -and -not $Serial) {
     # Full run: each section runs in its own copy of this script, with its own work folder,
     # several at a time. The longest sections start first.
     $names = @([regex]::Matches([IO.File]::ReadAllText($PSCommandPath), "(?m)^\s+Section '([^']+)'") | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
-    $longest = 'ldtk','gameplay','sram','audio','input','mode7','sprites','screen-fade','raster-effect','ownership','game-math','text','color-math','diagnostics','players'
+    $longest = 'ldtk','gameplay','sram','audio','input','mode7','sprites','screen-fade','raster-effect','ownership','game-math','game-clock','text','color-math','diagnostics','players'
     $names = @($longest | Where-Object { $names -contains $_ }) + @($names | Where-Object { $longest -notcontains $_ })
     $limit = [Math]::Max(2, [Math]::Min(16, [Environment]::ProcessorCount / 2))
     $logs = Join-Path ([IO.Path]::GetTempPath()) ("SnesCS logs " + [guid]::NewGuid())
@@ -300,6 +300,16 @@ try {
         if ($LASTEXITCODE) { throw 'Multi-bank game math build failed' }
         Test-Rom 'game-math.lua'
         Write-Host 'GameMath: angle, distance, square root and speeds compared with exact references in 256 directions, at four scales and at the bounds, single and multi-bank.'
+    }
+    Section 'game-clock' {
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/GameClock.cs.txt"))
+        Copy-Item "$PSScriptRoot/Gameplay/game-clock.lua" .
+        foreach ($region in 'NTSC', 'PAL') {
+            & $dotnet build SnesGame.csproj -p:SnesRegion=$region -nodeReuse:false --nologo
+            if ($LASTEXITCODE) { throw "GameClock $region build failed" }
+            Test-Rom 'game-clock.lua'
+        }
+        Write-Host 'GameClock: 3 seconds last 180 logic steps in PAL and NTSC, missed frame caught up once, speeds converted for 50 Hz.'
     }
     Section 'input' {
         [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Gameplay/ButtonRepeat.cs.txt"))
