@@ -5,8 +5,13 @@ using System.Text;
 // ARAM image loaded at $0200. SPC700 driver, DSP directory at $0300, data at $0700.
 static class AudioCompiler
 {
-    public static byte[] Build(string project, string sdk, IReadOnlyList<string> files, bool groupMixer, bool switchable, HashSet<int> samplesInBank, out string budget)
+    // The echo buffer ends below the IPL window at $FFC0. Its start is page-aligned and its length
+    // a multiple of 2 KB, so up to 192 bytes stay unused before $FFC0.
+    public static int EchoStart(int steps) => steps == 0 ? 0xffc0 : (0xffc0 - 2048 * steps) & 0xff00;
+
+    public static byte[] Build(string project, string sdk, IReadOnlyList<string> files, bool groupMixer, bool switchable, HashSet<int> samplesInBank, int echoSteps, out string budget)
     {
+        int top = EchoStart(echoSteps);
         byte[] image=new byte[0x500];
         string source = ProjectFiles.CustomAudioDriver(project) ?? Path.Combine(sdk, "Native", switchable ? (groupMixer ? "driver-banks-mixer.spc" : "driver-banks.spc") : groupMixer ? "driver-mixer.spc" : "driver.spc");
         byte[] driver=Asar.Assembler(sdk,source);
@@ -37,15 +42,17 @@ static class AudioCompiler
         // Count allocated regions, including padding in the driver's first page.
         int driverRegion = image.Length - 1024;
         int samples = checked((int)output.Length - image.Length);
-        int free = 0xffc0 - (0x0200 + (int)output.Length);
+        int free = top - (0x0200 + (int)output.Length);
+        string echo = echoSteps == 0 ? "SDK echo buffer 0" : $"SDK echo buffer {2048 * echoSteps} for {16 * echoSteps} ms, alignment {0xffc0 - top - 2048 * echoSteps}";
         budget = $"Audio RAM: {65536 - free}/65536 bytes allocated, {free} free " +
             $"(driver region {driverRegion}, DSP directory 1024, BRR {samples}, " +
-            "SDK echo buffer 0, low memory and IPL window 576).";
+            $"{echo}, low memory and IPL window 576).";
         return output.ToArray();
         void Append(int index,byte[] brr,int loopOffset=0)
         {
             int addr=checked((int)output.Length+0x200);
-            if(addr+brr.Length>0xffc0) throw new InvalidDataException($"Audio RAM: {brr.Length} BRR bytes required, {0xffc0-addr} available (over by {addr+brr.Length-0xffc0} bytes).");
+            if(addr+brr.Length>top) throw new InvalidDataException($"Audio RAM: {brr.Length} BRR bytes required, {top-addr} available (over by {addr+brr.Length-top} bytes)." +
+                (echoSteps == 0 ? "" : $" The {16 * echoSteps} ms echo reserves {0xffc0 - top} bytes: shorten it in Audio.EnableEcho or remove samples."));
             output.Position=0x100+4*index;
             output.WriteByte((byte)addr);output.WriteByte((byte)(addr>>8));
             int loopAddress=addr+loopOffset;

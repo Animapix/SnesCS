@@ -1,0 +1,18 @@
+using SuperNes;
+
+// Markers on $7f0000: 1 after Initialize, 2 after EnableEcho, 3 after the sound starts.
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Audio.Initialize();
+        Bus.Write8(0x7f0000, 1);
+        Audio.EnableEcho(64);
+        Bus.Write8(0x7f0000, 2);
+        Audio.SetEcho(90, 100, 128);
+        Audio.Play("Sounds/impact.wav");
+        Bus.Write8(0x7f0000, 3);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

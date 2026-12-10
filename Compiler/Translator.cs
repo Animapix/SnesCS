@@ -36,6 +36,8 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     /// <summary>Low WRAM address of the transfer queue of Video.QueueVram, if the game uses it:
     /// an 8-byte header cleared at startup, then 16 entries of 8 bytes.</summary>
     public int? TransferQueue { get; private set; }
+    /// <summary>Echo delay reserved in audio RAM, in steps of 16 ms and 2 KB: the longest constant passed to Audio.EnableEcho.</summary>
+    public int EchoSteps { get; private set; }
     readonly List<int> clearedStatics = [];
     int ReserveTransferQueue()
     {
@@ -1075,6 +1077,16 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         }
         if (target.DeclaringType == typeof(object) && target.IsConstructor && opcode == "call")
         { Code("pla|pla"); return; }
+        if (target.DeclaringType?.FullName == "SuperNes.Audio" && target.Name == "EnableEcho")
+        {
+            // The delay sets the size of the echo buffer, reserved in audio RAM by the build.
+            if (waiting.Count == 0 || !waiting[^1].Literal || waiting[^1].Value is < 1 or > 240)
+                throw new ProfileException(ProfileCodes.Other,
+                    "Audio.EnableEcho needs a constant delay from 1 to 240 ms: the build reserves its memory in the audio RAM.");
+            EchoSteps = Math.Max(EchoSteps, (waiting[^1].Value + 15) / 16);
+        }
+        if (target.DeclaringType?.FullName == "SuperNes.Audio" && target.Name == "EchoPage")
+        { Code("pea $0000|pea audio_echo_page"); return; }
         if (target.DeclaringType is { IsArray: true } array && array.GetArrayRank() == 2)
         {
             TypeCheck(array);

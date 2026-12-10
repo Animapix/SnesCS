@@ -120,7 +120,7 @@ try
                 byte[] audio;
                 try
                 {
-                    audio = AudioCompiler.Build(project, args[1], assets.WaveFiles, mixer, switchable, ids, out string budget);
+                    audio = AudioCompiler.Build(project, args[1], assets.WaveFiles, mixer, switchable, ids, translator.EchoSteps, out string budget);
                     budgets.Add(name == null ? budget : $"{name}: {budget}");
                 }
                 catch (InvalidDataException ex) when (name != null)
@@ -146,6 +146,7 @@ try
             rom.Label("audio_block_table");
             rom.Data(tables.ToArray());
         }
+        if (translator.EchoSteps > 0) rom.Define("audio_echo_page", AudioCompiler.EchoStart(translator.EchoSteps) >> 8);
         foreach (var file in ProjectFiles.FilesIn(project, "*.asm", "Assembly"))
         {
             try { rom.Emit(File.ReadAllText(file)); }

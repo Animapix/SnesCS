@@ -168,6 +168,65 @@ public static class Audio
         WritePanRegister(v + 1, pan <= -128 ? 0 : ChannelVolume(volume, -pan));
     }
 
+    /// <summary>Turns on the hardware echo, the reverberation of caves and halls, on all voices. The build reserves
+    /// 2 KB of audio RAM per 16 ms of delay, at the top: the samples must fit below. Call it while the game loads,
+    /// after Initialize and after each LoadBank: it waits up to half a second for the echo memory to be cleared.</summary>
+    /// <param name="milliseconds">Delay between the sound and its echo, a constant from 1 to 240, rounded up to a multiple of 16.</param>
+    public static void EnableEcho(int milliseconds)
+    {
+        int steps = (milliseconds + 15) >> 4;
+        // Echo writes off and silent while the length changes. The DSP takes the new length when the
+        // current pass ends: at most 240 ms.
+        DisableEcho();
+        WriteRegister(0x6d, EchoPage());
+        WriteRegister(0x7d, steps);
+        // FIR filter: the echo keeps its sound, without filtering.
+        WriteRegister(0x0f, 127);
+        for (int tap = 0x1f; tap <= 0x7f; tap += 0x10) WriteRegister(tap, 0);
+        WaitAudio(26);
+        // Echo writes on, with no input: the DSP fills the buffer with silence in one pass.
+        WriteRegister(0x6c, 0x00);
+        WaitAudio(((steps * 16) + 9) / 10 + 2);
+        SetEcho(40);
+    }
+
+    /// <summary>Changes the echo during the game, once EnableEcho has reserved it.</summary>
+    /// <param name="volume">Volume of the echo, from 0 (none) to 127.</param>
+    /// <param name="feedback">Part of the echo sent back into it, from 0 (a single repeat) to 127 (repeats that fade slowly).</param>
+    /// <param name="voiceMask">One bit per voice that goes into the echo. 255, the default, takes all eight voices.</param>
+    public static void SetEcho(int volume, int feedback = 64, int voiceMask = 255)
+    {
+        WriteRegister(0x0d, EchoLevel(feedback));
+        WriteRegister(0x4d, voiceMask & 255);
+        WriteRegister(0x2c, EchoLevel(volume));
+        WriteRegister(0x3c, EchoLevel(volume));
+    }
+
+    static int EchoLevel(int value) => value < 0 ? 0 : value > 127 ? 127 : value;
+
+    /// <summary>Turns the echo off. The reserved audio RAM stays reserved.</summary>
+    public static void DisableEcho()
+    {
+        WriteRegister(0x2c, 0); WriteRegister(0x3c, 0);
+        WriteRegister(0x4d, 0); WriteRegister(0x0d, 0);
+        WriteRegister(0x6c, 0x20);
+    }
+
+    // The first page of the echo buffer in audio RAM, set by the build.
+    static int EchoPage() => throw new System.PlatformNotSupportedException();
+
+    // The driver counts at 100 Hz on output port 2.
+    static void WaitAudio(int ticks)
+    {
+        int last = Bus.Read8(0x2142), left = ticks;
+        while (left > 0)
+        {
+            int now = Bus.Read8(0x2142);
+            left -= (now - last) & 255;
+            last = now;
+        }
+    }
+
     /// <summary>Sends key-off to a single voice.</summary>
     /// <param name="voice">DSP voice from 0 to 7.</param>
     public static void StopVoice(int voice) => StopVoices(1 << (voice & 7));

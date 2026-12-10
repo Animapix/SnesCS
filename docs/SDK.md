@@ -862,9 +862,29 @@ A cadence spreads work over several game updates. It starts at phase zero and on
 
 ### Audio RAM budget at compile time
 
-When the ROM installs the audio driver, the `Audio RAM:` line of `dotnet build` gives the bytes allocated out of 65,536 and the bytes still available for samples. The count includes the region reserved for the driver (alignment and optional mixer included), the 1,024 bytes of the DSP directory, the BRR-compressed samples (built-in instrument included), and the 576 bytes reserved at the bottom of memory and in the IPL window. The SDK currently reserves no echo buffer. MIDI sequences are read from ROM. Reservations made by custom audio code are not analyzed.
+When the ROM installs the audio driver, the `Audio RAM:` line of `dotnet build` gives the bytes allocated out of 65,536 and the bytes still available for samples. The count includes the region reserved for the driver (alignment and optional mixer included), the 1,024 bytes of the DSP directory, the BRR-compressed samples (built-in instrument included), and the 576 bytes reserved at the bottom of memory and in the IPL window. With [the echo](#echo), the count also includes its buffer at the top of memory. MIDI sequences are read from ROM. Reservations made by custom audio code are not analyzed.
 
 If a sample no longer fits in the bank, the diagnostic names the file. At placement time, it gives the required BRR size, the room still available and the overflow in bytes.
+
+### Echo
+
+The S-DSP has a hardware echo: each voice can be heard again a little later, softer, as in a cave or a hall.
+
+```csharp
+Audio.Initialize();
+Audio.EnableEcho(64);          // 64 ms between the sound and its echo
+Audio.SetEcho(60, 80);         // volume 60, feedback 80, all voices
+Audio.SetEcho(60, 80, 0x80);   // only voice 7, the sound effect voice
+Audio.DisableEcho();
+```
+
+| Call | Behavior |
+|---|---|
+| `EnableEcho(milliseconds)` | Turns the echo on for all voices, with volume 40 and feedback 64. The delay is a constant from 1 to 240 ms, rounded up to a multiple of 16 ms. The call waits about 0.35 s at 64 ms, 0.55 s at 240 ms, while the echo memory is cleared: call it while the game loads, after `Initialize`, and again after each `LoadBank`. |
+| `SetEcho(volume, feedback = 64, voiceMask = 255)` | Changes the echo during the game. `volume` and `feedback` go from 0 to 127; a high feedback makes repeats that fade slowly. Bit n of `voiceMask` sends voice n into the echo. |
+| `DisableEcho()` | Turns the echo off. The memory stays reserved. |
+
+The echo needs 2 KB of audio RAM per 16 ms of delay: 8 KB at 64 ms, 30 KB at 240 ms. The build reads the delay of every `EnableEcho` call, reserves the longest one at the top of the audio RAM and places the samples below. A delay that is not a constant stops the build with `SNES002`. The `Audio RAM:` line shows the reservation, for example `SDK echo buffer 8192 for 64 ms, alignment 192`; if the samples no longer fit, the diagnostic gives the overflow and the size of the echo. Measured in Mesen PAL, `SetEcho` takes 0.53 ms and `DisableEcho` 0.50 ms. A game that does not call `EnableEcho` keeps the whole audio RAM for its samples.
 
 ### Audio banks per scene
 

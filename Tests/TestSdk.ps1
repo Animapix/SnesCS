@@ -580,6 +580,22 @@ try {
         $numbers = $report[0].Matches[0].Groups
         if ([int]$numbers[1].Value + [int]$numbers[2].Value -ne 65536) { throw 'Incorrect audio RAM total' }
         Test-Rom 'group-volume.lua'
+        # Echo: 64 ms reserve 8 KB at the top of the audio RAM, cleared before use, samples untouched.
+        [IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$PSScriptRoot/Audio/Echo.cs.txt"))
+        Copy-Item "$PSScriptRoot/Audio/echo.lua" .
+        $echoBuild = & $dotnet build SnesGame.csproj -nodeReuse:false --nologo
+        if ($LASTEXITCODE) { throw ($echoBuild -join [Environment]::NewLine) }
+        $echoReport = @($echoBuild | Select-String 'Audio RAM: (\d+)/65536 bytes allocated, (\d+) free .*SDK echo buffer 8192 for 64 ms, alignment 192')
+        if ($echoReport.Count -ne 1) { throw "Expected the echo in the audio RAM budget.`n$($echoBuild -join "`n")" }
+        $numbers = $echoReport[0].Matches[0].Groups
+        if ([int]$numbers[1].Value + [int]$numbers[2].Value -ne 65536) { throw 'Incorrect audio RAM total with echo' }
+        Test-Rom 'echo.lua'
+        # The delay sizes the reserved memory: it must be a constant.
+        [IO.File]::WriteAllText("$project/Game.cs", "using SuperNes;`nclass Game`n{`n    static void Main() { Audio.Initialize(); int delay = Bus.Read8(0); Audio.EnableEcho(delay); }`n}`n")
+        $diagnostic = & $dotnet build SnesGame.csproj -nodeReuse:false --nologo
+        if ($LASTEXITCODE -eq 0 -or ($diagnostic -join ' ') -notmatch 'Game\.cs\(4,\d+\): error SNES002: Audio\.EnableEcho needs a constant delay from 1 to 240 ms') {
+            throw "Expected diagnostic SNES002 on line 4 of Game.cs.`n$($diagnostic -join "`n")"
+        }
         foreach ($room in 'A','B') {
             Copy-Item "$PSScriptRoot/Audio/scene-$($room.ToLowerInvariant()).wav" "Sounds/$room.wav"
             Copy-Item "$PSScriptRoot/Audio/Chord.mid" "Sounds/$room.mid"
