@@ -45,16 +45,6 @@ exports.run = async function () {
   assert.strictEqual(setup.status().steps.error, true, 'explaining an error did not tick the step');
   console.log(`SNESCS-TEST steps=${JSON.stringify(setup.status().steps)}`);
 
-  // The snippets are known to VS Code for C# files.
-  const document = await vscode.workspace.openTextDocument(path.join(target, 'Game.cs'));
-  const editor = await vscode.window.showTextDocument(document);
-  editor.selection = new vscode.Selection(document.lineCount - 1, 0, document.lineCount - 1, 0);
-  await vscode.commands.executeCommand('editor.action.insertSnippet', { langId: 'csharp', name: 'Collision between two sprites' });
-  const inserted = document.getText().includes('Collision.RectanglesOverlap(x, y, 32, 32, enemyX, enemyY, 32, 32)');
-  console.log(`SNESCS-TEST snippet=${inserted} language=${document.languageId}`);
-  assert.ok(inserted, 'the collision snippet was not inserted');
-  await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
-
   // A second game with the same name must be refused, not overwrite the first.
   assert.strictEqual(await vscode.commands.executeCommand('snescs.newGame', { name: 'FirstGame', parent, open: false }), null);
 

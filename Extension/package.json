@@ -338,7 +338,7 @@
           {
             "id": "playDone",
             "title": "Your game runs",
-            "description": "Done! Your game runs in the emulator. Each click on ▷ saves your files, builds the game again and opens it.\nChange a number in Game.cs, then play again to see the difference.\nTo add code, type **snes** in a C# file: a list of ready-made pieces appears, such as a sprite, a button, a collision or a sound.\n[Play](command:snescs.play)",
+            "description": "Done! Your game runs in the emulator. Each click on ▷ saves your files, builds the game again and opens it.\nChange a number in Game.cs, then play again to see the difference.\n[Play](command:snescs.play)",
             "when": "snescs.hasPlayed",
             "media": {
               "image": "media/walkthrough/done.svg",
@@ -374,12 +374,6 @@
             ]
           }
         ]
-      }
-    ],
-    "snippets": [
-      {
-        "language": "csharp",
-        "path": "./snippets/csharp.json"
       }
     ]
   }

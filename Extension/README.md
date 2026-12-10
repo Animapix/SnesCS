@@ -58,32 +58,6 @@ Example for RetroArch with the Snes9x core, in `settings.json`:
 "snescs.emulator.arguments": ["-L", "cores/snes9x_libretro.dll", "${rom}"]
 ```
 
-## Write code faster
-
-Type **snes** in a C# file: VS Code lists ready-made pieces of code for a first game. Pick one with Enter, then press Tab to go from one value to change to the next.
-
-| Type | To get |
-|---|---|
-| `snes-game` | A whole Game.cs: load a sprite, then move it with the controller, 50 times a second. |
-| `snes-loop` | The game loop: wait for the next picture, read the controller, update the game. |
-| `snes-sprite-load` | Loads a PNG as a sprite, before the game loop. The game stops if the picture cannot be loaded. |
-| `snes-sprite-draw` | Shows the loaded sprite at a position, in the game loop. Each sprite on screen needs its own slot, from 0 to 127. |
-| `snes-move` | Moves a position with the arrows of the controller. |
-| `snes-screen-limit` | Keeps a sprite inside the 256 × 224 screen. Give the size of the sprite. |
-| `snes-button` | Does something as long as a button is held. |
-| `snes-button-pressed` | Does something once when a button is pressed, not on every frame while it is held. Needs a Controller. |
-| `snes-collision` | Tests whether two rectangles touch: x, y of the top-left corner, then width and height. |
-| `snes-text` | Loads a font and writes text on screen, before the game loop. The font is a PNG of 96 characters of 8 × 8 pixels, in ASCII order from the space. |
-| `snes-score` | Writes a number, like a score, with the font loaded by snes-text. In the game loop, right after SnesConsole.WaitForFrame(). |
-| `snes-sound` | Plays a WAV file of the project. Call Audio.Initialize() once before the game loop. |
-| `snes-sound-init` | Starts the sound chip, once, before the game loop. |
-| `snes-random` | Draws a random number. Create the GameRandom once, before the game loop. |
-| `snes-animation` | Loads a sheet of frames and an animation that loops over them, before the game loop. |
-| `snes-animation-draw` | Moves the animation one frame forward and draws it, in the game loop. |
-| `snes-class` | A class for a thing of the game, with its position and an Update to call once per frame. |
-
-The pictures and sounds they name by default (`mushroom.png`, `font.png`, `hero.png`, `Sounds/jump.wav`) are examples: replace them with the files of your game.
-
 ## Understand errors
 
 A line the Super NES cannot run is underlined with its code, from `SNES010` to `SNES018`. Hover over it to read a summary, or click the **Why this error?** light bulb to open the full explanation with an example of how to fix it.
