@@ -2,7 +2,7 @@ param([string]$ProjectFile)
 $ErrorActionPreference = 'Stop'
 # Each Tiled feature outside the imported subset must stop the build with its own reason.
 function Expect-Refusal([string]$Key, [string]$Message) {
-    [IO.File]::WriteAllText((Join-Path $PWD 'Game.cs'), "using SuperNes; static class Game { static void Main() { new LdtkLayer(`"$Key`").Draw(); } }")
+    [IO.File]::WriteAllText((Join-Path $PWD 'Game.cs'), "using SuperNes; static class Game { static void Main() { new TiledLayer(`"$Key`").Draw(); } }")
     $output = & dotnet build $ProjectFile --nologo
     if ($LASTEXITCODE -eq 0 -or !(($output -join "`n").Contains("${Key}: $Message"))) {
         throw "Expected the Tiled diagnostic: ${Key}: $Message`n$output"

@@ -37,17 +37,42 @@ static class Game
         Bus.Write8(0x7f0002, step);
     }
 
+    // The same checks through TiledLayer, the class games use for Tiled maps.
+    static void Same(TiledLayer layer, int check)
+    {
+        if (layer.Rows != 3 || layer.Columns != 6 || layer.TileSize != 16) Fail(check);
+        for (int row = -1; row <= 3; row++)
+            for (int column = -1; column <= 6; column++)
+            {
+                bool inside = row >= 0 && row < 3 && column >= 0 && column < 6;
+                int tile = inside ? Room[row * 6 + column] : 0;
+                if (layer.GetTile(row, column) != tile) Fail(check + 1);
+                if (layer.HasTag(row, column, "Solid") != (tile == 271)) Fail(check + 2);
+                if (layer.HasTag(row, column, "PassThrough") != (tile == 4)) Fail(check + 3);
+                if (layer.HasTag(row, column, "Speed")) Fail(check + 4);
+            }
+    }
+
+    static void Show(TiledLayer layer, int step)
+    {
+        SnesConsole.WaitForFrame();
+        Video.ForceBlank();
+        if (!layer.Draw()) Fail(40 + step);
+        Bus.Write8(0x7f0002, step);
+    }
+
     static void Main()
     {
         SnesConsole.InitializeBlank();
         Bus.Write8(0x7f0001, 0);
         Bus.Write8(0x7f0002, 0);
         var ldtk = new LdtkLayer("TiledCompare.ldtk#Room/Ground");
-        var tiled = new LdtkLayer("TiledCompare.tmj#Ground");
-        var base64 = new LdtkLayer("TiledCompare.tmj#GroundBase64");
+        var tiled = new TiledLayer("TiledCompare.tmj#Ground");
+        var base64 = new TiledLayer("TiledCompare.tmj#GroundBase64");
         Same(ldtk, 10);
         Same(tiled, 20);
         Same(base64, 30);
+        if (tiled.Map == null) Fail(35);
         Show(ldtk, 1);
         Show(tiled, 2);
         Show(base64, 3);

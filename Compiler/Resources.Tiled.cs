@@ -2,7 +2,7 @@
 using System.Text.Json;
 
 // Optional Tiled import. Reads one tile layer of a finite orthogonal map saved as JSON (.tmj) and packs it with the
-// LDtk layer packer, so LdtkLayer opens it unchanged. Anything outside this subset stops the build with its reason.
+// LDtk layer packer, so TiledLayer reads the same ROM layout as LdtkLayer. Anything outside this subset stops the build with its reason.
 sealed partial class Resources
 {
     const uint TiledFlipX = 0x80000000, TiledFlipY = 0x40000000, TiledDiagonal = 0x20000000, TiledHexagonal = 0x10000000;

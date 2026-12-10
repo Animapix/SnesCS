@@ -8,7 +8,7 @@ Public types belong to the `SuperNes` namespace. Coordinates and sizes are in pi
 |---|---|
 | Initialization and input | [SnesConsole](#snesconsole), [Controller](#controller), [InputActions](#inputactions), [Button](#button), [Input](#input), [SnesMouse](#snesmouse), [Multitap](#multitap) |
 | Video | [Graphics](#graphics), [Video](#video), [Transfer queue](#transfer-queue), [Palette](#palette), [Ppu](#ppu), [Color math and windows](#color-math-and-windows), [Raster effects](#raster-effects), [Text](#text), [Tilemap](#tilemap), [EditableTilemap](#editabletilemap) |
-| LDtk import | [Format](#ldtk-import), [LdtkBackground](#ldtkbackground), [LdtkIntGrid](#ldtkintgrid), [LdtkLayer](#ldtklayer), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
+| LDtk and Tiled import | [Format](#ldtk-import), [LdtkBackground](#ldtkbackground), [LdtkIntGrid](#ldtkintgrid), [LdtkLayer](#ldtklayer), [TiledLayer](#tiled-maps), [LdtkEntities](#ldtkentities), [LdtkEntity](#ldtkentity) |
 | Geometry and spatial selection | [Camera2D](#camera2d), [Subpixel](#subpixel), [GameMath](#gamemath), [Collision](#collision), [CollisionGrid](#collisiongrid), [CollisionGroup](#collisiongroup), [ActiveArea](#activearea) |
 | Slot management | [IndexPool](#indexpool) |
 | Pseudo-random numbers | [GameRandom](#gamerandom) |
@@ -1199,7 +1199,7 @@ For a tall map, the compiler prepares the BG1 entries in ROM by rows and by colu
 
 ### Tiled maps
 
-`LdtkLayer` also opens one tile layer of a [Tiled](https://www.mapeditor.org/) map saved as JSON: `new LdtkLayer("Levels/room.tmj#Ground")`. The compiler converts it at build time into the same ROM data as an LDtk layer, so `GetTile`, `HasTag`, `Draw` and `Map` behave the same way, with the same limits on tiles and colors.
+`TiledLayer` opens one tile layer of a [Tiled](https://www.mapeditor.org/) map saved as JSON: `new TiledLayer("Levels/room.tmj#Ground")`. The compiler converts it at build time into the same ROM data as an LDtk layer, so `Rows`, `Columns`, `TileSize`, `GetTile`, `HasTag`, `Draw` and `Map` behave like those of `LdtkLayer`, with the same limits on tiles and colors.
 
 The imported subset:
 
