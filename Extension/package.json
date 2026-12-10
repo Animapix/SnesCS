@@ -1,0 +1,272 @@
+{
+  "name": "snescs",
+  "displayName": "SnesCS",
+  "description": "Builds a SnesCS game and runs it in the Super NES emulator of your choice.",
+  "version": "0.1.0",
+  "publisher": "animapix",
+  "license": "MPL-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Animapix/SnesCS",
+    "directory": "Extension"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "snes",
+    "super nes",
+    "super nintendo",
+    "retro",
+    "emulator"
+  ],
+  "main": "./src/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "snescs.play",
+        "title": "Play in the emulator",
+        "category": "SnesCS",
+        "icon": "$(play)"
+      },
+      {
+        "command": "snescs.chooseEmulator",
+        "title": "Choose the emulator…",
+        "category": "SnesCS",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "snescs.playProject",
+        "title": "Play this game",
+        "category": "SnesCS",
+        "icon": "$(play)"
+      },
+      {
+        "command": "snescs.refresh",
+        "title": "Refresh",
+        "category": "SnesCS",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "snescs.explainError",
+        "title": "Explain the error on this line",
+        "category": "SnesCS",
+        "icon": "$(lightbulb)"
+      },
+      {
+        "command": "snescs.newGame",
+        "title": "Create a new game…",
+        "category": "SnesCS",
+        "icon": "$(add)"
+      },
+      {
+        "command": "snescs.openWalkthrough",
+        "title": "Get started",
+        "category": "SnesCS",
+        "icon": "$(rocket)"
+      },
+      {
+        "command": "snescs.checkSetup",
+        "title": "Check the installation",
+        "category": "SnesCS",
+        "icon": "$(check)"
+      },
+      {
+        "command": "snescs.chooseRegion",
+        "title": "Choose the region (PAL or NTSC)…",
+        "category": "SnesCS",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "snescs.exportGame",
+        "title": "Export my game (.sfc ROM)…",
+        "category": "SnesCS",
+        "icon": "$(export)"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "snescs",
+          "title": "SnesCS",
+          "icon": "media/snescs.svg"
+        }
+      ]
+    },
+    "views": {
+      "snescs": [
+        {
+          "id": "snescs.overview",
+          "name": "My game",
+          "type": "webview"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "snescs.refresh",
+          "when": "view == snescs.overview",
+          "group": "navigation@1"
+        },
+        {
+          "command": "snescs.newGame",
+          "when": "view == snescs.overview",
+          "group": "navigation@2"
+        }
+      ],
+      "editor/title/run": [
+        {
+          "command": "snescs.play",
+          "when": "snescs.projectOpen && resourceLangId == csharp",
+          "group": "navigation@0"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "snescs.play",
+          "when": "snescs.projectOpen"
+        },
+        {
+          "command": "snescs.playProject",
+          "when": "false"
+        },
+        {
+          "command": "snescs.exportGame",
+          "when": "snescs.projectOpen"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "SnesCS",
+      "properties": {
+        "snescs.emulator.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Path of the Super NES emulator: an executable on Windows or Linux, an `.app` on macOS. Leave empty to use `SNESCS_EMULATOR`, `MESEN_EXE` or the automatic detection of Mesen, bsnes, Snes9x and ares."
+        },
+        "snescs.emulator.arguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "${rom}"
+          ],
+          "scope": "machine-overridable",
+          "markdownDescription": "Arguments passed to the emulator. `${rom}` is replaced by the path of the ROM. Example for RetroArch: `[\"-L\", \"cores/snes9x_libretro.dll\", \"${rom}\"]`."
+        },
+        "snescs.region": {
+          "type": "string",
+          "enum": [
+            "project",
+            "PAL",
+            "NTSC"
+          ],
+          "enumItemLabels": [
+            "The project's region",
+            "PAL",
+            "NTSC"
+          ],
+          "enumDescriptions": [
+            "Uses <SnesRegion> from the .csproj file, or NTSC if there is none.",
+            "European console: 50 frames per second.",
+            "Japanese or American console: 60 frames per second."
+          ],
+          "default": "project",
+          "scope": "resource",
+          "markdownDescription": "Console region for the games started with the Play button. `PAL` or `NTSC` overrides the project's `<SnesRegion>` without changing the `.csproj` file."
+        }
+      }
+    },
+    "taskDefinitions": [
+      {
+        "type": "snescs",
+        "required": [
+          "project"
+        ],
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Path of the game's .csproj file."
+          },
+          "configuration": {
+            "type": "string",
+            "description": "Debug or Release."
+          }
+        }
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "start",
+        "title": "Get started with SnesCS",
+        "description": "Install the tools, create your first Super NES game and run it in an emulator.",
+        "steps": [
+          {
+            "id": "dotnet",
+            "title": "Install .NET 10",
+            "description": "SnesCS turns your C# code into a Super NES cartridge. To do that, it needs the .NET 10 SDK, the tool that compiles C#.\n[Download .NET 10](https://dotnet.microsoft.com/download/dotnet/10.0)\nOnce the installation is done, come back here: the step checks itself.",
+            "media": {
+              "markdown": "media/walkthrough/dotnet.md"
+            },
+            "completionEvents": [
+              "onContext:snescs.dotnetReady"
+            ]
+          },
+          {
+            "id": "emulator",
+            "title": "Install a Super NES emulator",
+            "description": "An emulator runs your cartridge like a real console. Mesen is the most accurate, but bsnes, Snes9x and ares work too.\n[Download Mesen](https://www.mesen.ca/)\nIf your emulator is not found automatically, tell the extension where it is.\n[Choose my emulator](command:snescs.chooseEmulator)",
+            "media": {
+              "markdown": "media/walkthrough/emulator.md"
+            },
+            "completionEvents": [
+              "onContext:snescs.emulatorReady"
+            ]
+          },
+          {
+            "id": "newGame",
+            "title": "Create your first game",
+            "description": "The SnesCS template creates a small game that is already playable: two mushrooms to move with the controller. It is your starting point.\n[Create a new game](command:snescs.newGame)\nAlready have a game? Just open its folder.",
+            "media": {
+              "markdown": "media/walkthrough/new-game.md"
+            },
+            "completionEvents": [
+              "onContext:snescs.projectOpen"
+            ]
+          },
+          {
+            "id": "play",
+            "title": "Run your game",
+            "description": "The ▷ button at the top right of the editor builds your game, then opens it in the emulator. You will also find it at the bottom left, in the status bar.\n[Play](command:snescs.play)",
+            "media": {
+              "markdown": "media/walkthrough/play.md"
+            },
+            "completionEvents": [
+              "onContext:snescs.hasPlayed"
+            ]
+          },
+          {
+            "id": "error",
+            "title": "Understand an error",
+            "description": "The Super NES does not know all of C#. When a line is a problem, it is underlined in red. Hover over it, then click \"Why?\" to read the explanation and the fix.\n[Explain the error on the line](command:snescs.explainError)",
+            "media": {
+              "markdown": "media/walkthrough/error.md"
+            },
+            "completionEvents": [
+              "onCommand:snescs.explainError"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

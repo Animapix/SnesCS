@@ -10,3 +10,4 @@ NuGet/packages/*
 *.user
 __pycache__/
 Thumbs.db
+*.vsix

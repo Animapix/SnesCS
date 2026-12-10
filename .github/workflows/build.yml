@@ -67,3 +67,26 @@ jobs:
           $actual=(Get-FileHash bin/Release/net10.0/TheCrossing.sfc).Hash
           if ($actual -ne (Get-Content "$feed/rom.sha256")) { throw "Different ROM: $actual" }
           Write-Host "Identical audio ROM: $actual"
+  extension:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build the template demo for its budget report
+        run: dotnet build Templates/Game/SnesGame.csproj
+      - name: Test the extension and its agreement with the compiler and the docs
+        working-directory: Extension
+        run: |
+          node test/unit.js
+          if ($LASTEXITCODE) { exit 1 }
+          node test/sdk.js
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Package the extension
+        working-directory: Extension
+        run: ./Package.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vscode-extension
+          path: Extension/*.vsix

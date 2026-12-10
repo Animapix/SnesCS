@@ -25,6 +25,10 @@ dotnet build
 
 Open `bin/Debug/net10.0/MyGame.sfc` in your emulator. [Demo files and commands](Templates/Game/README.md)
 
+## Play from VS Code
+
+The SnesCS extension for VS Code adds a play button that builds the game and opens it in the emulator of your choice, explains the compiler errors and shows how full the cartridge is. It is in [Extension](Extension/README.md).
+
 ## Documentation
 
 - [SDK reference](docs/SDK.md): functions, settings and resource formats.

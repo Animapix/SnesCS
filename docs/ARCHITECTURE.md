@@ -26,6 +26,7 @@ Errors are reported at the line of the game's `.cs` file, with a `SNES0xx` code 
 | `Tools/` | Asar for Windows, macOS and Linux with its sources and licenses, and a Mesen script that shows the sprite load. |
 | `Templates/` | The `dotnet new snes` template: a two-player demo. |
 | `NuGet/` | The `SnesCS` package: its project, its README and its own `SnesCS.targets`. |
+| `Extension/` | The VS Code extension, in JavaScript without a build step: play button, emulator choice, explanations of the `SNES0xx` errors, image preview, budget gauges. `test/sdk.js` checks it against the compiler and the docs. |
 | `Examples/` | Two complete games used as checks: The Crossing and VideoModes. |
 | `Tests/` | The tests in Mesen 2, one file per section. [How they work](../Tests/README.md). |
 | `Bench/` | Cost measurements of the generated code and a profiler. [How to use them](DEVELOPMENT.md#measure-the-generated-code). |
@@ -46,4 +47,5 @@ Both import the same `SDK/CompileRom.targets`, so a game builds the same ROM eit
 - **A new SDK function:** write it in C# in the right folder of `SDK/`. If it is too slow, measure it first ([writing fast code](sdk/build.md#writing-fast-code)), then add direct code in `Compiler/Translation/SdkFastPaths/` or a routine in `Native/`.
 - **A C# construct the compiler refuses:** look in `Compiler/Translation/`; the refusal message names the method and the IL instruction.
 - **A new resource format:** `Compiler/Resources/`, plus the SDK class that reads it.
+- **A new error code, a moved documentation page or a new field in `snes-budget.json`:** update `Extension/` in the same change; its `test/sdk.js` fails otherwise.
 - **Every change:** document it in the page of its area in `docs/sdk/`, add or extend a section in `Tests/Sections/`, and run `.\Scripts\Run.cmd test` (all sections) and `.\Scripts\Run.cmd suite` (the examples). A change to the compiler or to a frequent SDK method also goes through `.\Scripts\Run.cmd bench`.

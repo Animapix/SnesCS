@@ -1,0 +1,348 @@
+// SPDX-License-Identifier: MPL-2.0
+'use strict';
+// Unit tests without VS Code. Run with any Node, or with VS Code's own runtime:
+//   ELECTRON_RUN_AS_NODE=1 Code.exe test/unit.js
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { cleanPath, findEmulator, buildLaunch, emulatorLabel } = require('../src/emulators');
+const { isSnesProject, findOwningProject, findNewestRom } = require('../src/projects');
+
+let failures = 0;
+const tests = [];
+// Tests run in order once all are declared, so a body may be async.
+function test(name, body) {
+  tests.push(async () => {
+    try { await body(); console.log(`ok   ${name}`); }
+    catch (error) { failures++; console.log(`FAIL ${name}\n     ${error.message}`); }
+  });
+}
+const existsIn = files => candidate => files.includes(candidate);
+
+test('pasted quotes are removed', () => {
+  assert.strictEqual(cleanPath(' "C:\\Program Files\\Mesen\\Mesen.exe" '), 'C:\\Program Files\\Mesen\\Mesen.exe');
+});
+
+test('the setting wins over everything else', () => {
+  const found = findEmulator({ configured: 'C:\\bsnes\\bsnes.exe', env: { MESEN_EXE: 'C:\\M\\Mesen.exe' }, platform: 'win32', homedir: 'C:\\Users\\a',
+    exists: existsIn(['C:\\bsnes\\bsnes.exe', 'C:\\M\\Mesen.exe']) });
+  assert.deepStrictEqual(found, { path: 'C:\\bsnes\\bsnes.exe', source: 'setting' });
+});
+
+test('a missing configured emulator is reported, not replaced', () => {
+  const found = findEmulator({ configured: 'C:\\nope.exe', env: { MESEN_EXE: 'C:\\M\\Mesen.exe' }, platform: 'win32', homedir: '', exists: existsIn(['C:\\M\\Mesen.exe']) });
+  assert.strictEqual(found.missing, true);
+});
+
+test('SNESCS_EMULATOR comes before MESEN_EXE', () => {
+  const found = findEmulator({ configured: '', env: { SNESCS_EMULATOR: '/opt/ares', MESEN_EXE: '/opt/Mesen' }, platform: 'linux', homedir: '/home/a',
+    exists: existsIn(['/opt/ares', '/opt/Mesen']) });
+  assert.strictEqual(found.source, 'SNESCS_EMULATOR');
+});
+
+test('Windows: Mesen in Program Files is detected', () => {
+  const found = findEmulator({ configured: '', env: { ProgramFiles: 'C:\\Program Files', PATH: '' }, platform: 'win32', homedir: '',
+    exists: existsIn(['C:\\Program Files\\Mesen\\Mesen.exe']) });
+  assert.deepStrictEqual(found, { path: 'C:\\Program Files\\Mesen\\Mesen.exe', source: 'install', name: 'Mesen' });
+});
+
+test('Linux: an emulator on the PATH is detected', () => {
+  const found = findEmulator({ configured: '', env: { PATH: '/usr/local/bin:/usr/bin' }, platform: 'linux', homedir: '/home/a',
+    exists: existsIn(['/usr/bin/snes9x-gtk']) });
+  assert.deepStrictEqual(found, { path: '/usr/bin/snes9x-gtk', source: 'PATH', name: 'Snes9x' });
+});
+
+test('macOS: an application in /Applications is detected', () => {
+  const found = findEmulator({ configured: '', env: { PATH: '/usr/bin' }, platform: 'darwin', homedir: '/Users/a',
+    exists: existsIn(['/Applications/bsnes.app']) });
+  assert.strictEqual(found.path, '/Applications/bsnes.app');
+});
+
+test('nothing found returns null', () => {
+  assert.strictEqual(findEmulator({ configured: '', env: { PATH: '' }, platform: 'linux', homedir: '/home/a', exists: () => false }), null);
+});
+
+test('${rom} is replaced in the arguments', () => {
+  const launch = buildLaunch('retroarch', ['-L', 'snes9x_libretro.so', '${rom}'], '/g/game.sfc', 'linux');
+  assert.deepStrictEqual(launch, { command: 'retroarch', args: ['-L', 'snes9x_libretro.so', '/g/game.sfc'] });
+});
+
+test('the ROM is appended when ${rom} is absent', () => {
+  assert.deepStrictEqual(buildLaunch('mesen', ['--fullscreen'], 'g.sfc', 'linux').args, ['--fullscreen', 'g.sfc']);
+});
+
+test('a macOS .app is opened through open -n -a', () => {
+  assert.deepStrictEqual(buildLaunch('/Applications/Mesen.app', ['${rom}'], '/g.sfc', 'darwin'),
+    { command: 'open', args: ['-n', '-a', '/Applications/Mesen.app', '--args', '/g.sfc'] });
+});
+
+test('the emulator label is short and readable', () => {
+  assert.strictEqual(emulatorLabel({ path: 'C:\\x\\Mesen.exe', name: 'Mesen' }), 'Mesen');
+  assert.strictEqual(emulatorLabel({ path: 'C:\\RetroArch\\retroarch.exe' }), 'retroarch');
+  assert.strictEqual(emulatorLabel({ path: '/Applications/bsnes.app/' }), 'bsnes');
+});
+
+test('SnesCS projects are recognized', () => {
+  assert.ok(isSnesProject('<PackageReference Include="SnesCS" Version="0.4.1" />'));
+  assert.ok(isSnesProject('<Import Project="..\\SnesCS\\SDK\\SnesCS.targets" />'));
+  assert.ok(!isSnesProject('<PackageReference Include="SnesCS.Templates" />'));
+  assert.ok(!isSnesProject('<Project Sdk="Microsoft.NET.Sdk"></Project>'));
+});
+
+test('the closest project owns the open file', () => {
+  const root = path.join('W', 'Root.csproj');
+  const game = path.join('W', 'Game', 'Game.csproj');
+  assert.strictEqual(findOwningProject(path.join('W', 'Game', 'Player.cs'), [root, game]), game);
+  assert.strictEqual(findOwningProject(path.join('Other', 'x.cs'), [root, game]), null);
+});
+
+test('the newest ROM written after the build start is found', () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'snescs-'));
+  const out = path.join(folder, 'bin', 'Debug', 'net10.0');
+  fs.mkdirSync(out, { recursive: true });
+  const old = path.join(out, 'old.sfc');
+  fs.writeFileSync(old, '');
+  fs.utimesSync(old, new Date(2000, 0, 1), new Date(2000, 0, 1));
+  const since = Date.now() - 1000;
+  assert.strictEqual(findNewestRom(folder, since), null);
+  const rom = path.join(out, 'game.sfc');
+  fs.writeFileSync(rom, '');
+  assert.strictEqual(findNewestRom(folder, since), rom);
+  fs.rmSync(folder, { recursive: true, force: true });
+});
+
+
+const { explanations, explanationFor, codeOf, toMarkdown } = require('../src/explanations');
+
+test('every compiler error code SNES010-SNES018 has a complete explanation', () => {
+  for (let n = 10; n <= 18; n++) {
+    const code = `SNES0${n}`;
+    const e = explanations[code];
+    assert.ok(e, `${code} missing`);
+    for (const field of ['title', 'short', 'why', 'doc']) assert.ok(e[field], `${code}.${field} missing`);
+    assert.ok(Array.isArray(e.fix) && e.fix.length, `${code}.fix missing`);
+  }
+});
+
+test('explanations are found from diagnostic codes in either form', () => {
+  assert.strictEqual(codeOf({ code: 'SNES011' }), 'SNES011');
+  assert.strictEqual(codeOf({ code: { value: 'SNES016', target: {} } }), 'SNES016');
+  assert.ok(explanationFor({ code: 'SNES012' }));
+  assert.strictEqual(explanationFor({ code: 'CS0103' }), null);
+  assert.strictEqual(explanationFor({ code: 'SNES001' }), null);
+});
+
+test('the explanation page quotes the message and shows the example', () => {
+  const md = toMarkdown('SNES015', explanations.SNES015, 'Recursive call outside the profile');
+  assert.match(md, /^# SNES015: /);
+  assert.match(md, /> Recursive call outside the profile/);
+  assert.match(md, /```csharp\n[\s\S]+\n```/);
+});
+
+const { dotnetCandidates, parseSdkMajors, findDotnet, validateGameName } = require('../src/dotnet');
+
+test('SDK majors are read from dotnet --list-sdks', () => {
+  const out = '8.0.404 [C:\\Program Files\\dotnet\\sdk]\r\n10.0.405 [C:\\Program Files\\dotnet\\sdk]\r\n';
+  assert.deepStrictEqual(parseSdkMajors(out), [8, 10]);
+  assert.deepStrictEqual(parseSdkMajors(''), []);
+});
+
+test('dotnet is looked for on the PATH first, then in its install folders', () => {
+  const win = dotnetCandidates({ platform: 'win32', env: { ProgramFiles: 'C:\\Program Files' }, homedir: 'C:\\Users\\a' });
+  assert.strictEqual(win[0], 'dotnet');
+  assert.ok(win.includes('C:\\Program Files\\dotnet\\dotnet.exe'));
+  const mac = dotnetCandidates({ platform: 'darwin', env: {}, homedir: '/Users/a' });
+  assert.ok(mac.includes('/usr/local/share/dotnet/dotnet'));
+});
+
+test('an old SDK is found but not ready; .NET 10 is ready even outside the PATH', async () => {
+  const options = { platform: 'win32', env: { ProgramFiles: 'C:\\PF' }, homedir: 'C:\\U' };
+  const old = await findDotnet(options, async () => '8.0.1 [x]');
+  assert.strictEqual(old.ready, false);
+  const fresh = await findDotnet(options, async command => {
+    if (command === 'dotnet') throw new Error('ENOENT');
+    return '10.0.100 [x]';
+  });
+  assert.strictEqual(fresh.ready, true);
+  assert.strictEqual(fresh.onPath, false);
+  assert.strictEqual(await findDotnet(options, async () => { throw new Error('ENOENT'); }), null);
+});
+
+test('game names must be usable as project names', () => {
+  assert.strictEqual(validateGameName('MyGame2'), null);
+  assert.ok(validateGameName(''));
+  assert.ok(validateGameName('My game'));
+  assert.ok(validateGameName('2Game'));
+  assert.ok(validateGameName('Épée'));
+});
+
+const zlib = require('zlib');
+const { analyze, decode, renderPreview, pngStrings, resolvePng, cssColor, crc32 } = require('../src/png');
+
+/** An RGBA PNG; pixel(x, y) returns [r, g, b, a]. */
+function makePng(width, height, pixel) {
+  const rows = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) rows.set(pixel(x, y), y * (width * 4 + 1) + 1 + x * 4);
+  const chunk = (name, body) => {
+    const head = Buffer.alloc(8); head.writeUInt32BE(body.length, 0); head.write(name, 4, 'ascii');
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), body])), 0);
+    return Buffer.concat([head, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4); ihdr[8] = 8; ihdr[9] = 6;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+}
+// Colour n of a test image: 8 steps apart, so each one is a different SNES colour.
+const shade = n => [n * 8, 0, 0, 255];
+
+test('15 opaque colours plus transparency are accepted', () => {
+  const info = analyze(makePng(16, 8, x => x === 15 ? [0, 0, 0, 0] : shade(x)));
+  assert.strictEqual(info.colors.length, 15);
+  assert.strictEqual(info.transparent, 8);
+  assert.deepStrictEqual(info.problems, []);
+});
+
+test('the 16th colour is reported at its pixel and 8x8 tile, like the compiler', () => {
+  const info = analyze(makePng(16, 8, (x, y) => y === 0 ? shade(x) : shade(0)));
+  assert.strictEqual(info.colors.length, 16);
+  assert.match(info.problems[0].message, /pixel \(15,0\), 8 × 8 tile \(1,0\)/);
+});
+
+test('colours the SNES cannot tell apart count once', () => {
+  const info = analyze(makePng(8, 8, x => [16 + (x & 7), 0, 0, 255]));
+  assert.strictEqual(info.colors.length, 1);
+  assert.strictEqual(cssColor(info.colors[0]), '#100000');
+});
+
+test('half transparency and sizes that are not multiples of 8 are reported', () => {
+  const half = analyze(makePng(8, 8, (x, y) => x === 2 && y === 3 ? [0, 0, 0, 128] : shade(1)));
+  assert.match(half.problems[0].message, /Pixel \(2,3\).*half-transparent/);
+  assert.match(analyze(makePng(12, 8, () => shade(1))).problems[0].message, /multiples of 8: 12 × 8/);
+  assert.match(analyze(Buffer.from('not a png')).problems[0].message, /not a valid PNG/);
+});
+
+test('the SDK palette test image gives the same pixel as the compiler', () => {
+  const file = path.join(__dirname, '..', '..', 'SnesCS', 'Tests', 'Graphics', 'PaletteOverflow.png');
+  if (!fs.existsSync(file)) return;
+  assert.match(analyze(fs.readFileSync(file)).problems[0].message, /pixel \(15,0\), 8 × 8 tile \(1,0\)/);
+});
+
+test('the preview is a valid PNG enlarged without smoothing', () => {
+  const info = analyze(makePng(8, 8, x => shade(x)));
+  const preview = decode(renderPreview(info, 4));
+  assert.strictEqual(preview.width, 32);
+  assert.strictEqual(preview.pixels[0], preview.pixels[3]);
+  assert.notStrictEqual(preview.pixels[3], preview.pixels[4]);
+});
+
+test('PNG strings are found in C# lines', () => {
+  const line = '        Graphics.LoadImage("Resources/Player.png"); var s = $"{x}.png"; LoadSprite(@"Hero.PNG");';
+  assert.deepStrictEqual(pngStrings(line).map(s => s.value), ['Resources/Player.png', 'Hero.PNG']);
+  assert.strictEqual(line.slice(pngStrings(line)[0].start, pngStrings(line)[0].end), '"Resources/Player.png"');
+});
+
+test('PNG paths resolve like the compiler: relative path, or bare name in the project or Resources', () => {
+  const project = path.join('C:', 'game');
+  const files = [path.join(project, 'Resources', 'Hero.png'), path.join(project, 'Sprites', 'Enemy.png')];
+  const exists = f => files.includes(f);
+  assert.strictEqual(resolvePng(project, 'Hero.png', exists), files[0]);
+  assert.strictEqual(resolvePng(project, 'Sprites/Enemy.png', exists), files[1]);
+  assert.strictEqual(resolvePng(project, '../Enemy.png', exists), null);
+  assert.strictEqual(resolvePng(project, 'Enemy.png', exists), null);
+});
+
+const { projectRegion, buildRegion } = require('../src/projects');
+
+test('the project region comes from <SnesRegion>, NTSC by default', () => {
+  assert.strictEqual(projectRegion('<Project><PropertyGroup><SnesRegion>PAL</SnesRegion></PropertyGroup></Project>'), 'PAL');
+  assert.strictEqual(projectRegion('<SnesRegion> ntsc </SnesRegion>'), 'NTSC');
+  assert.strictEqual(projectRegion('<Project></Project>'), 'NTSC');
+});
+
+test('a region chosen in the extension is always passed to dotnet build', () => {
+  const pal = '<SnesRegion>PAL</SnesRegion>';
+  assert.deepStrictEqual(buildRegion('project', pal), { region: 'PAL', override: false, own: 'PAL' });
+  assert.deepStrictEqual(buildRegion('NTSC', pal), { region: 'NTSC', override: true, own: 'PAL' });
+  assert.deepStrictEqual(buildRegion('PAL', pal), { region: 'PAL', override: true, own: 'PAL' });
+});
+
+const { findBudgetFile, gauges, formatBytes, bar, level } = require('../src/budget');
+// The report written by the compiler for Mushroom Quest.
+const mushroomReport = {
+  version: 1, cartridge: 'Standard', region: 'PAL',
+  rom: { used: 290572, size: 524288, limit: 4194304, parts: { code: 99114, graphics: 94848, levels: 75726, audio: 19121, text: 3763, other: 0 } },
+  variables: { used: 3068, limit: 5088 },
+  stack: { used: 300, limit: 4060 },
+  audio: { used: 18281, limit: 65536, banks: 1 },
+};
+
+test('sizes are written in KB and MB', () => {
+  assert.strictEqual(formatBytes(300), '300 bytes');
+  assert.strictEqual(formatBytes(3068), '3 KB');
+  assert.strictEqual(formatBytes(1536), '1.5 KB');
+  assert.strictEqual(formatBytes(4194304), '4 MB');
+});
+
+test('gauges fill and change colour at 75 % and 90 %', () => {
+  assert.strictEqual(bar(0.6), '██████░░░░');
+  assert.strictEqual(bar(1.4), '██████████');
+  assert.deepStrictEqual([level(0.5), level(0.8), level(0.95)], ['ok', 'warn', 'full']);
+});
+
+test('the report gives four gauges and the cartridge contents, without empty parts', () => {
+  const list = gauges(mushroomReport);
+  assert.deepStrictEqual(list.map(g => `${g.id} ${g.percent}`), ['rom 7', 'variables 60', 'stack 7', 'audio 28']);
+  assert.deepStrictEqual(list[0].parts.map(p => p.label), ['Code', 'Graphics', 'Levels', 'Sound', 'Text']);
+  assert.strictEqual(list[1].detail, '3,068 bytes of 5,088 bytes');
+  const noAudio = gauges({ ...mushroomReport, audio: null });
+  assert.strictEqual(noAudio.length, 3);
+});
+
+test('the newest budget report is found under obj', () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'snescs-budget-'));
+  assert.strictEqual(findBudgetFile(folder), null);
+  for (const config of ['Debug', 'Release']) {
+    const dir = path.join(folder, 'obj', config, 'net10.0');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'snes-budget.json'), '{}');
+  }
+  const debug = path.join(folder, 'obj', 'Debug', 'net10.0', 'snes-budget.json');
+  fs.utimesSync(debug, new Date(), new Date(Date.now() + 5000));
+  assert.strictEqual(findBudgetFile(folder).path, debug);
+  fs.rmSync(folder, { recursive: true, force: true });
+});
+
+const { renderBody, renderPage } = require('../src/panelHtml');
+const panelState = {
+  empty: false, projects: [{ id: 'C:/game/<a>.csproj', name: 'Game <b>', folder: '' }], current: 'C:/game/<a>.csproj', name: 'Game <b>', folder: '',
+  busy: null, lastBuild: null, region: { active: 'PAL', fromProject: true, own: 'PAL' },
+  budget: { time: '14:32', region: 'PAL', gauges: gauges(mushroomReport) },
+  emulator: { ok: true, name: 'Mesen', detail: 'Detected automatically' },
+};
+
+test('the panel escapes names and shows play, the region and the gauges', () => {
+  const html = renderBody(panelState);
+  assert.ok(html.includes('Game &lt;b&gt;') && !html.includes('Game <b>'));
+  assert.ok(html.includes('&quot;type&quot;:&quot;play&quot;'));
+  assert.ok(/class="seg on"[^>]*>.*?<b>PAL<\/b>/.test(html), 'PAL is not selected');
+  assert.strictEqual((html.match(/class="gauge /g) || []).length, 4);
+  assert.ok(html.includes('class="gauge full"') === false);
+  assert.ok(!html.includes('<select'), 'one game: no list');
+});
+
+test('the panel shows the build in progress, a failed build, the empty budget and the empty folder', () => {
+  const html = renderBody({ ...panelState, busy: 'build', lastBuild: { ok: false }, budget: null });
+  assert.ok(html.includes('Building…') && html.includes('play busy'));
+  assert.ok(html.includes('Show errors'));
+  assert.ok(html.includes('Run your game once'));
+  assert.ok(renderBody({ empty: true }).includes('Create a new game'));
+  assert.ok(renderBody({ ...panelState, budget: null, lastBuild: { ok: true, kind: 'Debug', region: 'PAL', time: '9:00' } }).includes('does not measure the budget yet'));
+  assert.ok(renderPage(panelState, 'n0nce', 'vscode-resource:').includes("script-src 'nonce-n0nce'"));
+});
+
+(async () => {
+  for (const run of tests) await run();
+  console.log(failures ? `\n${failures} test(s) failed` : '\nAll tests passed');
+  process.exitCode = failures ? 1 : 0;
+})();
