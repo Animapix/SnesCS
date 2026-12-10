@@ -8,6 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { DOWNLOAD, REQUIRED_MAJOR, findDotnet, validateGameName } = require('./dotnet');
+const sdkVersion = require('./sdkVersion');
 
 const WALKTHROUGH = 'animapix.snescs#start';
 const TEMPLATE_PACKAGE = 'SnesCS.Templates';
@@ -100,6 +101,11 @@ async function newGame(options = {}) {
       }
       progress.report({ message: 'creating the files…' });
       await run(dotnetCommand(), ['new', 'snes', '-n', name, '-o', target], { log: true });
+      // A template installed earlier still names its own SnesCS version: a new game starts on the latest.
+      const csproj = path.join(target, `${name}.csproj`);
+      const text = fs.existsSync(csproj) ? fs.readFileSync(csproj, 'utf8') : '';
+      const status = sdkVersion.sdkStatus(text, await sdkVersion.fetchLatest());
+      if (status) fs.writeFileSync(csproj, sdkVersion.withSdkVersion(text, status.latest));
     });
   } catch (error) {
     output.appendLine(error.output || error.message);

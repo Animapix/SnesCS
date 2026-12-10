@@ -341,6 +341,50 @@ test('the panel shows the build in progress, a failed build, the empty budget an
   assert.ok(renderPage(panelState, 'n0nce', 'vscode-resource:').includes("script-src 'nonce-n0nce'"));
 });
 
+const { projectSdkVersion, compareVersions, latestStable, sdkStatus, withSdkVersion, fetchLatest } = require('../src/sdkVersion');
+const oldProject = '<Project Sdk="Microsoft.NET.Sdk">\r\n  <ItemGroup>\r\n    <PackageReference Include="Other" Version="1.0.0" />\r\n    <PackageReference Include="SnesCS" Version="0.4.1" />\r\n  </ItemGroup>\r\n</Project>\r\n';
+
+test('the SnesCS version is read from the package reference, in either attribute order', () => {
+  assert.strictEqual(projectSdkVersion(oldProject), '0.4.1');
+  assert.strictEqual(projectSdkVersion('<PackageReference Version="0.5.0" Include="SnesCS"/>'), '0.5.0');
+  assert.strictEqual(projectSdkVersion('<Import Project="../SDK/SnesCS.targets" />'), null, 'game built from the sources');
+  assert.strictEqual(projectSdkVersion('<PackageReference Include="SnesCS" Version="$(SnesVersion)" />'), null);
+  assert.strictEqual(projectSdkVersion('<PackageReference Include="SnesCS.Extra" Version="0.1.0" />'), null);
+});
+
+test('versions compare by number and previews are left out', () => {
+  assert.ok(compareVersions('0.4.1', '0.5.0') < 0);
+  assert.ok(compareVersions('0.10.0', '0.9.9') > 0);
+  assert.strictEqual(compareVersions('1.0', '1.0.0'), 0);
+  assert.strictEqual(latestStable(['0.2.1', '0.4.1', '0.10.0', '0.5.0', '1.0.0-beta']), '0.10.0');
+  assert.strictEqual(latestStable([]), null);
+});
+
+test('the notice appears only when NuGet has a newer version', () => {
+  assert.deepStrictEqual(sdkStatus(oldProject, '0.5.0'), { version: '0.4.1', latest: '0.5.0' });
+  assert.strictEqual(sdkStatus(oldProject, '0.4.1'), null);
+  assert.strictEqual(sdkStatus(oldProject, null), null, 'offline');
+  assert.strictEqual(sdkStatus('<Import Project="SnesCS.targets" />', '0.5.0'), null);
+});
+
+test('the update changes only the SnesCS version', () => {
+  const updated = withSdkVersion(oldProject, '0.5.0');
+  assert.strictEqual(updated, oldProject.replace('Version="0.4.1"', 'Version="0.5.0"'));
+  assert.ok(updated.includes('Include="Other" Version="1.0.0"'));
+});
+
+test('the latest version comes from the NuGet list, and nothing when offline', async () => {
+  assert.strictEqual(await fetchLatest(() => Promise.resolve({ versions: ['0.4.1', '0.5.0'] })), '0.5.0');
+  assert.strictEqual(await fetchLatest(() => Promise.reject(new Error('offline'))), null);
+});
+
+test('the panel shows the update notice with its button', () => {
+  const html = renderBody({ ...panelState, sdk: { version: '0.4.1', latest: '0.5.0' } });
+  assert.ok(html.includes('SnesCS 0.5.0 is available') && html.includes('uses 0.4.1'));
+  assert.ok(html.includes('&quot;type&quot;:&quot;updateSdk&quot;'));
+  assert.ok(!renderBody(panelState).includes('is available'), 'no notice without a newer version');
+});
+
 (async () => {
   for (const run of tests) await run();
   console.log(failures ? `\n${failures} test(s) failed` : '\nAll tests passed');

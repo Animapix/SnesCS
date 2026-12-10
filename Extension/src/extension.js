@@ -13,6 +13,7 @@ const errorHelp = require('./errorHelp');
 const setup = require('./setup');
 const imagePreview = require('./imagePreview');
 const region = require('./region');
+const sdkVersion = require('./sdkVersion');
 
 const EMULATOR_DOWNLOAD = 'https://www.mesen.ca/';
 let output;
@@ -74,7 +75,10 @@ function activate(context) {
     vscode.commands.registerCommand('snescs.exportGame', arg => exportGame(context, arg && arg.project ? arg : {})),
     vscode.commands.registerCommand('snescs.chooseEmulator', chooseEmulator),
     vscode.commands.registerCommand('snescs.refresh', refresh),
+    vscode.commands.registerCommand('snescs.updateSdk', arg => updateSdk(context, arg && arg.project)),
   );
+  // Once per session: a game on an older SnesCS gets an update notice in the panel.
+  sdkVersion.fetchLatest().then(latest => view.setLatestSdk(latest));
   errorHelp.register(context);
   imagePreview.register(context, () => projects);
   const checked = setup.register(context, output, detectEmulator, () => view.refresh());
@@ -166,6 +170,35 @@ async function play(context, chosenProject) {
  * ready to share or to put on a flash cartridge.
  * The test passes { project, destination } to skip the questions.
  */
+/**
+ * Moves the game's SnesCS package reference to the latest version on NuGet.
+ * Returns { version, latest } when the .csproj changed, or null.
+ */
+async function updateSdk(context, project) {
+  project = project || currentProject(context);
+  if (!project) return null;
+  const latest = view.latestSdk || await sdkVersion.fetchLatest();
+  const document = await vscode.workspace.openTextDocument(project);
+  const text = document.getText();
+  const status = sdkVersion.sdkStatus(text, latest);
+  if (!status) {
+    vscode.window.showInformationMessage(latest ? `This game already uses the latest SnesCS (${latest}).` : 'NuGet could not be reached. Check your Internet connection.');
+    return null;
+  }
+  // An edit of the open document keeps any change the student has not saved yet.
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(text.length)), sdkVersion.withSdkVersion(text, status.latest));
+  if (!(await vscode.workspace.applyEdit(edit)) || !(await document.save())) {
+    vscode.window.showErrorMessage(`The project file ${path.basename(project)} could not be changed.`);
+    return null;
+  }
+  view.refresh();
+  const name = path.basename(project, '.csproj');
+  vscode.window.showInformationMessage(`${name} now uses SnesCS ${status.latest}. The next build downloads it.`, 'What\'s new')
+    .then(choice => { if (choice) vscode.env.openExternal(vscode.Uri.parse(sdkVersion.CHANGES_URL)); });
+  return status;
+}
+
 async function exportGame(context, options = {}) {
   if (running) return null;
   running = true;

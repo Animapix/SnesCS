@@ -4,14 +4,17 @@
 // Play button, region switch, cartridge budget, emulator and help links.
 const vscode = require('vscode');
 const crypto = require('crypto');
+const fs = require('fs');
 const path = require('path');
 const { emulatorLabel } = require('./emulators');
 const { findBudgetFile, readReport, gauges } = require('./budget');
 const { renderBody, renderPage } = require('./panelHtml');
+const { CHANGES_URL, sdkStatus } = require('./sdkVersion');
 
 const LINKS = {
   sdk: 'https://github.com/Animapix/SnesCS/blob/main/docs/SDK.md',
   mesen: 'https://www.mesen.ca/',
+  changes: CHANGES_URL,
 };
 
 const SOURCE_LABELS = {
@@ -40,6 +43,7 @@ class SnesView {
     this.lastBuild = null;
     this.view = null;
     this.timer = null;
+    this.latestSdk = null;
   }
 
   resolveWebviewView(view) {
@@ -59,6 +63,9 @@ class SnesView {
       if (this.view && this.view.visible) this.view.webview.postMessage({ type: 'render', html: renderBody(this.state()) });
     }, 30);
   }
+
+  /** The latest SnesCS version on NuGet, or null while unknown (offline). */
+  setLatestSdk(version) { this.latestSdk = version; this.refresh(); }
 
   /** 'build', 'export' or null, while play or export is running. */
   setBusy(kind) { this.busy = kind; this.refresh(); }
@@ -80,6 +87,8 @@ class SnesView {
     const report = found && readReport(found.path);
     const emulator = this.detectEmulator();
     const emulatorOk = Boolean(emulator && !emulator.missing);
+    let csproj = '';
+    try { csproj = fs.readFileSync(current, 'utf8'); } catch { /* deleted while drawing */ }
     return {
       empty: false,
       projects: projects.map(p => ({ id: p, name: path.basename(p, '.csproj'), folder: relativeFolder(p) })),
@@ -89,6 +98,7 @@ class SnesView {
       busy: this.busy,
       lastBuild: this.lastBuild,
       region: { active: own.region, fromProject: setting === 'project', own: own.own },
+      sdk: sdkStatus(csproj, this.latestSdk),
       budget: report ? { time: time(new Date(found.time)), region: report.region, gauges: gauges(report) } : null,
       emulator: {
         ok: emulatorOk,
@@ -105,6 +115,7 @@ class SnesView {
     const project = state.current;
     switch (message && message.type) {
       case 'play': return vscode.commands.executeCommand('snescs.playProject', { project });
+      case 'updateSdk': return vscode.commands.executeCommand('snescs.updateSdk', { project });
       case 'export': return vscode.commands.executeCommand('snescs.exportGame', { project });
       case 'region': return vscode.commands.executeCommand('snescs.chooseRegion', message.value);
       case 'selectProject':

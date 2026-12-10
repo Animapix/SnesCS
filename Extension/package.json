@@ -88,6 +88,12 @@
         "title": "Export my game (.sfc ROM)…",
         "category": "SnesCS",
         "icon": "$(export)"
+      },
+      {
+        "command": "snescs.updateSdk",
+        "title": "Update the game to the latest SnesCS",
+        "category": "SnesCS",
+        "icon": "$(arrow-up)"
       }
     ],
     "viewsContainers": {
@@ -139,6 +145,10 @@
         },
         {
           "command": "snescs.exportGame",
+          "when": "snescs.projectOpen"
+        },
+        {
+          "command": "snescs.updateSdk",
           "when": "snescs.projectOpen"
         }
       ]

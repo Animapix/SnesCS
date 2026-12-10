@@ -166,6 +166,15 @@ function empty() {
   </section>`;
 }
 
+/** The SDK update notice, when NuGet has a newer SnesCS than the game. */
+function sdkNotice(sdk) {
+  if (!sdk) return '';
+  return `<section class="card update">
+    <p><b>SnesCS ${escape(sdk.latest)} is available.</b> This game uses ${escape(sdk.version)}.</p>
+    <div class="row">${action({ type: 'updateSdk' }, 'Update the game', 'secondary', `Use SnesCS ${sdk.latest} in this game`)}${action({ type: 'link', id: 'changes' }, 'What\'s new', 'link')}</div>
+  </section>`;
+}
+
 /** The inside of <main>, sent again after each change. */
 function renderBody(state) {
   if (state.empty) return empty();
@@ -174,6 +183,7 @@ function renderBody(state) {
     `<div class="stripe" aria-hidden="true"></div>`,
     playArea(state),
     regionNote(state.region),
+    sdkNotice(state.sdk),
     budget(state),
     emulator(state.emulator),
     help(),
@@ -221,6 +231,8 @@ h1 { margin: 0; font-size: 1.45em; font-weight: 700; letter-spacing: .01em; over
 .status .link { margin-left: auto; }
 .link { padding: 0; border: none; background: none; color: var(--vscode-textLink-foreground); }
 .link:hover { text-decoration: underline; color: var(--vscode-textLink-activeForeground); }
+.update p { margin: 0 0 10px; }
+.update .row { align-items: center; }
 .note { margin: 8px 0 0; font-size: .88em; color: var(--vscode-descriptionForeground); }
 .card { margin-top: 16px; padding: 12px; border-radius: 8px; background: var(--vscode-editorWidget-background, rgba(127,127,127,.08)); border: 1px solid var(--vscode-widget-border, rgba(127,127,127,.2)); }
 h2, h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: .8em; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--vscode-descriptionForeground); }

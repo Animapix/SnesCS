@@ -34,6 +34,10 @@ The figures come from the `snes-budget.json` file written by the SnesCS compiler
 
 **SnesCS: Export my game (.sfc ROM)…**, or the **Export** button of the SnesCS panel, builds the game in the Release configuration, in the chosen region, then copies the ROM to the place and name you choose. The file is ready to share, to open in another emulator or to copy to a flash cartridge.
 
+## Keep SnesCS up to date
+
+When a newer SnesCS is on NuGet, the SnesCS panel says so and shows the version the game uses. **Update the game**, or **SnesCS: Update the game to the latest SnesCS**, changes the version in the `.csproj`; the next build downloads it. **What's new** opens the list of changes. A game created with **SnesCS: Create a new game…** always starts on the latest version. Without an Internet connection, nothing is shown.
+
 ## Play
 
 Open your game's folder in VS Code, that is the one that contains the `.csproj` file. You can run the game in three ways:
@@ -118,4 +122,5 @@ Other tests in VS Code, each with an empty profile (`--user-data-dir`):
 - `test/region`: on a game without `<SnesRegion>`, with a fake emulator in the folder settings, chooses PAL, NTSC then the project's region and reads the region byte of the ROM produced;
 - `test/budget`: on a game that has already been built, such as The Crossing, reads the panel gauges then checks that they follow a new report;
 - `test/export`: on the same game, exports in PAL to the folder given by `SNESCS_TEST_EXPORT` and checks that the copy is the Release ROM, with the PAL region byte;
+- `test/update`: on a game whose `.csproj` names an older SnesCS, checks the panel notice, updates the game from it and checks the `.csproj`; needs an Internet connection;
 - `test/start`: in an empty folder, checks the walkthrough on first launch, creates a game in the folder given by `SNESCS_TEST_PARENT`, then builds it.
