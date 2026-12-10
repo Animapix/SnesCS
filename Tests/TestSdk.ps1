@@ -83,8 +83,10 @@ try {
     Copy-Item "$template/*.cs","$template/SnesGame.csproj","$template/Directory.Build.targets" .
     Copy-Item -LiteralPath "$template/Resources" -Destination $project -Recurse
     Copy-Item -LiteralPath "$root/NuGet/NuGet.Config" -Destination $work
-    New-Item -ItemType Directory -Path "$work/Compiler" | Out-Null
-    Copy-Item "$root/Compiler/*.cs","$root/Compiler/*.csproj" "$work/Compiler"
+    # The compiler sources without their build output.
+    robocopy "$root/Compiler" "$work/Compiler" /E /XD bin obj /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "Copy of the compiler sources failed" }
+    $global:LASTEXITCODE = 0
     Copy-Item -LiteralPath "$root/SDK","$root/Native" -Destination $work -Recurse
     $env:PATH = "$(Split-Path $dotnet);$env:SystemRoot\System32;$env:SystemRoot"
     $env:DOTNET_CLI_HOME = Join-Path $work 'profile'
