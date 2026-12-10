@@ -14,7 +14,7 @@ Install it in VS Code, without Node.js: `Package.ps1` builds `snescs-<version>.v
 
 ```powershell
 .\Package.ps1
-code --install-extension snescs-0.1.0.vsix
+code --install-extension snescs-<version>.vsix
 ```
 
 After a change, build and install the package again, then reload the VS Code window. Raise `version` in `package.json` when the package goes to other people.
