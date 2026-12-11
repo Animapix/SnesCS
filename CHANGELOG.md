@@ -1,5 +1,11 @@
 # Changes
 
+## 0.5.2
+
+Games written for 0.5.1 build without changes.
+
+- `SpriteBatch` updates a group of consecutive sprite slots in one native pass: commands that stay in place from frame to frame, one `Apply` per frame, with the camera offset and off-screen culling done in 65816 code. The Mushroom Quest jump trail goes from 8.1 to 1.4 ms in its worst frame ([sprite batches](docs/sdk/video.md#sprite-batches)).
+
 ## 0.5.1
 
 Games written for 0.5.0 build without changes.

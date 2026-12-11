@@ -17,22 +17,27 @@ public sealed class SpriteRange
         if (first >= 0 && first < 128 && capacity > 0 && capacity <= 128 - first)
         {
             this.capacity = capacity;
-            // The range still works when it overlaps another one: the overlap is only reported.
-            int overlap = -1;
-            for (int word = 3; word >= 0; word--)
-            {
-                int mask = Mask(word, first, capacity);
-                int both = Claimed(word) & mask;
-                if (both != 0)
-                {
-                    int bit = 0;
-                    while ((both & (1 << bit)) == 0) bit++;
-                    overlap = word * 32 + bit;
-                }
-                SetClaimed(word, Claimed(word) | mask);
-            }
-            if (overlap >= 0) Ownership.Report(HardwareResource.SpriteSlot, overlap, HardwareOwner.None);
+            Claim(first, capacity);
         }
+    }
+
+    // Marks slots as taken by a range or a SpriteBatch. Overlapping claims still work: the overlap is only reported.
+    internal static void Claim(int first, int count)
+    {
+        int overlap = -1;
+        for (int word = 3; word >= 0; word--)
+        {
+            int mask = Mask(word, first, count);
+            int both = Claimed(word) & mask;
+            if (both != 0)
+            {
+                int bit = 0;
+                while ((both & (1 << bit)) == 0) bit++;
+                overlap = word * 32 + bit;
+            }
+            SetClaimed(word, Claimed(word) | mask);
+        }
+        if (overlap >= 0) Ownership.Report(HardwareResource.SpriteSlot, overlap, HardwareOwner.None);
     }
 
     /// <summary>Hides the slots used by the range and gives them back, so that a new range can take them

@@ -119,6 +119,69 @@ Every frame, call `BeginFrame()`, then `TryDraw(image, x, y, frame, flipX, flipY
 
 `EndFrame()` hides the old slots that are no longer needed. An empty frame is enough to clear the range, including at a scene change. These operations work on the OAM copy in WRAM, with no allocation per frame and no implicit DMA. `SnesConsole.WaitForFrame()` publishes it through DMA channel 0. The game keeps `Ppu.SetSprite` and `SpriteImage.Draw` for the slots outside the range. The hardware limit of sprites per line still applies. The compiler specializes `TryDraw` for the 65816 and passes the arguments already on the stack to the sprite drawing routine.
 
+### Sprite batches
+
+A `SpriteBatch` updates a group of consecutive slots in one native pass. Each slot has a command that stays in place from one frame to the next: the game changes only the commands that change, then calls `Apply` once. It suits sprites placed in the level that the camera moves together, such as a trail, particles or a row of coins.
+
+`new SpriteBatch(firstSlot, count)` takes the slots `firstSlot` to `firstSlot + count - 1`, like a `SpriteRange`. Command `i` writes slot `firstSlot + i`. Create the batch once, outside the game loop: its buffer, eight words per command, is allocated at that point and reused.
+
+- `Write(index, x, y, tile, palette, priority, flipX, flipY, large)` takes the parameters of `Ppu.SetSprite`, with signed 16-bit coordinates. The command keeps them: every `Apply` writes the sprite again.
+- `SetPalette(index, palette, count = 1)` changes only the palette of commands already written, for example a fading effect.
+- `Hide(index, count = 1)` hides the slots at the next `Apply`, like `Graphics.HideSprite`. The command is then empty, and the slot stays hidden until the next `Write`.
+- `Clear(index, count = 1)` empties the commands without touching their slots, which keep their state.
+- `Apply()` writes the commands in screen coordinates, like `Ppu.SetSprite`. `Apply(offsetX, offsetY)` subtracts the offset first, usually the camera position, and hides each sprite that ends up entirely outside the 256 × 224 screen, like `Graphics.CullSprite` with the size chosen by `Ppu.SetSpriteSizes`.
+
+A negative or too large index is ignored. `Apply` writes the OAM copy in work RAM, and `WaitForFrame` uploads it as usual: no extra DMA, no VRAM write. Empty commands leave their slot alone, so the game can still use the individual calls on other slots.
+
+```csharp
+using SuperNes;
+
+static class Game
+{
+    const int Count = 16;
+    // Slots 100 to 115 belong to the batch.
+    static readonly SpriteBatch mushrooms = new SpriteBatch(100, Count);
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        if (!Graphics.LoadSprite("mushroom.png")) return;
+        Video.SetBrightness(15);
+
+        // Once: one command per mushroom, in level coordinates.
+        for (int i = 0; i < Count; i++)
+            mushrooms.Write(i, i * 48, 40 + (i & 3) * 40, 0, 0, 3, false, false, false);
+
+        int cameraX = 0;
+        while (true)
+        {
+            SnesConsole.WaitForFrame();
+            int pad = SnesConsole.ReadController(0);
+            if ((pad & Button.Right) != 0) cameraX += 2;
+            if ((pad & Button.Left) != 0) cameraX -= 2;
+            // Hides mushrooms 5 to 7 until they are written again.
+            if ((pad & Button.A) != 0) mushrooms.Hide(5, 3);
+            // Only command 2 changes: the other mushrooms keep their place in the level.
+            if ((pad & Button.B) != 0) mushrooms.Write(2, cameraX + 112, 96, 0, 0, 3, true, false, false);
+            // One call places the 16 sprites on screen and hides those outside it.
+            mushrooms.Apply(cameraX, 0);
+        }
+    }
+}
+```
+
+The gain comes from the commands that stay in place. A `Write` costs about as much as a `Ppu.SetSprite` call, so a batch rewritten entirely every frame is not faster than individual calls. Measured in Mesen PAL with `Bench\SpriteBatch\SpriteBatch.ps1`:
+
+| Case | Average | 95th percentile | Maximum |
+|---|---:|---:|---:|
+| Mushroom Quest jump trail, 20 slots, individual calls (`Draw`) | 5.01 ms | 8.11 ms | 8.12 ms |
+| Same trail with a batch, commands and `Apply` | 1.11 ms | 1.36 ms | 1.41 ms |
+| Native part of `Apply` for that trail | 0.66 ms | 0.87 ms | 0.90 ms |
+| 20 slots changed every frame (10 writes, 10 hides), individual calls | 5.79 ms | 5.80 ms | 5.80 ms |
+| Same 20 slots with a batch | 6.09 ms | 6.10 ms | 6.10 ms |
+
+The trail figures cover 540 frames with the trail on screen, during long diagonal falls with a moving camera. They count the trail `Draw` call plus what preparing the commands adds to the trail sampling. The OAM uploaded was identical on all 960 frames compared. `Apply` costs about 124 CPU cycles per visible sprite. [Test](../../Tests/Graphics/SpriteBatch.cs.txt)
+
 ### Dynamic sprites
 
 `Graphics.LoadSheet` keeps every frame of a sheet in VRAM. A character with many poses fills the 512 OBJ tiles quickly. `Graphics.LoadDynamicSprite(fileName, frameSize)` keeps a single frame in VRAM: it reserves one square block of tiles, loads frame 0 and the palette, and returns a `DynamicSprite`, or `null` for incompatible dimensions, when the eight sprite palettes are used or when OBJ memory is full. Call it during forced blank. The frames follow the same rules as `LoadSheet`: square, 8, 16, 32 or 64 pixels to match the active sprite size pair, numbered left to right then top to bottom.

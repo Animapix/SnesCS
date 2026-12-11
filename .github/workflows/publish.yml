@@ -3,6 +3,8 @@ name: Publish to NuGet
 # Publishes SnesCS and SnesCS.Templates at the version written in their .csproj files,
 # after the same build and tests as every push, then tags the release on GitHub.
 # nuget.org trusts this workflow (Trusted Publishing): no API key is stored.
+# The publish job runs in the "nuget" environment: GitHub allows it on main only and waits
+# for the approval of its reviewer, and the nuget.org policy requires this environment.
 on:
   workflow_dispatch:
 permissions:
@@ -37,6 +39,9 @@ jobs:
   publish:
     needs: [check, build]
     runs-on: ubuntu-latest
+    environment:
+      name: nuget
+      url: https://www.nuget.org/packages/SnesCS/${{ needs.check.outputs.version }}
     permissions:
       contents: write
       id-token: write
