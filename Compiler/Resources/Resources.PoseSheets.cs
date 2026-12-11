@@ -10,7 +10,7 @@ using System.Buffers.Binary;
 // tile data is exactly what VRAM holds when every pose is loaded.
 sealed partial class Resources
 {
-    public sealed record PoseSheetOptions(int PoseWidth, int PoseHeight, int SpriteSize, bool Columns, int PoseCount, string Transitions);
+    public sealed record PoseSheetOptions(int PoseWidth, int PoseHeight, int SpriteSize, bool Columns, int PoseCount, string Transitions, bool KeepColorIndexes = false);
 
     // One line per [PoseSheet], printed by Program once the ROM is built. A multi-bank retry builds again.
     public static List<string> SheetReports { get; } = [];
@@ -23,7 +23,7 @@ sealed partial class Resources
         string file = Path.GetFullPath(Path.Combine(projectDirectory, path));
         if (!File.Exists(file)) throw new InvalidDataException($"PoseSheet: PNG not found: {name}");
         string relative = Path.GetRelativePath(projectDirectory, file).Replace('\\', '/');
-        string key = $"$poses/{relative}|{options.PoseWidth}|{options.PoseHeight}|{options.SpriteSize}|{options.Columns}|{options.PoseCount}|{options.Transitions}";
+        string key = $"$poses/{relative}|{options.PoseWidth}|{options.PoseHeight}|{options.SpriteSize}|{options.Columns}|{options.PoseCount}|{options.Transitions}|{options.KeepColorIndexes}";
         if (addresses.TryGetValue(key, out int known)) return known;
         try { return BuildPoseSheet(file, key, options); }
         catch (InvalidDataException e) { throw new InvalidDataException($"{relative}: PoseSheet: {e.Message}", e); }
@@ -31,7 +31,8 @@ sealed partial class Resources
 
     int BuildPoseSheet(string file, string key, PoseSheetOptions o)
     {
-        var (tiles, palette, width, height) = Images.Encode(Images.ReadPixels(file, 1 << 20));
+        var pixels = Images.ReadPixels(file, 1 << 20);
+        var (tiles, palette, width, height) = o.KeepColorIndexes ? Images.EncodeIndexes(pixels) : Images.Encode(pixels);
         int size = o.SpriteSize != 0 ? o.SpriteSize : o.PoseWidth == o.PoseHeight ? o.PoseWidth : 0;
         if (size is not (8 or 16 or 32 or 64))
             throw new InvalidDataException("set SpriteSize to 8, 16, 32 or 64 pixels.");

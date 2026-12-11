@@ -4,7 +4,7 @@
 
 Games written for 0.5.2 build without changes.
 
-- `[PoseSheet]` declares a PNG of poses and its layout: pose size, sprite size, pose order. The compiler converts it in memory and writes the tiles into the ROM in VRAM order, with no `.bin` file and no script. `PoseSheet.Load` keeps every pose in VRAM; `PoseSheet.LoadBlock` keeps one pose in a shared block. With `Transitions`, such as `"8-12, 0-7, 0"`, the compiler also stores the tile runs that change between consecutive poses, loop return included, and `ShowPose` queues only those. `PoseSheet.Write` places the sprites of a pose in a `SpriteBatch` ([pose sheets](docs/sdk/video.md#pose-sheets), [example](Examples/PoseSheets)).
+- `[PoseSheet]` declares a PNG of poses and its layout: pose size, sprite size, pose order. The compiler converts it in memory and writes the tiles into the ROM in VRAM order, with no `.bin` file and no script. `PoseSheet.Load` keeps every pose in VRAM; `PoseSheet.LoadBlock` keeps one pose in a shared block. With `Transitions`, such as `"8-12, 0-7, 0"`, the compiler also stores the tile runs that change between consecutive poses, loop return included, and `ShowPose` queues only those. `KeepColorIndexes` keeps the color indexes of an indexed PNG, so that sheets can share a palette. `PoseSheet.Write` places the sprites of a pose in a `SpriteBatch` ([pose sheets](docs/sdk/video.md#pose-sheets), [example](Examples/PoseSheets)).
 
 ## 0.5.2
 

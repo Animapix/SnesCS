@@ -1186,7 +1186,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             var args = poses.ConstructorArguments;
             Constant(assets.PoseSheet((string)args[0].Value!, new Resources.PoseSheetOptions(
                 (int)args[1].Value!, (int)args[2].Value!, (int?)Named("SpriteSize") ?? 0, (bool?)Named("Columns") ?? false,
-                (int?)Named("PoseCount") ?? 0, (string)Named("Transitions") ?? "")));
+                (int?)Named("PoseCount") ?? 0, (string)Named("Transitions") ?? "", (bool?)Named("KeepColorIndexes") ?? false)));
             return;
         }
         var native = target.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "SuperNes.Routine65816Attribute");

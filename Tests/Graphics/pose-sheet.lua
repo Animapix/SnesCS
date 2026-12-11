@@ -65,6 +65,26 @@ emu.addEventCallback(function()
             or (attributes >> 1) & 7 ~= word(16) or (attributes >> 4) & 3 ~= 1 or emu.read(513, oam) & 0x20 ~= 0 then
             print(string.format('sparkle: %d,%d tile %d attributes %x', emu.read(24, oam), emu.read(25, oam), tile, attributes)); emu.stop(9)
         end
+        -- KeepColorIndexes: every opaque pixel of the two poses uses index 9, and color 9 is the PNG color.
+        local bus = emu.memType.snesMemory
+        local tiles, colors = word(18) + word(20) * 65536, word(22) + word(24) * 65536
+        local opaque = 0
+        -- Two rows of 16 tiles, the VRAM order of the sheet.
+        for t = 0, 31 do
+            for row = 0, 7 do
+                for x = 0, 7 do
+                    local index = 0
+                    for plane = 0, 3 do
+                        local b = emu.read(tiles + t * 32 + (plane // 2) * 16 + plane % 2 + row * 2, bus)
+                        if (b >> (7 - x)) & 1 == 1 then index = index | (1 << plane) end
+                    end
+                    if index ~= 0 and index ~= 9 then print('indexed sheet: index ' .. index); emu.stop(10) end
+                    if index == 9 then opaque = opaque + 1 end
+                end
+            end
+        end
+        local color = emu.read(colors + 18, bus) + emu.read(colors + 19, bus) * 256
+        if opaque ~= 35 or color ~= 0x15ff then print(string.format('indexed sheet: %d pixels, color %x', opaque, color)); emu.stop(11) end
         print('copies per change: ' .. table.concat(copies, ' '))
         emu.stop(0)
     end

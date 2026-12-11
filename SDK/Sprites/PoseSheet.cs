@@ -21,6 +21,10 @@ public sealed class PoseSheetAttribute(string fileName, int poseWidth, int poseH
     public bool Columns { get; set; }
     /// <summary>Number of poses to keep, from the first one. By default, every pose of the image.</summary>
     public int PoseCount { get; set; }
+    /// <summary>Keeps the color indexes of an indexed PNG, so that several sheets can share a sprite palette: a pixel at
+    /// PNG palette index 5 uses color 5 of the sprite palette. Index 0 is transparent; opaque pixels use indexes 1 to 15.
+    /// By default, colors are numbered in the order they first appear in the image.</summary>
+    public bool KeepColorIndexes { get; set; }
     /// <summary>Poses in the order the animation shows them, such as "8-12, 0-7, 0": each pose and the next one make a
     /// transition, here 8 to 9 up to 12 to 0, then 0 to 1 up to 7 to 0, the return to the start of the loop.
     /// A semicolon separates independent sequences. For each transition, the compiler stores the tiles that change,

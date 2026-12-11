@@ -6,7 +6,7 @@ using SuperNes;
 // The sparkle sheet, loaded with every pose, must hold the same tiles as LoadSheet at 16 × 16.
 // Handshake in $7f:0000: +1 is $5a once cleared, +2 step ready (the Lua checks it, then copies it to +3), +4 block tile,
 // +6 reference first tile, +8 pose, +10 sparkle tile, +12 sparkle reference tile, +14 queued copies,
-// +16 sparkle palette.
+// +16 sparkle palette, +18/+20 tiles of the KeepColorIndexes sheet, +22/+24 its palette.
 // +0 becomes $aa at the end, or the failed check number.
 static class Game
 {
@@ -18,6 +18,10 @@ static class Game
 
     [PoseSheet("pose-sparkle.png", 16, 16, PoseCount = 5)]
     static int FirstSparkles() => 0;
+
+    // An indexed PNG whose only color is at palette index 9: the tiles keep index 9.
+    [PoseSheet("pose-indexed.png", 16, 16, KeepColorIndexes = true)]
+    static int Indexed() => 0;
 
     static readonly int[] steps = { 1, 2, 3, 4, 5, 0, 3, 4, 2, 2, 5, 0, 1 };
     static readonly SpriteBatch batch = new SpriteBatch(0, 8);
@@ -54,6 +58,12 @@ static class Game
         if (sparkle.ShowPose(1) || portal.ShowPose(6) || portal.ShowPose(-1)) Fail(7);
         // The pose count option keeps the first poses; the sheet is not loaded.
         if (Graphics.ReadInt32(FirstSparkles() + 12) != 5) Fail(8);
+        int indexed = Graphics.ReadInt32(Indexed());
+        Write16(18, indexed);
+        Write16(20, indexed >> 16);
+        int colors = Graphics.ReadInt32(Indexed() + 8);
+        Write16(22, colors);
+        Write16(24, colors >> 16);
         Write16(4, portal.Tile(0));
         Write16(6, 0);
         Write16(10, sparkle.Tile(0));
