@@ -383,7 +383,8 @@ sealed partial class Resources
                             for(int x=0;x<lines[y].Length;x++) map[(y*32+x)*2]=(byte)(lines[y][x]-32);
                         Add(name+".map",map); break;
                     case ".bin": Add(Path.GetFileName(file),File.ReadAllBytes(file)); break;
-                    default: throw new InvalidDataException("Accepted extensions: .png, .bin, .txt, .mid, .midi, .wav.");
+                    // Other files (LDtk, Tiled, JSON, studio projects…) are read by path when the code uses them.
+                    default: break;
                 }
             }
             catch(Exception e) { throw new InvalidDataException($"{file}: {e.Message}",e); }

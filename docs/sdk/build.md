@@ -8,6 +8,8 @@ PNGs are referenced by their path relative to the project. A PNG at the root or 
 
 The compiler reads the `Resources`, `Assembly`, `Programs` and `Cartridges` folders, and the optional `AudioDriver.spc` and `ChipData.bin` files at the root of the game.
 
+The table below lists the files that `Resources` prepares by themselves. Any other file can live there too, such as an LDtk level, a Tiled map or a JSON file: the compiler reads it by its path only when the code uses it, for example `new LdtkLayer("Resources/Level.ldtk#Level_0/Ground")`.
+
 | Project file | Preparation and use |
 |---|---|
 | `Resources/*.png` | Non-interlaced PNG, 8-bit RGB/RGBA or indexed. Width and height multiples of 8, at most 65,536 pixels. Uses binary transparency and up to 15 opaque colors after conversion to 15-bit color. A PNG at the root of the game is also accepted. |

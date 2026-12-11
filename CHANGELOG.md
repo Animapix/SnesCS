@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- `Resources` accepts any file. An LDtk level, a Tiled map or a JSON file placed there no longer stops the build with "Accepted extensions": the compiler reads it by its path when the code uses it.
+
 ## 0.5.0
 
 Games written for 0.4.1 build without changes. The SDK now carries nullable annotations: a project with `<Nullable>enable</Nullable>` may get new warnings where a lookup can return nothing, such as `Graphics.LoadImage` or `LdtkEntities.Get`.

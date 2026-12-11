@@ -30,6 +30,15 @@ Copy-Item "$tests\LDtk\WideCells.ldtk","$tests\LDtk\wide-cells.lua" .
 Copy-Item "$tests\LDtk\WideCells.png" Resources
 Build-Rom
 Test-Rom 'wide-cells.lua'
+# The same level inside Resources, next to a JSON file: any file may live there.
+$wideCells = [IO.File]::ReadAllText("$tests\LDtk\WideCells.ldtk").Replace('"Resources/WideCells.png"', '"WideCells.png"')
+[IO.File]::WriteAllText("$project\Resources\WideCells.ldtk", $wideCells)
+[IO.File]::WriteAllText("$project\Resources\notes.json", '{"level":"WideCells"}')
+[IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$tests\LDtk\WideCells.cs.txt").Replace('"WideCells.ldtk#', '"Resources/WideCells.ldtk#'))
+Build-Rom
+Test-Rom 'wide-cells.lua'
+Remove-Item "$project\Resources\WideCells.ldtk","$project\Resources\notes.json"
+Write-Host 'LDtk and JSON files accepted in Resources.'
 [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$tests\LDtk\Stream.cs.txt"))
 Copy-Item "$tests\LDtk\Stream.ldtk","$tests\LDtk\stream.lua" .
 Build-Rom
