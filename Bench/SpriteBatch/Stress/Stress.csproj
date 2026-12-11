@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <SnesTitle>SNESCS BATCH STRESS</SnesTitle>
+    <SnesRegion>PAL</SnesRegion>
+    <LocalSdkTargets>$(MSBuildThisFileDirectory)../../../SDK/SnesCS.targets</LocalSdkTargets>
+  </PropertyGroup>
+  <!-- The SDK test game: 96 checked passes, then 30 frames that change all 20 slots of the batch. -->
+  <ItemGroup>
+    <Compile Include="../../../Tests/Graphics/SpriteBatch.cs.txt" />
+  </ItemGroup>
+  <Import Project="$(LocalSdkTargets)" />
+</Project>

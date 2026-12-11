@@ -1,0 +1,219 @@
+using SuperNes;
+
+// SpriteBatch against the individual calls. The same recorded commands run twice each pass:
+// Ppu.SetSprite, Graphics.CullSprite and Graphics.HideSprite on slots 0 to 19, and the batch on
+// slots 64 to 83, which share the same positions in their high table bytes. Both groups must then
+// hold the same OAM bytes, hidden slots and size bits included.
+static class Game
+{
+    const int Count = 20;
+    const int BatchSlot = 64;
+    const int Empty = 0, Shown = 1, Hidden = 2;
+
+    static readonly SpriteBatch batch = new SpriteBatch(BatchSlot, Count);
+    static readonly int[] kind = new int[Count];
+    static readonly int[] x = new int[Count];
+    static readonly int[] y = new int[Count];
+    static readonly int[] tile = new int[Count];
+    static readonly int[] palette = new int[Count];
+    static readonly int[] priority = new int[Count];
+    static readonly bool[] flipX = new bool[Count];
+    static readonly bool[] flipY = new bool[Count];
+    static readonly bool[] large = new bool[Count];
+    static int seed = 0x1234;
+    static int sizes;
+
+    static int Random()
+    {
+        seed ^= (seed << 7) & 0xffff;
+        seed ^= seed >> 9;
+        seed ^= (seed << 8) & 0xffff;
+        return seed;
+    }
+
+    static int Width(bool big)
+    {
+        if (sizes == SpriteSizePair.Size16x32And32x64) return big ? 32 : 16;
+        if (sizes == SpriteSizePair.Size16x32And32x32) return big ? 32 : 16;
+        return big ? 16 : 8;
+    }
+
+    static int Height(bool big)
+    {
+        if (sizes == SpriteSizePair.Size16x32And32x64) return big ? 64 : 32;
+        if (sizes == SpriteSizePair.Size16x32And32x32) return 32;
+        return big ? 16 : 8;
+    }
+
+    static void SetSizes(int value)
+    {
+        sizes = value;
+        Ppu.SetSpriteSizes(value);
+    }
+
+    static void Write(int i, int cameraX, int cameraY)
+    {
+        int r = Random();
+        kind[i] = Shown;
+        // Around the screen, with every edge crossed by some sprites.
+        x[i] = cameraX + Random() % 400 - 80;
+        y[i] = cameraY + Random() % 340 - 80;
+        tile[i] = r & 511;
+        palette[i] = (r >> 9) & 7;
+        priority[i] = (r >> 12) & 3;
+        flipX[i] = (r & 0x4000) != 0;
+        flipY[i] = (r & 0x8000) != 0;
+        large[i] = (Random() & 1) != 0;
+        batch.Write(i, x[i], y[i], tile[i], palette[i], priority[i], flipX[i], flipY[i], large[i]);
+    }
+
+    static void Hide(int i)
+    {
+        kind[i] = Hidden;
+        batch.Hide(i);
+    }
+
+    // Commands index to index + count - 1, as the ranged batch calls see them.
+    static void Change(int r, int index, int count)
+    {
+        int end = index + count;
+        if (end > Count) end = Count;
+        for (int i = index; i < end; i++)
+        {
+            if (r == 0) kind[i] = Hidden;
+            else if (r == 1) kind[i] = Empty;
+            else palette[i] = r & 7;
+        }
+        if (r == 0) batch.Hide(index, count);
+        else if (r == 1) batch.Clear(index, count);
+        else batch.SetPalette(index, r & 7, count);
+    }
+
+    static void Reference(bool camera, int cameraX, int cameraY)
+    {
+        for (int i = 0; i < Count; i++)
+        {
+            if (kind[i] == Hidden)
+            {
+                Graphics.HideSprite(i);
+                kind[i] = Empty;
+            }
+            else if (kind[i] == Shown)
+            {
+                int sx = x[i], sy = y[i];
+                if (camera)
+                {
+                    sx -= cameraX;
+                    sy -= cameraY;
+                    if (Graphics.CullSprite(i, sx, sy, Width(large[i]), Height(large[i]))) continue;
+                }
+                Ppu.SetSprite(i, sx, sy, tile[i], palette[i], priority[i], flipX[i], flipY[i], large[i]);
+            }
+        }
+    }
+
+    // Number of the first slot that differs, or -1.
+    static int Compare()
+    {
+        for (int i = 0; i < Count * 4; i++)
+            if (Bus.Read8(0x0200 + i) != Bus.Read8(0x0200 + BatchSlot * 4 + i)) return i / 4;
+        for (int i = 0; i < Count / 4; i++)
+            if (Bus.Read8(0x0400 + i) != Bus.Read8(0x0400 + BatchSlot / 4 + i)) return i * 4;
+        return -1;
+    }
+
+    // Every slot of the batch changes: ten writes and ten hides, then one Apply with a moving camera.
+    // StressReference does the same with individual calls. Bench/SpriteBatch/stress.lua times both.
+    static void Stress(int frame)
+    {
+        for (int i = 0; i < Count; i++)
+        {
+            if (((i + frame) & 1) == 0)
+                batch.Write(i, x[i] + frame * 2, y[i] + frame, tile[i], palette[i], priority[i], flipX[i], flipY[i], large[i]);
+            else
+                batch.Hide(i);
+        }
+        batch.Apply(frame * 2, frame);
+    }
+
+    static void StressReference(int frame)
+    {
+        for (int i = 0; i < Count; i++)
+        {
+            if (((i + frame) & 1) == 0)
+            {
+                if (!Graphics.CullSprite(i, x[i], y[i], large[i] ? 32 : 16, 32))
+                    Ppu.SetSprite(i, x[i], y[i], tile[i], palette[i], priority[i], flipX[i], flipY[i], large[i]);
+            }
+            else
+                Graphics.HideSprite(i);
+        }
+    }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        // A group that does not fit is refused, and invalid indexes are ignored.
+        var invalid = new SpriteBatch(120, 20);
+        invalid.Write(0, 1, 2, 3, 4, 1, false, false, false);
+        invalid.Apply(0, 0);
+        if (invalid.Count != 0 || batch.Count != Count || batch.FirstSlot != BatchSlot) return;
+        batch.Write(-1, 1, 2, 3, 4, 1, false, false, false);
+        batch.Write(Count, 1, 2, 3, 4, 1, false, false, false);
+        batch.Hide(65536);
+        batch.Apply();
+        if (Compare() >= 0) return;
+
+        SetSizes(SpriteSizePair.Size16x32And32x64);
+        for (int pass = 0; pass < 96; pass++)
+        {
+            if (pass == 32) SetSizes(SpriteSizePair.Size8x8And16x16);
+            if (pass == 64) SetSizes(SpriteSizePair.Size16x32And32x32);
+            int cameraX = pass * 37 - 600;
+            int cameraY = 300 - pass * 23;
+            bool stress = pass % 8 == 7;
+            for (int i = 0; i < Count; i++)
+            {
+                int r = Random() & 7;
+                // Every eighth pass changes all the slots: one write, one hide, and so on.
+                if (stress) r = ((i + pass) & 1) * 3;
+                if (r <= 2) Write(i, cameraX, cameraY);
+                else if (r <= 4) Hide(i);
+                else if (r == 5) Change(Random() & 7, i, 2);
+            }
+            // One pass in four uses screen coordinates, without culling.
+            bool camera = pass % 4 != 3;
+            Reference(camera, cameraX, cameraY);
+            if (camera) batch.Apply(cameraX, cameraY);
+            else batch.Apply();
+            int differs = Compare();
+            if (differs >= 0)
+            {
+                Bus.Write8(0x7f0001, pass);
+                Bus.Write8(0x7f0002, differs);
+                return;
+            }
+        }
+
+        // On screen, the last pass leaving some slots hidden and some shown.
+        for (int i = 0; i < Count; i++)
+        {
+            x[i] = i * 12 - 8;
+            y[i] = i * 10 - 8;
+        }
+        for (int frame = 0; frame < 30; frame++)
+        {
+            StressReference(frame);
+            Stress(frame);
+            int differs = Compare();
+            if (differs >= 0)
+            {
+                Bus.Write8(0x7f0001, 96 + frame);
+                Bus.Write8(0x7f0002, differs);
+                return;
+            }
+            SnesConsole.WaitForFrame();
+        }
+        Bus.Write8(0x7f0000, 0xaa);
+    }
+}

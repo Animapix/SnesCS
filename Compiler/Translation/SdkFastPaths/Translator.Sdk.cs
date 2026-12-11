@@ -287,6 +287,7 @@ sealed partial class Translator
             Code($"sep #$20|lda #$80|sta $2115|rep #$20|lda {Hex(f.Base)}|sta $2116|lda {Hex(f.Base + 4)}|sta $2118|rts");
             return true;
         }
+        if (type == "SuperNes.SpriteBatch" && !m.IsStatic && !m.IsConstructor && EmitSpriteBatch(m, f)) return true;
         if (type == "SuperNes.Ppu" && m.Name == "SetSprite")
         {
             Code($"ldx #{Hex(f.Base)}|jsr set_sprite|rts");

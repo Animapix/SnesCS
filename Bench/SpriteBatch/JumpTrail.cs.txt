@@ -1,0 +1,190 @@
+// Mushroom Quest jump trail drawn with a SpriteBatch, the candidate measured by SpriteBatch.ps1.
+// To build the candidate copy, replace the JumpTrail class at the end of Player.cs with this one.
+
+static class JumpTrail
+{
+    const int DotCount = 10;
+    const int FastFallDotCount = 7;
+    public const int FirstSpriteSlot = 127 - DotCount * 2;
+
+    // Command i of the batch draws segment i, in slot FirstSpriteSlot + i, in level coordinates.
+    static readonly SpriteBatch segments = new SpriteBatch(FirstSpriteSlot, DotCount * 2);
+    static readonly bool[] hasSecondSegment = new bool[DotCount];
+    static readonly bool[] alive = new bool[DotCount];
+
+    const int TileCount = 128;
+    const int FirstFadePalette = 1;
+    const int FadeColor = 15;
+
+    static int firstTile;
+    static bool hasPrevious;
+    static int previousX;
+    static int previousY;
+    static int nextDot;
+    static int activeCount;
+    static bool changed;
+
+    // Dots age together: ageN is the dot born N frames ago, or -1.
+    // Only dots aged 3, 5, 8 and 10 frames change color or disappear.
+    static int newDot = -1;
+    static int age1 = -1, age2 = -1, age3 = -1, age4 = -1, age5 = -1, age6 = -1;
+    static int age7 = -1, age8 = -1, age9 = -1, age10 = -1, age11 = -1;
+
+    public static bool Load()
+    {
+        firstTile = Graphics.ReserveSpriteTiles(TileCount, 32);
+        if (firstTile < 0) return false;
+
+        Video.LoadVram(TileData(), firstTile * 16, TileCount * 32);
+
+        // Entry 15 is unused by the current coin, digit and dust sheets.
+        int color = 128 + FirstFadePalette * 16 + FadeColor;
+        Palette.SetColor(color, 28, 30, 31);
+        Palette.SetColor(color + 16, 24, 28, 31);
+        Palette.SetColor(color + 32, 20, 27, 30);
+        Palette.SetColor(color + 48, 16, 25, 30);
+        return true;
+    }
+
+    [RomResource("jumpTrailTiles.bin")]
+    static int TileData() => 0;
+
+    public static void Stop()
+    {
+        hasPrevious = false;
+    }
+
+    public static void Clear()
+    {
+        Stop();
+        for (int i = 0; i < DotCount; i++)
+        {
+            if (!alive[i]) continue;
+
+            alive[i] = false;
+            segments.Hide(i * 2, 2);
+        }
+
+        newDot = age1 = age2 = age3 = age4 = age5 = age6 = age7 = age8 = age9 = age10 = age11 = -1;
+        activeCount = 0;
+        changed = true;
+    }
+
+    public static void Sample(int x, int y)
+    {
+        if (!alive[nextDot]) activeCount++;
+        else Forget(nextDot);
+
+        int segment = nextDot * 2;
+        int x1 = hasPrevious ? previousX : x;
+        int y1 = hasPrevious ? previousY : y;
+        bool split = IsLong(y - y1);
+        if (split)
+        {
+            int middleX = (x1 + x) / 2;
+            int middleY = (y1 + y) / 2;
+            PrepareSegment(segment, x1, y1, middleX, middleY);
+            PrepareSegment(segment + 1, middleX, middleY, x, y);
+        }
+        else
+        {
+            PrepareSegment(segment, x1, y1, x, y);
+            if (hasSecondSegment[nextDot])
+                segments.Hide(segment + 1);
+        }
+        hasSecondSegment[nextDot] = split;
+        previousX = x;
+        previousY = y;
+        hasPrevious = true;
+
+        alive[nextDot] = true;
+        newDot = nextDot;
+
+        nextDot++;
+        if (nextDot == DotCount) nextDot = 0;
+
+        // At high speed, fewer segments already cover a long distance.
+        if (y - y1 > 7 && activeCount > FastFallDotCount)
+            TrimFastFall();
+    }
+
+    static void TrimFastFall()
+    {
+        int i = nextDot;
+        while (activeCount > FastFallDotCount)
+        {
+            if (alive[i])
+            {
+                alive[i] = false;
+                Forget(i);
+                activeCount--;
+                segments.Hide(i * 2);
+                if (hasSecondSegment[i])
+                    segments.Hide(i * 2 + 1);
+            }
+
+            i++;
+            if (i == DotCount) i = 0;
+        }
+    }
+
+    // A dot removed early must not change color or disappear a second time.
+    static void Forget(int dot)
+    {
+        if (age1 == dot) age1 = -1;
+        if (age2 == dot) age2 = -1;
+        if (age3 == dot) age3 = -1;
+        if (age4 == dot) age4 = -1;
+        if (age5 == dot) age5 = -1;
+        if (age6 == dot) age6 = -1;
+        if (age7 == dot) age7 = -1;
+        if (age8 == dot) age8 = -1;
+        if (age9 == dot) age9 = -1;
+        if (age10 == dot) age10 = -1;
+        if (age11 == dot) age11 = -1;
+    }
+
+    public static void Draw(int cameraX, int cameraY)
+    {
+        if (activeCount == 0)
+        {
+            // The last hides still have to be applied.
+            if (changed) segments.Apply(cameraX, cameraY);
+            changed = false;
+            return;
+        }
+
+        age11 = age10; age10 = age9; age9 = age8; age8 = age7; age7 = age6; age6 = age5;
+        age5 = age4; age4 = age3; age3 = age2; age2 = age1; age1 = newDot;
+        newDot = -1;
+
+        // The second segment changes palette even when hidden: nothing shows on screen.
+        if (age4 >= 0) segments.SetPalette(age4 * 2, FirstFadePalette + 1, 2);
+        if (age6 >= 0) segments.SetPalette(age6 * 2, FirstFadePalette + 2, 2);
+        if (age9 >= 0) segments.SetPalette(age9 * 2, FirstFadePalette + 3, 2);
+        if (age11 >= 0)
+        {
+            alive[age11] = false;
+            segments.Hide(age11 * 2, 2);
+            activeCount--;
+        }
+
+        // Segments keep their level coordinates: the camera moves them on screen.
+        segments.Apply(cameraX, cameraY);
+        changed = false;
+    }
+
+    static bool IsLong(int dy) => dy < -7 || dy > 7;
+
+    static void PrepareSegment(int segment, int x1, int y1, int x2, int y2)
+    {
+        int dx = x2 - x1;
+        int dy = y2 - y1;
+        bool flipX = dx < 0;
+        bool flipY = dy < 0;
+        int width = flipX ? -dx : dx;
+        int height = flipY ? -dy : dy;
+        segments.Write(segment, x1 - (flipX ? 11 : 4), y1 - (flipY ? 11 : 4),
+            firstTile + width * 32 + height * 2, FirstFadePalette, 3, flipX, flipY, false);
+    }
+}

@@ -61,6 +61,8 @@ try
         else rom.Emit("frame_transfers:\n rts");
         if (rom.References("memory_copy") || rom.References("memory_address_of"))
             rom.Emit(File.ReadAllText(Path.Combine(native, "memory-view.asm")));
+        if (rom.References("sprite_batch_apply") || rom.References("sprite_batch_screen"))
+            rom.Emit(File.ReadAllText(Path.Combine(native, "sprite-batch.asm")));
         if (rom.References("multitap_sockets"))
             rom.Emit(File.ReadAllText(Path.Combine(native, "multitap.asm")));
         if (rom.References("unpack_expand"))
