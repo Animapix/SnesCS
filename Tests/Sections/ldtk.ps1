@@ -30,15 +30,16 @@ Copy-Item "$tests\LDtk\WideCells.ldtk","$tests\LDtk\wide-cells.lua" .
 Copy-Item "$tests\LDtk\WideCells.png" Resources
 Build-Rom
 Test-Rom 'wide-cells.lua'
-# The same level inside Resources, next to a JSON file: any file may live there.
+# The same level inside Resources, next to a JSON file and notes that are no text map: any file may live there.
 $wideCells = [IO.File]::ReadAllText("$tests\LDtk\WideCells.ldtk").Replace('"Resources/WideCells.png"', '"WideCells.png"')
 [IO.File]::WriteAllText("$project\Resources\WideCells.ldtk", $wideCells)
 [IO.File]::WriteAllText("$project\Resources\notes.json", '{"level":"WideCells"}')
+[IO.File]::WriteAllText("$project\Resources\notes.txt", (1..40 | ForEach-Object { "Line $_ of notes that are longer than the 32 characters of a text map." }) -join "`n")
 [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$tests\LDtk\WideCells.cs.txt").Replace('"WideCells.ldtk#', '"Resources/WideCells.ldtk#'))
 Build-Rom
 Test-Rom 'wide-cells.lua'
-Remove-Item "$project\Resources\WideCells.ldtk","$project\Resources\notes.json"
-Write-Host 'LDtk and JSON files accepted in Resources.'
+Remove-Item "$project\Resources\WideCells.ldtk","$project\Resources\notes.json","$project\Resources\notes.txt"
+Write-Host 'LDtk, JSON and unused text files accepted in Resources.'
 [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$tests\LDtk\Stream.cs.txt"))
 Copy-Item "$tests\LDtk\Stream.ldtk","$tests\LDtk\stream.lua" .
 Build-Rom

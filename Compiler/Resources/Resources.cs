@@ -3,6 +3,8 @@ sealed partial class Resources
 {
     readonly Dictionary<string,int> addresses = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string,string> namedPngs = new(StringComparer.OrdinalIgnoreCase);
+    // Resources/name.txt becomes name.map only when the code asks for it, so other text files can live there.
+    readonly Dictionary<string,string> textMaps = new(StringComparer.OrdinalIgnoreCase);
     public List<byte[]> Banks { get; } = [];
     /// <summary>ROM bytes of the resources by kind, for the budget report.</summary>
     public Dictionary<string, int> BytesByKind { get; } = [];
@@ -120,6 +122,11 @@ sealed partial class Resources
         string key = name.Replace('\\', '/');
         if (IsAudioFile(key)) return AudioAddress(key);
         if (addresses.TryGetValue(key, out int address)) return address;
+        if (textMaps.TryGetValue(key, out string textFile))
+        {
+            try { return Add(key, TextMap(textFile)); }
+            catch (InvalidDataException e) { throw new InvalidDataException($"{textFile}: {e.Message}", e); }
+        }
 
         // Legacy bare filenames (including generated .tiles/.pal/.obj resources) stay available.
         // An atlas referenced only by LDtk must not also embed the whole PNG.
@@ -150,6 +157,17 @@ sealed partial class Resources
         }
         throw new InvalidDataException($"Unknown resource: {name}. Check the name and the path from the project folder.");
     }
+    static byte[] TextMap(string file)
+    {
+        var lines=File.ReadAllLines(file);
+        if(lines.Length>32 || lines.Any(l=>l.Length>32 || l.Any(c=>c<' ' || c>'~')))
+            throw new InvalidDataException("Text map: at most 32 lines of 32 ASCII characters.");
+        var map=new byte[2048];
+        for(int y=0;y<lines.Length;y++)
+            for(int x=0;x<lines[y].Length;x++) map[(y*32+x)*2]=(byte)(lines[y][x]-32);
+        return map;
+    }
+
     int Add(string name,byte[] data)
     {
         const int bankSize = 32768;
@@ -375,13 +393,7 @@ sealed partial class Resources
                         // WAVs in Resources are loaded by project-relative path.
                         break;
                     case ".txt":
-                        var lines=File.ReadAllLines(file);
-                        if(lines.Length>32 || lines.Any(l=>l.Length>32 || l.Any(c=>c<' ' || c>'~')))
-                            throw new InvalidDataException("Text map: at most 32 lines of 32 ASCII characters.");
-                        var map=new byte[2048];
-                        for(int y=0;y<lines.Length;y++)
-                            for(int x=0;x<lines[y].Length;x++) map[(y*32+x)*2]=(byte)(lines[y][x]-32);
-                        Add(name+".map",map); break;
+                        textMaps[name+".map"]=file; break;
                     case ".bin": Add(Path.GetFileName(file),File.ReadAllBytes(file)); break;
                     // Other files (LDtk, Tiled, JSON, studio projects…) are read by path when the code uses them.
                     default: break;
