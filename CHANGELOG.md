@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.5.4
 
 Games written for 0.5.3 build without changes.
 
