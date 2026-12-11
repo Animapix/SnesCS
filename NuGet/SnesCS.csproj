@@ -2,8 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>SnesCS</PackageId>
-    <Version>0.5.1</Version>
-    <PackageReleaseNotes>The Resources folder accepts any file: an LDtk level, a Tiled map or a JSON file placed there no longer stops the build, and a .txt file becomes a text map only when the code uses it. Full list: https://github.com/Animapix/SnesCS/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <Version>0.5.2</Version>
+    <PackageReleaseNotes>SpriteBatch updates a group of consecutive sprite slots in one native pass, with the camera offset and off-screen culling done in 65816 code. Full list: https://github.com/Animapix/SnesCS/blob/main/CHANGELOG.md</PackageReleaseNotes>
     <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/Animapix/SnesCS</RepositoryUrl>
     <Authors>Animapix</Authors>
