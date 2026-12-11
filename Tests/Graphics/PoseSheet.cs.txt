@@ -1,0 +1,103 @@
+using SuperNes;
+
+// [PoseSheet] against the existing PNG pipeline. Graphics.LoadSheet loads the same portal PNG as
+// 32 × 32 frames: pose-sheet.lua compares the shared block, after each pose change, with the frames
+// of that pose. Declared transitions send only the changed tiles; other changes send the whole pose.
+// The sparkle sheet, loaded with every pose, must hold the same tiles as LoadSheet at 16 × 16.
+// Handshake in $7f:0000: +1 is $5a once cleared, +2 step ready (the Lua checks it, then copies it to +3), +4 block tile,
+// +6 reference first tile, +8 pose, +10 sparkle tile, +12 sparkle reference tile, +14 queued copies,
+// +16 sparkle palette.
+// +0 becomes $aa at the end, or the failed check number.
+static class Game
+{
+    [PoseSheet("pose-portal.png", 64, 64, SpriteSize = 32, Columns = true, Transitions = "0-5, 0")]
+    static int Portal() => 0;
+
+    [PoseSheet("pose-sparkle.png", 16, 16)]
+    static int Sparkle() => 0;
+
+    [PoseSheet("pose-sparkle.png", 16, 16, PoseCount = 5)]
+    static int FirstSparkles() => 0;
+
+    static readonly int[] steps = { 1, 2, 3, 4, 5, 0, 3, 4, 2, 2, 5, 0, 1 };
+    static readonly SpriteBatch batch = new SpriteBatch(0, 8);
+
+    static void Write16(int at, int value)
+    {
+        Bus.Write8(0x7f0000 + at, value);
+        Bus.Write8(0x7f0001 + at, value >> 8);
+    }
+
+    static void Fail(int check)
+    {
+        Bus.Write8(0x7f0000, check);
+        while (true) SnesConsole.WaitForFrame();
+    }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        // Work RAM starts with any value: clear the handshake, then mark it valid.
+        for (int i = 0; i < 16; i++) Bus.Write8(0x7f0000 + i, 0);
+        Bus.Write8(0x7f0001, 0x5a);
+        Ppu.SetSpriteSizes(SpriteSizePair.Size16x16And32x32);
+        SpriteImage reference = Graphics.LoadSheet("pose-portal.png", 32);
+        PoseSheet portal = PoseSheet.LoadBlock(Portal());
+        SpriteImage sparkleReference = Graphics.LoadSheet("pose-sparkle.png", 16);
+        PoseSheet sparkle = PoseSheet.Load(Sparkle());
+        if (reference == null || portal == null || sparkleReference == null || sparkle == null) Fail(1);
+        if (portal.PoseCount != 6 || portal.SpriteCount != 4 || !portal.Large || portal.Pose != 0) Fail(2);
+        if (sparkle.PoseCount != 8 || sparkle.SpriteCount != 1 || sparkle.Large || sparkle.Pose != -1) Fail(3);
+        if (sparkle.Tile(7) != sparkle.Tile(0) + 14 || sparkle.Tile(8) != -1 || portal.Tile(0, 4) != -1) Fail(4);
+        if (portal.Tile(3, 1) != portal.Tile(0, 0) + 4 || portal.Tile(5, 3) != portal.Tile(0, 0) + 12) Fail(5);
+        if (portal.SpriteX(1) != 32 || portal.SpriteX(1, true) != 0 || portal.SpriteY(2) != 32 || portal.SpriteY(2, true) != 0) Fail(6);
+        if (sparkle.ShowPose(1) || portal.ShowPose(6) || portal.ShowPose(-1)) Fail(7);
+        // The pose count option keeps the first poses; the sheet is not loaded.
+        if (Graphics.ReadInt32(FirstSparkles() + 12) != 5) Fail(8);
+        Write16(4, portal.Tile(0));
+        Write16(6, 0);
+        Write16(10, sparkle.Tile(0));
+        // Reserved in load order: portal reference 0-383, block 384-447, sparkle reference 448-479.
+        Write16(12, 448);
+        Video.SetBrightness(15);
+
+        // Step 0 checks the pose loaded by LoadBlock.
+        Check(0, portal);
+        for (int i = 0; i < steps.Length; i++)
+        {
+            SnesConsole.WaitForFrame();
+            if (!portal.ShowPose(steps[i])) Fail(9);
+            Write16(14, Video.PendingTransfers());
+            Check(i + 1, portal);
+        }
+        // A full queue refuses the pose and keeps the previous one.
+        for (int i = 0; i < 16; i++) Video.QueueVram(0x7f0100, 0x7000, 2);
+        if (portal.ShowPose(3) || portal.Pose != 1) Fail(10);
+        Video.ClearTransfers();
+
+        // Write: the four sprites of the block, mirrored, from command 2.
+        portal.Write(batch, 2, 1, 40, 50, 2, true, false);
+        // From command -2: sprites 0 and 1 fall outside the batch, sprites 2 and 3 go to slots 0 and 1.
+        portal.Write(batch, -2, 1, 10, 10);
+        // A resident pose, flipped vertically, priority 1, on slot 6. Commands past the batch are ignored.
+        sparkle.Write(batch, 6, 5, 200, 20, 1, false, true);
+        portal.Write(batch, 8, 1, 0, 0);
+        batch.Apply();
+        SnesConsole.WaitForFrame();
+        SnesConsole.WaitForFrame();
+        Write16(8, portal.Palette);
+        Write16(16, sparkle.Palette);
+        Bus.Write8(0x7f0000, 0xaa);
+        while (true) SnesConsole.WaitForFrame();
+    }
+
+    // Two frames after the change, the queue has sent the tiles.
+    static void Check(int step, PoseSheet portal)
+    {
+        SnesConsole.WaitForFrame();
+        SnesConsole.WaitForFrame();
+        Write16(8, portal.Pose);
+        Bus.Write8(0x7f0002, step + 1);
+        while (Bus.Read8(0x7f0003) != step + 1) SnesConsole.WaitForFrame();
+    }
+}

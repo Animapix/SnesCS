@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: MPL-2.0
+#nullable enable
+namespace SuperNes;
+
+/// <summary>Declares a PNG of poses converted by the ROM compiler. Put it on a parameterless static int method:
+/// the method returns the ROM address of the sheet, to pass to PoseSheet.Load or PoseSheet.LoadBlock.
+/// The compiler reads the PNG, puts its tiles in VRAM order and writes them into the ROM; no file is generated.</summary>
+/// <param name="fileName">PNG path relative to the project, such as Resources/Graphics/portal.png. Up to 15 opaque colors.</param>
+/// <param name="poseWidth">Width of a pose in pixels, a multiple of SpriteSize.</param>
+/// <param name="poseHeight">Height of a pose in pixels, a multiple of SpriteSize.</param>
+[System.AttributeUsage(System.AttributeTargets.Method)]
+public sealed class PoseSheetAttribute(string fileName, int poseWidth, int poseHeight) : System.Attribute
+{
+    public string FileName { get; } = fileName;
+    public int PoseWidth { get; } = poseWidth;
+    public int PoseHeight { get; } = poseHeight;
+    /// <summary>Side of the square hardware sprites that make up a pose: 8, 16, 32 or 64 pixels. By default, the pose size for a square pose.
+    /// A pose is cut into sprites left to right, then top to bottom.</summary>
+    public int SpriteSize { get; set; }
+    /// <summary>Numbers the poses top to bottom, then left to right. By default, left to right, then top to bottom.</summary>
+    public bool Columns { get; set; }
+    /// <summary>Number of poses to keep, from the first one. By default, every pose of the image.</summary>
+    public int PoseCount { get; set; }
+    /// <summary>Poses in the order the animation shows them, such as "8-12, 0-7, 0": each pose and the next one make a
+    /// transition, here 8 to 9 up to 12 to 0, then 0 to 1 up to 7 to 0, the return to the start of the loop.
+    /// A semicolon separates independent sequences. For each transition, the compiler stores the tiles that change,
+    /// which LoadBlock sheets send instead of the whole pose.</summary>
+    public string? Transitions { get; set; }
+}
+
+/// <summary>Poses of a PNG declared with [PoseSheet], for SpriteBatch or any sprite call. Load keeps every pose in VRAM;
+/// LoadBlock keeps one pose in a shared block and sends only the tiles that change.</summary>
+public sealed class PoseSheet
+{
+    readonly int tiles;
+    readonly int runs;
+    readonly int poseCount;
+    readonly int spriteCount;
+    readonly int spriteSize;
+    readonly int firstTile;
+    readonly int palette;
+    readonly bool large;
+    readonly bool shared;
+    // Per sprite of a pose: position in the pose, position in the mirrored pose and first tile from
+    // the start of the pose block. Per pose: first OBJ tile, the block for a LoadBlock sheet.
+    // The compiler computes them (Compiler/Resources/Resources.PoseSheets.cs); the constructor copies them.
+    readonly int[] spriteX;
+    readonly int[] spriteY;
+    readonly int[] mirrorX;
+    readonly int[] mirrorY;
+    readonly int[] spriteTile;
+    readonly int[] poseTile;
+    int pose;
+
+    PoseSheet(int descriptor, int firstTile, int palette, bool large, bool shared, int pose)
+    {
+        tiles = Graphics.ReadInt32(descriptor);
+        poseCount = Graphics.ReadInt32(descriptor + 12);
+        spriteCount = Graphics.ReadInt32(descriptor + 16);
+        spriteSize = Graphics.ReadInt32(descriptor + 20);
+        runs = Graphics.ReadInt32(descriptor + 44);
+        this.firstTile = firstTile;
+        this.palette = palette;
+        this.large = large;
+        this.shared = shared;
+        this.pose = pose;
+        spriteX = new int[spriteCount];
+        spriteY = new int[spriteCount];
+        mirrorX = new int[spriteCount];
+        mirrorY = new int[spriteCount];
+        spriteTile = new int[spriteCount];
+        // Per sprite: x, y, mirrored x, mirrored y, tile. Per pose: first tile from the first pose.
+        int at = Graphics.ReadInt32(descriptor + 48);
+        for (int i = 0; i < spriteCount; i++)
+        {
+            spriteX[i] = Graphics.ReadInt32(at);
+            spriteY[i] = Graphics.ReadInt32(at + 4);
+            mirrorX[i] = Graphics.ReadInt32(at + 8);
+            mirrorY[i] = Graphics.ReadInt32(at + 12);
+            spriteTile[i] = Graphics.ReadInt32(at + 16);
+            at += 20;
+        }
+        poseTile = new int[poseCount];
+        for (int i = 0; i < poseCount; i++)
+        {
+            poseTile[i] = shared ? firstTile : firstTile + Graphics.ReadInt32(at);
+            at += 4;
+        }
+    }
+
+    /// <summary>Loads every pose into OBJ memory and the 16 colors into the next free sprite palette. Call during forced blank.
+    /// Returns null when the sprite size does not match the current sprite size pair, when OBJ memory is full or when the
+    /// eight sprite palettes are used.</summary>
+    /// <param name="sheet">Value returned by a method marked with [PoseSheet].</param>
+    public static PoseSheet? Load(int sheet)
+    {
+        int kind = Graphics.SpriteSizeKind(Graphics.ReadInt32(sheet + 20));
+        int bytes = Graphics.ReadInt32(sheet + 4);
+        if (kind == 0 || bytes > 16384) return null;
+        int first = Graphics.ReserveSpriteTiles(bytes >> 5, Graphics.ReadInt32(sheet + 20) << 1);
+        if (first < 0) return null;
+        int palette = Graphics.TakeSpritePalette(Graphics.ReadInt32(sheet + 8));
+        if (palette < 0) return null;
+        Video.LoadVram(Graphics.ReadInt32(sheet), first << 4, bytes);
+        return new PoseSheet(sheet, first, palette, kind == 2, false, -1);
+    }
+
+    /// <summary>Reserves a block of OBJ tiles for one pose at a time, loads that pose and the 16 colors into the next free
+    /// sprite palette. Call during forced blank. ShowPose, or Write, then changes the pose through the transfer queue.
+    /// Returns null when the sprite size does not match the current sprite size pair, when OBJ memory is full, when
+    /// the eight sprite palettes are used or for an invalid pose.</summary>
+    /// <param name="sheet">Value returned by a method marked with [PoseSheet].</param>
+    /// <param name="pose">Pose loaded in the block, from 0.</param>
+    public static PoseSheet? LoadBlock(int sheet, int pose = 0)
+    {
+        int size = Graphics.ReadInt32(sheet + 20);
+        int kind = Graphics.SpriteSizeKind(size);
+        if (kind == 0 || pose < 0 || pose >= Graphics.ReadInt32(sheet + 12)) return null;
+        int width = Graphics.ReadInt32(sheet + 32);
+        int height = Graphics.ReadInt32(sheet + 36);
+        int first = Graphics.ReserveSpriteRect(width, height, size >> 3);
+        if (first < 0) return null;
+        int palette = Graphics.TakeSpritePalette(Graphics.ReadInt32(sheet + 8));
+        if (palette < 0) return null;
+        var poses = new PoseSheet(sheet, first, palette, kind == 2, true, pose);
+        int source = poses.tiles + (Graphics.ReadInt32(Graphics.ReadInt32(sheet + 52) + (pose << 2)) << 5);
+        for (int row = 0; row < height; row++)
+            Video.LoadVram(source + (row << 9), (first + (row << 4)) << 4, width << 5);
+        return poses;
+    }
+
+    /// <summary>Number of poses.</summary>
+    public int PoseCount => poseCount;
+
+    /// <summary>Number of hardware sprites in a pose.</summary>
+    public int SpriteCount => spriteCount;
+
+    /// <summary>Side of the sprites in pixels.</summary>
+    public int SpriteSize => spriteSize;
+
+    /// <summary>True when the sprites use the large size of the current sprite size pair.</summary>
+    public bool Large => large;
+
+    /// <summary>Sprite palette that holds the colors of the sheet, from 0 to 7.</summary>
+    public int Palette => palette;
+
+    /// <summary>For a LoadBlock sheet, the pose in the block, the one shown once the queued tiles are sent. -1 for a Load sheet.</summary>
+    public int Pose => pose;
+
+    /// <summary>First OBJ tile of a sprite of a pose, for SpriteBatch.Write, Ppu.SetSprite or a Metasprite. For a LoadBlock
+    /// sheet, the tile in the block, whatever the pose. Returns -1 for an invalid pose or sprite.</summary>
+    /// <param name="pose">Pose number, from 0.</param>
+    /// <param name="sprite">Sprite of the pose, from 0, left to right then top to bottom.</param>
+    public int Tile(int pose, int sprite = 0)
+    {
+        if (pose < 0 || pose >= poseCount || sprite < 0 || sprite >= spriteCount) return -1;
+        return poseTile[pose] + spriteTile[sprite];
+    }
+
+    /// <summary>Horizontal position of a sprite in the pose, in pixels. Returns 0 for an invalid sprite.</summary>
+    /// <param name="sprite">Sprite of the pose, from 0.</param>
+    /// <param name="flipX">Position in the mirrored pose.</param>
+    public int SpriteX(int sprite, bool flipX = false)
+    {
+        if (sprite < 0 || sprite >= spriteCount) return 0;
+        return flipX ? mirrorX[sprite] : spriteX[sprite];
+    }
+
+    /// <summary>Vertical position of a sprite in the pose, in pixels. Returns 0 for an invalid sprite.</summary>
+    /// <param name="sprite">Sprite of the pose, from 0.</param>
+    /// <param name="flipY">Position in the mirrored pose.</param>
+    public int SpriteY(int sprite, bool flipY = false)
+    {
+        if (sprite < 0 || sprite >= spriteCount) return 0;
+        return flipY ? mirrorY[sprite] : spriteY[sprite];
+    }
+
+    // The compiler replaces the bodies of ShowPose and Write with native code that reads the fields of this class
+    // by name (Compiler/Translation/SdkFastPaths/Translator.PoseSheet.cs, Native/pose-queue.asm).
+
+    /// <summary>For a LoadBlock sheet, queues the tiles that change from the pose in the block to this one: the runs stored
+    /// for this transition, or the whole pose when Transitions does not list it. The block changes at the next WaitForFrame.
+    /// Returns false, and keeps the pose, when the queue lacks room; call again on the next frame. Returns false for a Load
+    /// sheet or an invalid pose.</summary>
+    /// <param name="pose">Pose to show, from 0.</param>
+    public bool ShowPose(int pose) => throw new System.PlatformNotSupportedException();
+
+    /// <summary>Writes the sprites of a pose into consecutive commands of a batch, from command index, as SpriteBatch.Write
+    /// does: SpriteCount commands, at the positions of the sprites in the pose. A LoadBlock sheet calls ShowPose first.
+    /// Invalid poses are ignored, and so are commands outside the batch.</summary>
+    /// <param name="batch">Batch that receives the commands.</param>
+    /// <param name="index">First command, from 0.</param>
+    /// <param name="pose">Pose number, from 0.</param>
+    /// <param name="x">Left edge of the pose in pixels.</param>
+    /// <param name="y">Top edge of the pose in pixels.</param>
+    /// <param name="priority">Priority relative to the backgrounds, from 0 to 3.</param>
+    /// <param name="flipX">Mirrors the pose horizontally.</param>
+    /// <param name="flipY">Mirrors the pose vertically.</param>
+    public void Write(SpriteBatch batch, int index, int pose, int x, int y, int priority = 3, bool flipX = false, bool flipY = false) =>
+        throw new System.PlatformNotSupportedException();
+}

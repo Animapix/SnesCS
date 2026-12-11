@@ -53,10 +53,15 @@ try
         (built, builtAssets, builtCode, builtCart) = (rom, assets, translator, cart);
         if (translator.TransferQueue is int queue)
         {
-            string source = System.Text.RegularExpressions.Regex.Replace(
-                File.ReadAllText(Path.Combine(native, "transfer-queue.asm")), @"\{q\+(\d+)\}",
-                match => "$" + (queue + int.Parse(match.Groups[1].Value)).ToString("x4"));
-            rom.Emit(source.Replace("{budget}", settings[1] == "PAL" ? "$1000" : "$0800"));
+            void EmitQueue(string file)
+            {
+                string source = System.Text.RegularExpressions.Regex.Replace(
+                    File.ReadAllText(Path.Combine(native, file)), @"\{q\+(\d+)\}",
+                    match => "$" + (queue + int.Parse(match.Groups[1].Value)).ToString("x4"));
+                rom.Emit(source.Replace("{budget}", settings[1] == "PAL" ? "$1000" : "$0800"));
+            }
+            EmitQueue("transfer-queue.asm");
+            if (rom.References("pose_queue")) EmitQueue("pose-queue.asm");
         }
         else rom.Emit("frame_transfers:\n rts");
         if (rom.References("memory_copy") || rom.References("memory_address_of"))
@@ -176,6 +181,7 @@ try
     try { File.WriteAllBytes(temporary, image); File.Move(temporary, output, true); }
     finally { File.Delete(temporary); }
     if (audioBudget != null) Console.WriteLine(audioBudget);
+    foreach (string line in Resources.SheetReports) Console.WriteLine(line);
     Budget.Write(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[3]))!, "snes-budget.json"),
         image.Length, builtCart!.Limit, built!.CodeBytes, builtAssets!.BytesByKind, builtCode!.Variables, builtCode.Stack, audioBudget, settings[1], settings[0]);
     Budget.WriteMethods(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[3]))!, "snes-code.json"), builtCode.MethodSizes, built.Symbols);
