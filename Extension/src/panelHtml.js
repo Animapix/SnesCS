@@ -22,6 +22,7 @@ const ICONS = {
   ok: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   clock: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8.5" r="6" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M8 5v3.5l2.5 1.5M6.5 1.5h3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
   music: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 12V3.5l7-1.5v8.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><ellipse cx="4.3" cy="12.2" rx="2" ry="1.6" fill="currentColor"/><ellipse cx="11.3" cy="10.7" rx="2" ry="1.6" fill="currentColor"/></svg>',
+  sound: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="currentColor"/><path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.5 6.5 0 0 1 0 9" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
   fail: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
 };
 
@@ -201,7 +202,7 @@ function music(state) {
     'Create a StudioSNES project in the Music folder of the game and open it');
   if (!list.length) {
     return `<section class="card music">${title}
-    <p class="empty">Compose the music and the sound effects of your game in StudioSNES, then export them to the game in one click.</p>
+    <p class="empty">Compose the music of your game in StudioSNES, then export it to the game in one click.</p>
     <div class="row space">${create}</div>
   </section>`;
   }
@@ -215,6 +216,33 @@ function music(state) {
   return `<section class="card music">${title}
     <ul class="songs">${rows}</ul>
     <div class="row space"><span class="foot">Click a music to edit it.</span>${create}</div>
+  </section>`;
+}
+
+/** "Sound effects": the sounds of the game, those of the studio to open, and a button to create one. */
+function sounds(state) {
+  const title = `<h2>${ICONS.sound}Sound effects</h2>`;
+  const list = state.sounds || [];
+  const create = action({ type: 'newSound' }, list.length ? 'New sound' : 'Create a sound effect', `secondary${list.length ? ' small' : ' wide'}`,
+    'Create a sound effect in the Sounds folder of the game and open it in StudioSNES');
+  if (!list.length) {
+    return `<section class="card music">${title}
+    <p class="empty">Make the jumps, coins and hits of your game in StudioSNES, then save them to the game in one click.</p>
+    <div class="row space">${create}</div>
+  </section>`;
+  }
+  const rows = list.map(s => `<li>
+      ${s.studio
+        ? action({ type: 'openSound', file: s.file }, escape(s.name), 'link song', `Open ${s.name} in StudioSNES`)
+        : `<span class="song">${escape(s.name)}</span>`}
+      ${!s.studio
+        ? '<span class="state" title="A WAV made outside the studio: the game plays it, the studio cannot edit it">WAV</span>'
+        : `<span class="state ${s.exported ? 'in' : ''}" title="${s.exported ? 'Saved in the game: each save in the studio saves it again' : 'Not saved yet: click Sound effect to the game in the studio'}">${s.exported ? `${ICONS.ok}in the game` : 'not exported'}</span>`}
+      ${s.folder && s.folder !== 'Sounds' ? `<span class="where">${escape(s.folder)}</span>` : ''}
+    </li>`).join('');
+  return `<section class="card music">${title}
+    <ul class="songs">${rows}</ul>
+    <div class="row space"><span class="foot">Click a sound to edit it.</span>${create}</div>
   </section>`;
 }
 
@@ -261,6 +289,7 @@ function renderBody(state) {
     budget(state),
     timing(state),
     music(state),
+    sounds(state),
     emulator(state.emulator),
     help(),
   ].join('\n');

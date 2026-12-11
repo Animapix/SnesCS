@@ -57,8 +57,8 @@ function activate(context) {
   const budgetWatcher = vscode.workspace.createFileSystemWatcher('**/obj/**/snes-budget.json');
   budgetWatcher.onDidChange(() => view.refresh());
   budgetWatcher.onDidCreate(() => view.refresh());
-  // The Music section lists the StudioSNES projects and whether they are in the game.
-  const musicWatcher = vscode.workspace.createFileSystemWatcher('**/*.{studiosnes.json,bank.json}');
+  // The Music and Sound effects sections list the StudioSNES projects and whether they are in the game.
+  const musicWatcher = vscode.workspace.createFileSystemWatcher('**/*.{studiosnes.json,bank.json,wav}');
   musicWatcher.onDidCreate(() => view.refresh());
   musicWatcher.onDidDelete(() => view.refresh());
   const watcher = vscode.workspace.createFileSystemWatcher('**/*.csproj');
@@ -87,6 +87,7 @@ function activate(context) {
     studio.register(context, () => setup.markMusic(context)),
     vscode.commands.registerCommand('snescs.openInStudio', (arg = {}) => studio.openInStudio(arg.fsPath || arg.file)),
     vscode.commands.registerCommand('snescs.newMusic', async (arg = {}) => studio.newMusic(arg.project || await pickProject(context), arg)),
+    vscode.commands.registerCommand('snescs.newSound', async (arg = {}) => studio.newSound(arg.project || await pickProject(context), arg)),
     vscode.commands.registerCommand('snescs.openMethod', arg => openMethod(arg && arg.project, arg && arg.method)),
   );
   // Once per session: a game on an older SnesCS gets an update notice in the panel.

@@ -86,6 +86,19 @@
       .vscode header {
         display: none;
       }
+      /* A sound effect project: one instrument, no sequencer, no tempo. Its file names the sound. */
+      .sound .columns {
+        grid-template-columns: minmax(0, 560px);
+      }
+      .sound .columns > .panel:first-child,
+      .sound .transport > .actions,
+      .sound #inst,
+      .sound #addInst,
+      .sound #iname,
+      .sound #hold,
+      .sound #trackNum {
+        display: none;
+      }
       button,
       select,
       input {
@@ -494,7 +507,7 @@
     <main>
       <div class="spread transport">
         <div>
-          <div class="eyebrow">Music project</div>
+          <div class="eyebrow" id="kind">Music project</div>
           <input
             id="title"
             class="project"
@@ -1336,6 +1349,9 @@
         }
       }
       function render() {
+        document.body.classList.toggle("sound", p.sound === true);
+        $("kind").textContent = p.sound === true ? "Sound effect" : "Music project";
+        $("wav").classList.toggle("primary", p.sound === true);
         $("title").value = p.title;
         $("tempo").value = p.tempo;
         $("pattern").replaceChildren();
@@ -1859,7 +1875,9 @@
       }
       $("snes").onclick = () => exportForSnes();
       $("wav").onclick = () => {
-        if (host.vscode) return host.exportSound(fileName(ins().name) + ".wav", wav(ins()));
+        // A sound effect project exports under the name of its file, Jump.studiosnes.json as Jump.wav.
+        const sound = p.sound === true && host.base ? host.base : fileName(ins().name);
+        if (host.vscode) return host.exportSound(sound + ".wav", wav(ins()));
         download(ins().name + ".wav", wav(ins()), "audio/wav");
         message("WAV sample exported.");
       };

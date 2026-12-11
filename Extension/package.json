@@ -45,6 +45,12 @@
         "icon": "$(music)"
       },
       {
+        "command": "snescs.newSound",
+        "title": "New sound effect…",
+        "category": "SnesCS",
+        "icon": "$(unmute)"
+      },
+      {
         "command": "snescs.openInStudio",
         "title": "Open in StudioSNES",
         "category": "SnesCS",
@@ -181,13 +187,17 @@
       "explorer/context": [
         {
           "command": "snescs.openInStudio",
-          "when": "resourceExtname =~ /^\\.midi?$/i",
+          "when": "resourceExtname =~ /^\\.(midi?|wav)$/i",
           "group": "navigation@9"
         }
       ],
       "commandPalette": [
         {
           "command": "snescs.newMusic",
+          "when": "snescs.projectOpen"
+        },
+        {
+          "command": "snescs.newSound",
           "when": "snescs.projectOpen"
         },
         {

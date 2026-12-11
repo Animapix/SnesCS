@@ -11,7 +11,7 @@ const { findBudgetFile, readReport, gauges } = require('./budget');
 const { renderBody, renderPage } = require('./panelHtml');
 const { CHANGES_URL, sdkStatus } = require('./sdkVersion');
 const { isMesen } = require('./profiler');
-const { findMusicFiles } = require('./studioFiles');
+const { findMusicFiles, findSoundFiles } = require('./studioFiles');
 
 const LINKS = {
   sdk: 'https://github.com/Animapix/SnesCS/blob/main/docs/SDK.md',
@@ -110,6 +110,7 @@ class SnesView {
       sdk: sdkStatus(csproj, this.latestSdk),
       profile: this.profiles.get(current) || null,
       music: findMusicFiles(path.dirname(current)),
+      sounds: findSoundFiles(path.dirname(current)),
       profileNeedsMesen: !(emulatorOk && isMesen(emulator.path)),
       budget: report ? { time: time(new Date(found.time)), region: report.region, gauges: gauges(report) } : null,
       emulator: {
@@ -133,6 +134,10 @@ class SnesView {
       case 'newMusic': return vscode.commands.executeCommand('snescs.newMusic', { project });
       case 'openMusic':
         return state.music.some(m => m.file === message.file)
+          ? vscode.commands.executeCommand('snescs.openInStudio', { file: message.file }) : undefined;
+      case 'newSound': return vscode.commands.executeCommand('snescs.newSound', { project });
+      case 'openSound':
+        return state.sounds.some(s => s.file === message.file && s.studio)
           ? vscode.commands.executeCommand('snescs.openInStudio', { file: message.file }) : undefined;
       case 'openMethod': return vscode.commands.executeCommand('snescs.openMethod', { project, method: message.method });
       case 'region': return vscode.commands.executeCommand('snescs.chooseRegion', message.value);
