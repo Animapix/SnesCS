@@ -2,8 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>SnesCS</PackageId>
-    <Version>0.5.2</Version>
-    <PackageReleaseNotes>SpriteBatch updates a group of consecutive sprite slots in one native pass, with the camera offset and off-screen culling done in 65816 code. Full list: https://github.com/Animapix/SnesCS/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <Version>0.5.3</Version>
+    <PackageReleaseNotes>[PoseSheet] converts a PNG of poses into OBJ tiles at build time, with no .bin file, and stores the tile runs that change between poses for animations that share a VRAM block. Full list: https://github.com/Animapix/SnesCS/blob/main/CHANGELOG.md</PackageReleaseNotes>
     <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/Animapix/SnesCS</RepositoryUrl>
     <Authors>Animapix</Authors>
