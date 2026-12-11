@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.3
 
 - **Sound effects without a music**: **SnesCS: New sound effect…**, or **New sound** in the new **Sound effects** section of the SnesCS panel, creates `Sounds/<name>.studiosnes.json` and opens StudioSNES on one instrument, without the sequencer. **Sound effect to the game** writes `Sounds/<name>.wav`, and each save writes it again. The section lists the WAV files of the game's `Sounds` folders; one made by the studio opens again with its settings, even without its project.
 
