@@ -136,10 +136,13 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         foreach(string instruction in instructions.Split('|'))
         {
             string line=instruction;
+            // "jsr.local" and "rts.local": a subroutine inside one native body, which stays in its bank.
+            bool local = line == "rts.local" || line.StartsWith("jsr.local ");
+            if (local) line = line.Replace(".local", "");
             WatchElementCache(line, lastLines.Previous, lastLines.BeforePrevious);
             WatchX(line, line.EndsWith(':') && lastLines.Previous.StartsWith("jmp ") && lastLines.BeforePrevious.EndsWith(" " + line[..^1]));
             lastLines = (line, lastLines.Previous);
-            if(parent.MultiBank && rom!=parent)
+            if(!local && parent.MultiBank && rom!=parent)
             {
                 if(line=="rts") line="rtl";
                 else if(line is "jmp fault" or "jmp stop") line="jml "+line[4..];
@@ -219,6 +222,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         if (m != rangeDrawMethod && !UsesNativeIndexPool(m))
         {
             int locals = UsesNativeAreaTraversal(m) || UsesNativeTileLookup(m) ? 0 : body.LocalVariables.Count;
+            if (UsesNativeUniformArea(m)) locals = Math.Max(locals, UniformAreaLocals);
             size = 4 * (args + locals);
         }
         var (structs, temps, structBytes) = size == 0 ? (new Dictionary<int, int>(), new Dictionary<Type, int>(), 0) : StructStorage(m, body, args, size);
@@ -232,9 +236,33 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         pending.Enqueue(m);
         return frame;
     }
+    static Resources.PoseSheetOptions PoseSheetOptions(CustomAttributeData poses)
+    {
+        object Named(string name) => poses.NamedArguments.Where(a => a.MemberName == name).Select(a => a.TypedValue.Value).FirstOrDefault();
+        var args = poses.ConstructorArguments;
+        return new Resources.PoseSheetOptions(
+            (int)args[1].Value!, (int)args[2].Value!, (int?)Named("SpriteSize") ?? 0, (bool?)Named("Columns") ?? false,
+            (int?)Named("PoseCount") ?? 0, (string)Named("Transitions") ?? "", (bool?)Named("KeepColorIndexes") ?? false,
+            (string)Named("SharedPalette") ?? "", (string)Named("ReservedColorIndexes") ?? "");
+    }
+
+    // Every [PoseSheet] with a SharedPalette, before translation: a shared palette holds the colors of all its sheets.
+    void DeclarePoseSheets()
+    {
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        foreach (var type in assembly.GetTypes())
+            foreach (var method in type.GetMethods(all))
+            {
+                var poses = method.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "SuperNes.PoseSheetAttribute");
+                if (poses == null) continue;
+                assets.DeclarePoseSheet((string)poses.ConstructorArguments[0].Value!, PoseSheetOptions(poses));
+            }
+    }
+
     public void Generate()
     {
         var main = assembly.EntryPoint!;
+        DeclarePoseSheets();
         if (!main.IsStatic || main.GetParameters().Length != 0 || Result(main))
             throw new SourceException(ProfileCodes.EntryPoint, "The game must start in a static void Main() method without parameters. Put the game code in this method.", main, -1);
         try { Register(main); }
@@ -1182,11 +1210,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         {
             if (!target.IsStatic || target.GetParameters().Length != 0 || target is not MethodInfo getter || getter.ReturnType != typeof(int))
                 throw new NotSupportedException("PoseSheet requires a parameterless static int method.");
-            object Named(string name) => poses.NamedArguments.Where(a => a.MemberName == name).Select(a => a.TypedValue.Value).FirstOrDefault();
-            var args = poses.ConstructorArguments;
-            Constant(assets.PoseSheet((string)args[0].Value!, new Resources.PoseSheetOptions(
-                (int)args[1].Value!, (int)args[2].Value!, (int?)Named("SpriteSize") ?? 0, (bool?)Named("Columns") ?? false,
-                (int?)Named("PoseCount") ?? 0, (string)Named("Transitions") ?? "", (bool?)Named("KeepColorIndexes") ?? false)));
+            Constant(assets.PoseSheet((string)poses.ConstructorArguments[0].Value!, PoseSheetOptions(poses)));
             return;
         }
         var native = target.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "SuperNes.Routine65816Attribute");

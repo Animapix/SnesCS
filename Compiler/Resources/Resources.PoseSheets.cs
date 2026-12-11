@@ -10,20 +10,26 @@ using System.Buffers.Binary;
 // tile data is exactly what VRAM holds when every pose is loaded.
 sealed partial class Resources
 {
-    public sealed record PoseSheetOptions(int PoseWidth, int PoseHeight, int SpriteSize, bool Columns, int PoseCount, string Transitions, bool KeepColorIndexes = false);
+    public sealed record PoseSheetOptions(int PoseWidth, int PoseHeight, int SpriteSize, bool Columns, int PoseCount, string Transitions, bool KeepColorIndexes = false,
+        string SharedPalette = "", string ReservedColorIndexes = "");
 
     // One line per [PoseSheet], printed by Program once the ROM is built. A multi-bank retry builds again.
     public static List<string> SheetReports { get; } = [];
 
-    public int PoseSheet(string name, PoseSheetOptions options)
+    (string File, string Relative) PoseSheetFile(string name)
     {
         string path = name.Replace('\\', '/');
         if (Path.IsPathRooted(path) || path.Split('/').Contains("..") || !path.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"PoseSheet: give a PNG path relative to the project: {name}");
         string file = Path.GetFullPath(Path.Combine(projectDirectory, path));
         if (!File.Exists(file)) throw new InvalidDataException($"PoseSheet: PNG not found: {name}");
-        string relative = Path.GetRelativePath(projectDirectory, file).Replace('\\', '/');
-        string key = $"$poses/{relative}|{options.PoseWidth}|{options.PoseHeight}|{options.SpriteSize}|{options.Columns}|{options.PoseCount}|{options.Transitions}|{options.KeepColorIndexes}";
+        return (file, Path.GetRelativePath(projectDirectory, file).Replace('\\', '/'));
+    }
+
+    public int PoseSheet(string name, PoseSheetOptions options)
+    {
+        var (file, relative) = PoseSheetFile(name);
+        string key = $"$poses/{relative}|{options.PoseWidth}|{options.PoseHeight}|{options.SpriteSize}|{options.Columns}|{options.PoseCount}|{options.Transitions}|{options.KeepColorIndexes}|{options.SharedPalette}|{options.ReservedColorIndexes}";
         if (addresses.TryGetValue(key, out int known)) return known;
         try { return BuildPoseSheet(file, key, options); }
         catch (InvalidDataException e) { throw new InvalidDataException($"{relative}: PoseSheet: {e.Message}", e); }
@@ -32,7 +38,11 @@ sealed partial class Resources
     int BuildPoseSheet(string file, string key, PoseSheetOptions o)
     {
         var pixels = Images.ReadPixels(file, 1 << 20);
-        var (tiles, palette, width, height) = o.KeepColorIndexes ? Images.EncodeIndexes(pixels) : Images.Encode(pixels);
+        var (tiles, palette, width, height) = o.KeepColorIndexes ? Images.EncodeIndexes(pixels) : string.IsNullOrEmpty(o.SharedPalette) ? Images.Encode(pixels)
+            : (Images.EncodeMapped(pixels, color => Array.IndexOf(SharedPalette(o.SharedPalette).Colors, color, 1)), null, pixels.Width, pixels.Height);
+        int paletteAddress = string.IsNullOrEmpty(o.SharedPalette) ? 0 : SharedPalette(o.SharedPalette).Address;
+        if (!string.IsNullOrEmpty(o.ReservedColorIndexes) && string.IsNullOrEmpty(o.SharedPalette))
+            throw new InvalidDataException("ReservedColorIndexes needs SharedPalette.");
         int size = o.SpriteSize != 0 ? o.SpriteSize : o.PoseWidth == o.PoseHeight ? o.PoseWidth : 0;
         if (size is not (8 or 16 or 32 or 64))
             throw new InvalidDataException("set SpriteSize to 8, 16, 32 or 64 pixels.");
@@ -82,7 +92,7 @@ sealed partial class Resources
             summary += $", {transitions.Count} transitions of {transitionBytes / transitions.Count} bytes on average";
         if (!SheetReports.Contains(summary + ".")) SheetReports.Add(summary + ".");
         int tileAddress = Add(key + ".tiles", packed);
-        int paletteAddress = Add(key + ".pal", palette);
+        if (paletteAddress == 0) paletteAddress = Add(key + ".pal", palette);
         int runAddress = Add(key + ".runs", runs);
         // Tables copied by the PoseSheet constructor, Int32 values. Per sprite: x and y in the pose, x and y in
         // the mirrored pose, first tile from the start of the pose block. Then per pose: first tile from pose 0.
@@ -98,9 +108,11 @@ sealed partial class Resources
         for (int i = 0; i < layout.Count; i++) BinaryPrimitives.WriteInt32LittleEndian(layoutBytes.AsSpan(i * 4), layout[i]);
         int spriteTable = Add(key + ".layout", layoutBytes);
 
-        var descriptor = new byte[56];
+        // The last field is 1 for a shared palette: sheets of one group then take a single sprite palette.
+        var descriptor = new byte[60];
         int[] fields = [tileAddress, packed.Length, paletteAddress, poses, sprites, size, o.PoseWidth, o.PoseHeight,
-            blockWidth, blockHeight, posesPerBand, runAddress, spriteTable, spriteTable + sprites * 20];
+            blockWidth, blockHeight, posesPerBand, runAddress, spriteTable, spriteTable + sprites * 20,
+            string.IsNullOrEmpty(o.SharedPalette) ? 0 : 1];
         for (int i = 0; i < fields.Length; i++) BinaryPrimitives.WriteInt32LittleEndian(descriptor.AsSpan(i * 4), fields[i]);
         return Add(key, descriptor);
     }

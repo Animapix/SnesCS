@@ -106,10 +106,23 @@ public static class Graphics
         VideoScene.BlocksSdkSprites ? -1 : SpriteTileMemory.ReserveRect(width, height, side);
 
     // Takes the next free sprite palette and loads 16 colors into it. Returns -1 when all eight are used.
-    internal static int TakeSpritePalette(int colors)
+    // ROM palette of each sprite palette taken by a shared-palette sheet, 0 for the others. Cleared with the scene.
+    // Allocated by the first shared palette, so that games without one keep the same heap.
+    static int[]? sharedPalettes;
+
+    // Next free sprite palette, loaded with the 16 colors at the given ROM address. A shared palette already loaded in
+    // this scene gives the same sprite palette again.
+    internal static int TakeSpritePalette(int colors, bool shared = false)
     {
+        if (shared)
+        {
+            if (sharedPalettes == null) sharedPalettes = new int[8];
+            for (int i = 0; i < nextPalette; i++)
+                if (sharedPalettes[i] == colors) return i;
+        }
         if (nextPalette >= 8) return -1;
         Video.LoadPalette(colors, 128 + nextPalette * 16, 32);
+        if (sharedPalettes != null) sharedPalettes[nextPalette] = shared ? colors : 0;
         return nextPalette++;
     }
 
@@ -195,6 +208,8 @@ public static class Graphics
         SpriteTileMemory.Reset();
         legacyTileCount = 0;
         nextPalette = 0;
+        if (sharedPalettes != null)
+            for (int i = 0; i < 8; i++) sharedPalettes[i] = 0;
         loadedFrameCount = 0;
         loadedFrameSize = 0;
     }

@@ -1,5 +1,13 @@
 # Changes
 
+## 0.5.4
+
+Games written for 0.5.3 build without changes.
+
+- `UniformActiveArea` tracks objects of one size in a scrolling window, as `ActiveArea` does: `Set(id, x, y)`, `Remove(id)`, `SetActiveArea`, then the visible and exited IDs. One sorted list per axis halves the cost of diagonal scrolling and of jumps to another window, for 48 bytes of RAM per ID instead of 64 ([UniformActiveArea](docs/sdk/gameplay.md#uniformactivearea), [example](Examples/VisibleObjects)).
+- `[PoseSheet(..., SharedPalette = "name")]`: sheets of one name share a 16-color palette that the compiler builds from their exact colors, keeping the indexes of `KeepColorIndexes` sheets and skipping `ReservedColorIndexes`. `Load` and `LoadBlock` give them a single sprite palette, and `PoseSheet.Palette` can be set to draw with another one ([shared palettes](docs/sdk/video.md#pose-sheets), [example](Examples/SharedPalettes)).
+- `PoseSheet.Write` no longer overwrites the heap pointer: an array created after a `Write` could overlap one created before it.
+
 ## 0.5.3
 
 Games written for 0.5.2 build without changes.

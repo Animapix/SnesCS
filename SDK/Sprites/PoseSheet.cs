@@ -25,6 +25,16 @@ public sealed class PoseSheetAttribute(string fileName, int poseWidth, int poseH
     /// PNG palette index 5 uses color 5 of the sprite palette. Index 0 is transparent; opaque pixels use indexes 1 to 15.
     /// By default, colors are numbered in the order they first appear in the image.</summary>
     public bool KeepColorIndexes { get; set; }
+    /// <summary>Name of a palette shared with other sheets: the compiler builds one 16-color palette from the exact SNES
+    /// colors of every sheet of that name and gives each color an index. A KeepColorIndexes sheet keeps its indexes; the
+    /// colors of the others take the free indexes. Sheets of one name loaded in the same scene use a single sprite
+    /// palette. The build stops when the sheets need more than 15 opaque colors, or when two KeepColorIndexes sheets put
+    /// different colors at one index.</summary>
+    public string? SharedPalette { get; set; }
+    /// <summary>With SharedPalette, indexes that the compiler gives to no color of a sheet without KeepColorIndexes, such as
+    /// "14-15" or "3, 15": the game writes their colors itself, for a flash or color math. A KeepColorIndexes sheet may draw
+    /// with them; its PNG color is then the starting color, black otherwise. Index 0 is always transparent.</summary>
+    public string? ReservedColorIndexes { get; set; }
     /// <summary>Poses in the order the animation shows them, such as "8-12, 0-7, 0": each pose and the next one make a
     /// transition, here 8 to 9 up to 12 to 0, then 0 to 1 up to 7 to 0, the return to the start of the loop.
     /// A semicolon separates independent sequences. For each transition, the compiler stores the tiles that change,
@@ -42,7 +52,7 @@ public sealed class PoseSheet
     readonly int spriteCount;
     readonly int spriteSize;
     readonly int firstTile;
-    readonly int palette;
+    int palette;
     readonly bool large;
     readonly bool shared;
     // Per sprite of a pose: position in the pose, position in the mirrored pose and first tile from
@@ -92,7 +102,8 @@ public sealed class PoseSheet
         }
     }
 
-    /// <summary>Loads every pose into OBJ memory and the 16 colors into the next free sprite palette. Call during forced blank.
+    /// <summary>Loads every pose into OBJ memory and the 16 colors into the next free sprite palette, or reuses the sprite
+    /// palette of a sheet of the same SharedPalette already loaded in the scene. Call during forced blank.
     /// Returns null when the sprite size does not match the current sprite size pair, when OBJ memory is full or when the
     /// eight sprite palettes are used.</summary>
     /// <param name="sheet">Value returned by a method marked with [PoseSheet].</param>
@@ -103,14 +114,14 @@ public sealed class PoseSheet
         if (kind == 0 || bytes > 16384) return null;
         int first = Graphics.ReserveSpriteTiles(bytes >> 5, Graphics.ReadInt32(sheet + 20) << 1);
         if (first < 0) return null;
-        int palette = Graphics.TakeSpritePalette(Graphics.ReadInt32(sheet + 8));
+        int palette = Graphics.TakeSpritePalette(Graphics.ReadInt32(sheet + 8), Graphics.ReadInt32(sheet + 56) != 0);
         if (palette < 0) return null;
         Video.LoadVram(Graphics.ReadInt32(sheet), first << 4, bytes);
         return new PoseSheet(sheet, first, palette, kind == 2, false, -1);
     }
 
     /// <summary>Reserves a block of OBJ tiles for one pose at a time, loads that pose and the 16 colors into the next free
-    /// sprite palette. Call during forced blank. ShowPose, or Write, then changes the pose through the transfer queue.
+    /// sprite palette, or reuses the sprite palette of a sheet of the same SharedPalette. Call during forced blank. ShowPose, or Write, then changes the pose through the transfer queue.
     /// Returns null when the sprite size does not match the current sprite size pair, when OBJ memory is full, when
     /// the eight sprite palettes are used or for an invalid pose.</summary>
     /// <param name="sheet">Value returned by a method marked with [PoseSheet].</param>
@@ -124,7 +135,7 @@ public sealed class PoseSheet
         int height = Graphics.ReadInt32(sheet + 36);
         int first = Graphics.ReserveSpriteRect(width, height, size >> 3);
         if (first < 0) return null;
-        int palette = Graphics.TakeSpritePalette(Graphics.ReadInt32(sheet + 8));
+        int palette = Graphics.TakeSpritePalette(Graphics.ReadInt32(sheet + 8), Graphics.ReadInt32(sheet + 56) != 0);
         if (palette < 0) return null;
         var poses = new PoseSheet(sheet, first, palette, kind == 2, true, pose);
         int source = poses.tiles + (Graphics.ReadInt32(Graphics.ReadInt32(sheet + 52) + (pose << 2)) << 5);
@@ -145,8 +156,10 @@ public sealed class PoseSheet
     /// <summary>True when the sprites use the large size of the current sprite size pair.</summary>
     public bool Large => large;
 
-    /// <summary>Sprite palette that holds the colors of the sheet, from 0 to 7.</summary>
-    public int Palette => palette;
+    /// <summary>Sprite palette that Write uses, from 0 to 7: by default, the one that Load or LoadBlock filled with the colors
+    /// of the sheet. Set it to draw the next poses with another palette, such as one whose colors the game changed for a
+    /// flash or one loaded with Video.LoadPalette. Only the lowest three bits are kept.</summary>
+    public int Palette { get => palette; set => palette = value & 7; }
 
     /// <summary>For a LoadBlock sheet, the pose in the block, the one shown once the queued tiles are sent. -1 for a Load sheet.</summary>
     public int Pose => pose;

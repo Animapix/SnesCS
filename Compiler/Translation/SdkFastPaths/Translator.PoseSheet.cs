@@ -59,13 +59,13 @@ sealed partial class Translator
         }
         Code($"{kept}:");
 
-        // Write. Direct page: $04 first tile of the pose, $06 OAM byte 3 without the tile bit,
+        // Write. Direct page: $14 first tile of the pose ($04 is the heap pointer), $06 OAM byte 3 without the tile bit,
         // $08/$0a/$0c the x, y and tile arrays, $0e sprites left, $10 element offset, $12 large,
         // $16 command, $18 x, $1a y, $1c commands, $1e command count.
         var batch = FieldsOf(types[0]);
         string Word(int k) => "$" + (0x7e0004 + 2 * k).ToString("x6") + ",x";
         string loop = Fresh(), next = Fresh(), small = Fresh(), sized = Fresh(), noFlipX = Fresh(), noFlipY = Fresh();
-        Code($"lda {Arg(3)}|asl|asl|clc|adc.l {Field("poseTile")}|tax|lda.l $7e0004,x|sta $04|ldx {self}");
+        Code($"lda {Arg(3)}|asl|asl|clc|adc.l {Field("poseTile")}|tax|lda.l $7e0004,x|sta $14|ldx {self}");
         Code($"lda.l {Field("palette")}|and #$0007|asl|sta $06|lda {Arg(6)}|and #$0003|asl|asl|asl|asl|tsb $06");
         Code($"lda.l {Field("spriteX")}|sta $08|lda {Arg(7)}|and #$00ff|beq {noFlipX}|lda #$0040|tsb $06|lda.l {Field("mirrorX")}|sta $08|{noFlipX}:");
         Code($"lda.l {Field("spriteY")}|sta $0a|lda {Arg(8)}|and #$00ff|beq {noFlipY}|lda #$0080|tsb $06|lda.l {Field("mirrorY")}|sta $0a|{noFlipY}:");
@@ -87,7 +87,7 @@ sealed partial class Translator
         Code("asl|asl|asl|asl|clc|adc $1c|sta $00");
         Code("lda $08|clc|adc $10|tax|lda.l $7e0004,x|clc|adc $18|pha");
         Code("lda $0a|clc|adc $10|tax|lda.l $7e0004,x|clc|adc $1a|pha");
-        Code("lda $0c|clc|adc $10|tax|lda.l $7e0004,x|clc|adc $04|sta $02");
+        Code("lda $0c|clc|adc $10|tax|lda.l $7e0004,x|clc|adc $14|sta $02");
         Code($"ldx $00|lda.l {Word(7)}|sta.l {Word(0)}|pla|sta.l {Word(2)}|pla|sta.l {Word(1)}");
         // OAM bytes 2 and 3: tile low byte, then vhoopppN.
         Code($"lda $02|and #$00ff|sta $00|lda $02|xba|and #$0001|ora $06|xba|ora $00|sta.l {Word(3)}");

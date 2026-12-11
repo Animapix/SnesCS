@@ -1,0 +1,161 @@
+using SuperNes;
+
+// UniformActiveArea: fixed cases at the edges, then random scenes compared with ActiveArea after each query.
+// $7F:0000 = $aa on success; on failure $7F:0002 holds the step and $7F:0004 the case.
+static class Game
+{
+    const int Count = 20, Width = 12, Height = 10;
+
+    static void Fail(int step, int code)
+    {
+        Bus.Write16(0x7f0002, step);
+        Bus.Write16(0x7f0004, code);
+        Bus.Write8(0x7f0000, 0x55);
+        while (true) SnesConsole.WaitForFrame();
+    }
+
+    // Bit masks of the active and exited IDs, with duplicates refused.
+    static int ActiveMask(UniformActiveArea area, int step)
+    {
+        int seen = 0;
+        for (int i = 0; i < area.ActiveCount; i++)
+        {
+            int bit = 1 << area.GetActiveId(i);
+            if ((seen & bit) != 0) Fail(step, 90);
+            seen |= bit;
+        }
+        return seen;
+    }
+
+    static int ExitMask(UniformActiveArea area, int step)
+    {
+        int seen = 0;
+        for (int i = 0; i < area.ExitedCount; i++)
+        {
+            int bit = 1 << area.GetExitedId(i);
+            if ((seen & bit) != 0) Fail(step, 91);
+            seen |= bit;
+        }
+        return seen;
+    }
+
+    static void Expect(UniformActiveArea area, int x, int y, int width, int height, int active, int exits, int step)
+    {
+        area.SetActiveArea(x, y, width, height);
+        if (ActiveMask(area, step) != active) Fail(step, 1);
+        if (ExitMask(area, step) != exits) Fail(step, 2);
+    }
+
+    static void Fixed()
+    {
+        // 8 × 8 objects. Touching edges stay outside, one shared pixel is enough.
+        var area = new UniformActiveArea(4, 8, 8);
+        area.Set(0, -8, 0);     // ends where the window starts
+        area.Set(1, 0, 0);      // inside
+        area.Set(2, 15, 7);     // covers the bottom-right pixel of a 16 × 8 window
+        area.Set(3, 16, 0);     // starts where the window ends
+        Expect(area, 0, 0, 16, 8, 6, 0, 1);
+        Expect(area, 0, 8, 16, 8, 4, 2, 2);     // only object 2 reaches row 8
+        Expect(area, -1, 0, 16, 8, 3, 4, 3);    // objects 0 and 1 cover column -1 and 0
+        Expect(area, -1, 0, 16, 8, 3, 0, 4);    // the same window: no change, no exit
+        Expect(area, -1, 0, 0, 8, 0, 3, 5);     // an empty window: everything leaves
+        Expect(area, -1, 0, -4, 8, 0, 0, 6);
+        Expect(area, 1, 1, 15, 7, 6, 0, 7);
+        area.Remove(1);
+        Expect(area, 1, 1, 15, 7, 4, 2, 8);
+        area.Remove(1);                          // already removed
+        area.Set(1, 0, 0);
+        Expect(area, 1, 1, 15, 7, 6, 0, 9);
+        area.Set(2, 100, 100);                   // moved away under a still window
+        Expect(area, 1, 1, 15, 7, 2, 4, 10);
+        area.Set(2, 9, 2);                       // moved back
+        Expect(area, 1, 1, 15, 7, 6, 0, 11);
+        area.Set(-1, 0, 0);                      // IDs outside the capacity are ignored
+        area.Set(4, 0, 0);
+        area.Remove(9);
+        Expect(area, 1, 1, 15, 7, 6, 0, 12);
+        // 32-bit coordinates far from zero on both sides.
+        var far = new UniformActiveArea(2, 16, 16);
+        far.Set(0, 2000000000, -2000000000);
+        far.Set(1, -2000000000, 2000000000);
+        Expect(far, 1999999990, -2000000010, 20, 20, 1, 0, 13);
+        Expect(far, -2000000005, 1999999995, 10, 10, 2, 1, 14);
+        Expect(far, 1999999990, -2000000010, 20, 20, 1, 2, 15);
+    }
+
+    // Applies the same operations to both classes and compares their results after each query.
+    static void Random(int seed, int baseX, int baseY, int firstStep)
+    {
+        var rnd = new GameRandom(seed);
+        var reference = new ActiveArea(Count);
+        var area = new UniformActiveArea(Count, Width, Height);
+        int[] xs = new int[Count], ys = new int[Count];
+        bool[] present = new bool[Count];
+        int x = baseX, y = baseY, width = 96, height = 64;
+        for (int step = firstStep; step < firstStep + 250; step++)
+        {
+            int moves = rnd.Next(4);
+            for (int k = 0; k < moves; k++)
+            {
+                int id = rnd.Next(Count);
+                int kind = rnd.Next(10);
+                if (kind < 6)
+                {
+                    if (!present[id]) { xs[id] = x + rnd.Next(-60, 160); ys[id] = y + rnd.Next(-60, 120); }
+                    else { xs[id] += rnd.Next(-3, 4); ys[id] += rnd.Next(-3, 4); }
+                }
+                else if (kind < 8) { xs[id] = baseX + rnd.Next(-300, 600); ys[id] = baseY + rnd.Next(-300, 500); }
+                if (kind < 8)
+                {
+                    present[id] = true;
+                    reference.Set(id, xs[id], ys[id], Width, Height);
+                    area.Set(id, xs[id], ys[id]);
+                }
+                else
+                {
+                    present[id] = false;
+                    reference.Remove(id);
+                    area.Remove(id);
+                }
+            }
+            int window = rnd.Next(20);
+            if (window < 12) { x += rnd.Next(-4, 5); y += rnd.Next(-4, 5); }
+            else if (window < 14) { x += rnd.Next(-40, 41); y += rnd.Next(-40, 41); }
+            else if (window < 16) { x = baseX + rnd.Next(-300, 600); y = baseY + rnd.Next(-300, 500); }
+            else if (window < 17) { width = 64 + rnd.Next(96); height = 48 + rnd.Next(72); }
+            int w = window == 17 ? 0 : width;
+            reference.SetActiveArea(x, y, w, height);
+            area.SetActiveArea(x, y, w, height);
+            int expected = 0, exits = 0;
+            for (int i = 0; i < reference.ActiveCount; i++) expected |= 1 << reference.GetActiveId(i);
+            for (int i = 0; i < reference.ExitedCount; i++) exits |= 1 << reference.GetExitedId(i);
+            if (ActiveMask(area, step) != expected) Fail(step, 3);
+            if (ExitMask(area, step) != exits) Fail(step, 4);
+            if (area.ActiveCount != reference.ActiveCount || area.ExitedCount != reference.ExitedCount) Fail(step, 5);
+        }
+    }
+
+    static int Grown(int previous, int step)
+    {
+        int address = MemoryView.Of(new byte[2]).Address;
+        if (address <= previous) Fail(step, 92);
+        return address;
+    }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Bus.Write8(0x7f0000, 0);
+        // The native code keeps the heap pointer ($04 of the direct page): each new array lies further on.
+        int heap = MemoryView.Of(new byte[2]).Address;
+        Fixed();
+        heap = Grown(heap, 1);
+        Random(11, 0, 0, 100);
+        heap = Grown(heap, 2);
+        Random(23, 1000000, -1000000, 400);
+        heap = Grown(heap, 3);
+        Random(47, -50000, 70000, 700);
+        Grown(heap, 4);
+        Bus.Write8(0x7f0000, 0xaa);
+    }
+}
