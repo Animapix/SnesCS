@@ -7,6 +7,16 @@ Test-Rom 'camera2d.lua'
 [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$tests\Gameplay\ActiveArea.cs.txt"))
 Build-Rom
 Test-Rom 'success-marker.lua'
+[IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$tests/Gameplay/UniformActiveArea.cs.txt"))
+Build-Rom
+# 750 random steps compared with ActiveArea take about 300 frames.
+[IO.File]::WriteAllText("$project/uniform-area.lua", [IO.File]::ReadAllText("$project/success-marker.lua").Replace('frames > 120', 'frames > 900'))
+Test-Rom 'uniform-area.lua'
+# Multi-bank code calls methods with JSL: the native subroutines inside SetActiveArea must keep JSR and RTS.
+& $dotnet build SnesGame.csproj -p:SnesCode=MultiBank -nodeReuse:false --nologo
+if ($LASTEXITCODE) { throw 'Multi-bank UniformActiveArea build failed' }
+Test-Rom 'uniform-area.lua'
+Remove-Item -LiteralPath uniform-area.lua
 [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$tests\Gameplay\GameRandom.cs.txt"))
 Build-Rom
 Test-Rom 'success-marker.lua'

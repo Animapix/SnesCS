@@ -217,11 +217,30 @@ static int SparklePoses() => 0;
 - `Columns`: numbers the poses top to bottom, then left to right. By default, poses are numbered left to right, then top to bottom.
 - `PoseCount`: keeps only the first poses, for a PNG whose last cells are empty.
 - `KeepColorIndexes`: keeps the color indexes of an indexed PNG, so that several sheets can share a sprite palette. A pixel at PNG palette index 5 uses color 5 of the sprite palette; index 0 is transparent and opaque pixels use indexes 1 to 15. By default, the colors are numbered in the order they first appear in the image, as for every PNG. Export the image in indexed colors, for example from Aseprite with an indexed palette; an RGB or RGBA PNG stops the build. Mushroom Quest's jump trail, exported this way with its color at index 15, gives the same tiles as its hand-made `.bin`.
+- `SharedPalette`: the name of a palette shared with other sheets (see below).
+- `ReservedColorIndexes`: with `SharedPalette`, indexes kept for colors the game writes itself.
 - `Transitions`: the order in which the animation shows the poses, for `LoadBlock` sheets (see below).
 
 In VRAM, the sprites of a pose sit side by side in rows of 16 OBJ tiles: a 64 × 64 pose of 32 × 32 sprites takes one row of four sprites, tiles 0, 4, 8 and 12 of a 16 × 4 tile block. The poses are packed the same way, in 128-pixel-wide rows. A pose takes at most 16 rows of 16 tiles, and the whole sheet at most 32,768 bytes in that order. The build prints one line per sheet, for example `Resources/portal.png: 6 poses of 2048 bytes, 6 transitions of 1024 bytes on average.` A wrong size stops the build with the PNG name and the reason.
 
-**Every pose in VRAM.** `PoseSheet.Load(sheet)` reserves OBJ tiles for all the poses, loads them and the 16 colors into the next free sprite palette. Call it during forced blank. It returns null when the sprite size does not match the active pair, when OBJ memory lacks room for the whole sheet, or when the eight sprite palettes are used. Then `sheet.Tile(pose, sprite)` gives the first OBJ tile of a sprite of a pose, for `SpriteBatch.Write`, `Ppu.SetSprite` or a `Metasprite`. It suits small poses shared by many sprites, such as particles or a trail.
+**Shared palettes.** Sheets that set the same `SharedPalette` name share one 16-color sprite palette, built by the compiler from the exact SNES colors of all their PNGs:
+
+```csharp
+[PoseSheet("Resources/slime.png", 16, 16, SharedPalette = "creatures")]
+static int SlimePoses() => 0;
+
+[PoseSheet("Resources/bat.png", 16, 16, SharedPalette = "creatures")]
+static int BatPoses() => 0;
+
+[PoseSheet("Resources/spark.png", 16, 16, SharedPalette = "creatures", KeepColorIndexes = true, ReservedColorIndexes = "14")]
+static int SparkPoses() => 0;
+```
+
+A `KeepColorIndexes` sheet keeps its indexes, so a PNG already indexed for the palette is used as it is. The colors of the other sheets take the free indexes, in the order the sheets are declared and the colors first appear; a color already in the palette reuses its index. The compiler then rewrites the tiles with these indexes. Index 0 stays transparent. `ReservedColorIndexes`, such as `"14-15"` or `"3, 15"`, keeps indexes out of this allocation, for colors the game writes itself: a flash, a color for color math. A `KeepColorIndexes` sheet may draw with a reserved index on purpose; its PNG color is then the starting color, black otherwise. The reserved indexes of every sheet of the name add up. The build prints one line per palette, for example `shared palette "creatures": 6 colors for 3 sheets, indexes 14 reserved.` It stops when the sheets need more than 15 opaque colors, with their count, the room left by the reserved indexes and the PNGs of the group, and when two `KeepColorIndexes` sheets put different colors at the same index, with the pixel, both colors and both PNGs.
+
+The palette and the tiles go into the ROM: no `.bin`, no script, no remapping at run time. `Load` and `LoadBlock` give sheets of one name the same sprite palette in a scene: the first one loads the colors, the next ones reuse its palette. The choice of a color index in the PNG thus stays separate from the choice of a sprite palette: `sheet.Palette` gives the sprite palette that `Write` uses, and the game can set it to draw the next poses with another one, such as a palette whose colors it made all white for a hit. Sheets without `SharedPalette` keep a sprite palette each, as before.
+
+**Every pose in VRAM.** `PoseSheet.Load(sheet)` reserves OBJ tiles for all the poses, loads them and the 16 colors into the next free sprite palette, or reuses the sprite palette of a sheet of the same `SharedPalette` already loaded. Call it during forced blank. It returns null when the sprite size does not match the active pair, when OBJ memory lacks room for the whole sheet, or when the eight sprite palettes are used. Then `sheet.Tile(pose, sprite)` gives the first OBJ tile of a sprite of a pose, for `SpriteBatch.Write`, `Ppu.SetSprite` or a `Metasprite`. It suits small poses shared by many sprites, such as particles or a trail.
 
 **One pose at a time.** `PoseSheet.LoadBlock(sheet, pose = 0)` reserves a single block, the size of one pose, loads that pose and the palette. `sheet.ShowPose(pose)` then changes the block through the [transfer queue](#transfer-queue): the tiles change at the next `WaitForFrame()`. It suits a large animated object, such as a portal or a boss, whose poses would not all fit in VRAM. `Tile(pose, sprite)` returns the tile in the block, whatever the pose, and `Pose` the pose the block holds once the queued copies are sent.
 
@@ -229,7 +248,7 @@ In VRAM, the sprites of a pose sit side by side in rows of 16 OBJ tiles: a 64 ×
 
 `ShowPose` queues all the runs of a change or none of them. It returns false, and keeps the current pose, when the queue lacks entries or for an invalid pose: call it again on the next frame. The copies of one change are sent in the same vertical blank as long as they fit in the [budget](#transfer-queue) with the copies queued before them. Keep a pose within the budget, 2,048 bytes in NTSC: a larger pose is sent over two frames. Runs never exceed 2,048 bytes; after `Video.SetTransferBudget` lowers the budget below a run, `ShowPose` refuses the changes that contain it.
 
-`sheet.Write(batch, index, pose, x, y, priority = 3, flipX = false, flipY = false)` writes the `SpriteCount` sprites of a pose into consecutive commands of a [sprite batch](#sprite-batches), from command `index`, at their place in the pose. A mirrored pose also swaps the sprites. Commands outside the batch are ignored. For a `LoadBlock` sheet, `Write` calls `ShowPose` first. `SpriteX(sprite, flipX)` and `SpriteY(sprite, flipY)` give the position of a sprite in the pose, and `SpriteCount`, `SpriteSize`, `Large`, `Palette` and `PoseCount` describe the sheet.
+`sheet.Write(batch, index, pose, x, y, priority = 3, flipX = false, flipY = false)` writes the `SpriteCount` sprites of a pose into consecutive commands of a [sprite batch](#sprite-batches), from command `index`, at their place in the pose. A mirrored pose also swaps the sprites. Commands outside the batch are ignored. For a `LoadBlock` sheet, `Write` calls `ShowPose` first. `SpriteX(sprite, flipX)` and `SpriteY(sprite, flipY)` give the position of a sprite in the pose, and `SpriteCount`, `SpriteSize`, `Large`, `Palette` and `PoseCount` describe the sheet. `Palette` can be set; `Write` then uses the new sprite palette.
 
 ```csharp
 static readonly SpriteBatch sprites = new SpriteBatch(0, 4 + StarCount);
@@ -254,7 +273,7 @@ sprites.Apply();
 | `Tile(pose, sprite)` | 4,062 | 0.19 ms |
 | For comparison, `SpriteBatch.Write` | 3,258 | 0.15 ms |
 
-On the portal, a listed transition sends 1,024 bytes on average instead of 2,048: at 8 master cycles per byte of DMA, about 0.39 ms less of vertical blank per pose change (computed, not measured). In a game, the feature adds about 4.5 KB of code, mostly loading, plus 160 bytes for the native queue routine; a game that does not use it builds exactly as before. [Example](../../Examples/PoseSheets) · [Test](../../Tests/Graphics/PoseSheet.cs.txt)
+On the portal, a listed transition sends 1,024 bytes on average instead of 2,048: at 8 master cycles per byte of DMA, about 0.39 ms less of vertical blank per pose change (computed, not measured). In a game, the feature adds about 4.5 KB of code, mostly loading, plus 160 bytes for the native queue routine; a game that does not use it builds exactly as before. [Example](../../Examples/PoseSheets) · [Test](../../Tests/Graphics/PoseSheet.cs.txt) · [Shared palette example](../../Examples/SharedPalettes) · [Shared palette test](../../Tests/Sections/shared-palette.ps1)
 
 ## Video
 

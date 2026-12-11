@@ -149,6 +149,25 @@ static class Images
         for(int i=1;i<16 && i<image.Palette.Length;i++) BinaryPrimitives.WriteUInt16LittleEndian(pal.AsSpan(i*2),(ushort)image.Palette[i]);
         return (tiles,pal,w,h);
     }
+    // Tiles of an image whose colors already have an index in a shared palette: each opaque SNES color uses the index
+    // that indexOf gives it, from 1 to 15.
+    public static byte[] EncodeMapped(Pixels image, Func<int,int> indexOf)
+    {
+        int w=image.Width,h=image.Height;
+        var tiles=new byte[w*h/2];
+        for(int y=0;y<h;y++)
+            for(int x=0;x<w;x++)
+            {
+                int color=image.Colors[y*w+x];
+                if(color==-1) continue;
+                if(color==-2) throw new InvalidDataException($"Pixel ({x},{y}), 8x8 tile ({x / 8},{y / 8}): partial transparency; use binary PNG transparency.");
+                int index=indexOf(color);
+                int tile=((y/8)*(w/8)+x/8)*32 + y%8*2;
+                for(int plane=0;plane<4;plane++)
+                    if((index&(1<<plane))!=0) tiles[tile+(plane/2)*16+plane%2]|=(byte)(128>>(x%8));
+            }
+        return tiles;
+    }
     static int Paeth(int a,int b,int c)
     {
         int p=a+b-c,pa=Math.Abs(p-a),pb=Math.Abs(p-b),pc=Math.Abs(p-c);

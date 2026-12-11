@@ -85,6 +85,8 @@ static class Game
         if (portal.ShowPose(3) || portal.Pose != 1) Fail(10);
         Video.ClearTransfers();
 
+        // The heap pointer ($04 of the direct page) must survive the native Writes: the next arrays follow.
+        int heapBefore = MemoryView.Of(new byte[2]).Address;
         // Write: the four sprites of the block, mirrored, from command 2.
         portal.Write(batch, 2, 1, 40, 50, 2, true, false);
         // From command -2: sprites 0 and 1 fall outside the batch, sprites 2 and 3 go to slots 0 and 1.
@@ -92,6 +94,8 @@ static class Game
         // A resident pose, flipped vertically, priority 1, on slot 6. Commands past the batch are ignored.
         sparkle.Write(batch, 6, 5, 200, 20, 1, false, true);
         portal.Write(batch, 8, 1, 0, 0);
+        int heapAfter = MemoryView.Of(new byte[2]).Address;
+        if (heapAfter <= heapBefore || heapAfter - heapBefore > 64) Fail(11);
         batch.Apply();
         SnesConsole.WaitForFrame();
         SnesConsole.WaitForFrame();
