@@ -1,6 +1,8 @@
 # Changes
 
-## Unreleased
+## 0.5.1
+
+Games written for 0.5.0 build without changes.
 
 - `Resources` accepts any file. An LDtk level, a Tiled map or a JSON file placed there no longer stops the build with "Accepted extensions": the compiler reads it by its path when the code uses it. A `.txt` file becomes a text map only when the code asks for its `.map`, so notes or other text files can stay there too, and an unused text map no longer takes ROM space.
 
