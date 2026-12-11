@@ -1,0 +1,76 @@
+name: Publish to NuGet
+# Started by hand from the Actions tab ("Run workflow"), on the main branch only.
+# Publishes SnesCS and SnesCS.Templates at the version written in their .csproj files,
+# after the same build and tests as every push, then tags the release on GitHub.
+# nuget.org trusts this workflow (Trusted Publishing): no API key is stored.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publish-nuget
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Publish from main only
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Publish from the main branch. Merge dev into main with a pull request first."
+          exit 1
+      - name: The nuget.org account is set
+        if: vars.NUGET_USER == ''
+        run: |
+          echo "::error::Add the repository variable NUGET_USER (Settings > Secrets and variables > Actions > Variables) with the nuget.org account name."
+          exit 1
+      - uses: actions/checkout@v7
+      - name: Check the version
+        id: version
+        shell: pwsh
+        run: ./Scripts/CheckRelease.ps1 -Publish
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yml
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v8
+        with:
+          name: distribution
+          path: dist
+      - name: The tested packages have the version to publish
+        shell: pwsh
+        run: |
+          $version = '${{ needs.check.outputs.version }}'
+          foreach ($id in 'SnesCS', 'SnesCS.Templates') {
+            if (-not (Test-Path "dist/$id.$version.nupkg")) { throw "dist/$id.$version.nupkg is missing." }
+          }
+          ./Scripts/CheckRelease.ps1 -Publish
+      - name: Sign in to nuget.org
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push the packages
+        run: |
+          for package in "dist/SnesCS.${VERSION}.nupkg" "dist/SnesCS.Templates.${VERSION}.nupkg"; do
+            dotnet nuget push "$package" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json
+          done
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+      - name: Tag the release on GitHub
+        run: gh release create "v${VERSION}" "dist/SnesCS.${VERSION}.nupkg" "dist/SnesCS.Templates.${VERSION}.nupkg" --target "${GITHUB_SHA}" --title "SnesCS ${VERSION}" --notes-file release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}

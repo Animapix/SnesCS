@@ -8,10 +8,12 @@ PNGs are referenced by their path relative to the project. A PNG at the root or 
 
 The compiler reads the `Resources`, `Assembly`, `Programs` and `Cartridges` folders, and the optional `AudioDriver.spc` and `ChipData.bin` files at the root of the game.
 
+The table below lists the files that `Resources` prepares by themselves. Any other file can live there too, such as an LDtk level, a Tiled map or a JSON file: the compiler reads it by its path only when the code uses it, for example `new LdtkLayer("Resources/Level.ldtk#Level_0/Ground")`.
+
 | Project file | Preparation and use |
 |---|---|
 | `Resources/*.png` | Non-interlaced PNG, 8-bit RGB/RGBA or indexed. Width and height multiples of 8, at most 65,536 pixels. Uses binary transparency and up to 15 opaque colors after conversion to 15-bit color. A PNG at the root of the game is also accepted. |
-| `Resources/*.txt` | Up to 32 lines of 32 printable ASCII characters. Produces a `.map` file with the same name, a 2,048-byte map. Load the font tiles separately, in ASCII order starting from the space, and configure the background layer to show the map. |
+| `Resources/*.txt` | Up to 32 lines of 32 printable ASCII characters. Produces a `.map` file with the same name, a 2,048-byte map, when the code asks for it with `[RomResource("name.map")]`. Other text files, such as notes, can stay in `Resources` as long as the code does not ask for their map. Load the font tiles separately, in ASCII order starting from the space, and configure the background layer to show the map. |
 | `Resources/*.bin` | Raw data from 1 to 32,768 bytes inclusive. Beyond that, the diagnostic gives the file, its size in bytes, the limit per ROM resource and the exact overflow. Get their address with `[RomResource(fileName)]` and read them with `Bus.Read8`, or transfer them by DMA. |
 | `*.wav` | 16-bit mono PCM WAV at 22,050, 32,000 or 44,100 Hz. The compiler resamples 22,050 and 44,100 Hz sources to 32,000 Hz before BRR encoding. WAVs directly under `Audio/` keep their indices from 1 in ordinal name order. WAVs in other folders are included when referenced and reached by path. Instrument 0 is reserved for the built-in wave. Everything must fit in audio RAM. |
 | `*.mid`, `*.midi` | MIDI 0 or 1 in ticks per quarter note. Export the notes and the tempo with program 0, at most seven simultaneous notes (six with two sound effect voices) and explicit note ends. The compiler converts the durations for the chosen region. |

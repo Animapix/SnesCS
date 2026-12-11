@@ -1,5 +1,11 @@
 # Changes
 
+## 0.5.1
+
+Games written for 0.5.0 build without changes.
+
+- `Resources` accepts any file. An LDtk level, a Tiled map or a JSON file placed there no longer stops the build with "Accepted extensions": the compiler reads it by its path when the code uses it. A `.txt` file becomes a text map only when the code asks for its `.map`, so notes or other text files can stay there too, and an unused text map no longer takes ROM space.
+
 ## 0.5.0
 
 Games written for 0.4.1 build without changes. The SDK now carries nullable annotations: a project with `<Nullable>enable</Nullable>` may get new warnings where a lookup can return nothing, such as `Graphics.LoadImage` or `LdtkEntities.Get`.
