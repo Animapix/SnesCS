@@ -128,3 +128,18 @@ dotnet pack Templates/SnesCS.Templates.csproj -c Release -o dist
 ```
 
 You will find the two `.nupkg` files in `dist/`, one for the SDK and the other for the template. The SDK includes the Asar assembler. [Asar sources and licenses](../Tools/Asar)
+
+## Publish a release
+
+Work goes on the `dev` branch, which never publishes anything. A release goes through `main`:
+
+1. **Prepare the version on `dev`.** Write the new number everywhere the SDK version appears: `<Version>` in `NuGet/SnesCS.csproj` and `Templates/SnesCS.Templates.csproj`, the `SnesCS` package reference of `Templates/Game/SnesGame.csproj` and of the examples. Rename the `## Unreleased` section of `CHANGELOG.md` to the version, and update the `PackageReleaseNotes` of both packages.
+2. **Open a pull request from `dev` into `main`.** The CI runs on it. Its `version` job fails when files that go into a package changed while their version is already on NuGet, so a release is never forgotten; it passes for changes to the docs or the extension only. Merge with **Create a merge commit**.
+3. **Publish.** In the **Actions** tab, open **Publish to NuGet** and click **Run workflow** on `main`. The workflow checks the version (the same everywhere, not yet on NuGet, with its CHANGELOG section and no tag yet), runs the whole CI, pushes the two tested packages to nuget.org, then creates the `v<version>` tag and a GitHub release with the packages and the CHANGELOG section.
+
+`Scripts/CheckRelease.ps1` makes these checks; run it with `-Publish` to check a version before the pull request.
+
+nuget.org trusts the workflow with [Trusted Publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing): no API key is stored. One-time setup:
+
+- On nuget.org, under the account name, **Trusted Publishing**: add a policy for the repository owner `Animapix`, the repository `SnesCS` and the workflow file `publish.yml`, with no environment.
+- On GitHub, **Settings > Secrets and variables > Actions > Variables**: add the variable `NUGET_USER` with the nuget.org account name (the name, not the e-mail address).
