@@ -27,7 +27,7 @@ Errors are reported at the line of the game's `.cs` file, with a `SNES0xx` code 
 | `Templates/` | The `dotnet new snes` template: a two-player demo. |
 | `NuGet/` | The `SnesCS` package: its project, its README and its own `SnesCS.targets`. |
 | `Extension/` | The VS Code extension, in JavaScript without a build step: play button, emulator choice, explanations of the `SNES0xx` errors, image preview, budget gauges, time per frame (from `snes-code.json` and Mesen), StudioSNES for music and sound effects (`media/studio/studio.html`). `test/sdk.js` checks it against the compiler and the docs. |
-| `Examples/` | Two complete games used as checks: The Crossing and VideoModes. |
+| `Examples/` | Two complete games used as checks, The Crossing and VideoModes, and PoseSheets, a short sample of PNG pose sheets. |
 | `Tests/` | The tests in Mesen 2, one file per section. [How they work](../Tests/README.md). |
 | `Bench/` | Cost measurements of the generated code and a profiler. [How to use them](DEVELOPMENT.md#measure-the-generated-code). |
 | `Scripts/Run.cmd` | One entry point on Windows: build and play the demo, run the tests, the examples or the bench. |

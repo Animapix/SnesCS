@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.3
+
+- **Sound effects without a music**: **SnesCS: New sound effect…**, or **New sound** in the new **Sound effects** section of the SnesCS panel, creates `Sounds/<name>.studiosnes.json` and opens StudioSNES on one instrument, without the sequencer. **Sound effect to the game** writes `Sounds/<name>.wav`, and each save writes it again. The section lists the WAV files of the game's `Sounds` folders; one made by the studio opens again with its settings, even without its project.
+
 ## 0.3.2
 
 - **PAL or NTSC region**: the switch of the SnesCS panel and the status bar button now save the region in the `.csproj` file (`<SnesRegion>`), so `dotnet build` and every computer get the same region. A region chosen with an older version, kept in the VS Code settings, is removed at the next click.

@@ -215,7 +215,7 @@ test('colours the SNES cannot tell apart count once', () => {
   assert.strictEqual(cssColor(info.colors[0]), '#100000');
 });
 
-const { studioHtml, newProject, validateMusicName, findMusicFiles, projectFromMidi, embeddedProject } = require('../src/studioFiles');
+const { studioHtml, newProject, newSoundProject, validateMusicName, findMusicFiles, findSoundFiles, projectFromMidi, embeddedProject, embeddedSound, madeByStudio } = require('../src/studioFiles');
 
 test('the musics of a game are found, with whether they are in the game', () => {
   const game = fs.mkdtempSync(path.join(os.tmpdir(), 'snescs-music-'));
@@ -650,6 +650,81 @@ test('the panel lists the musics of the game and creates one', () => {
   assert.ok(!html.includes('class="where"'), 'the usual Music folder is shown');
   assert.ok(renderBody({ ...panelState, music: [{ file: 'b', name: 'Old', folder: 'Music', exported: true, project: false }] }).includes('MIDI only'));
   assert.ok(renderBody({ ...panelState, music: [{ file: 'a', name: 'Jump', folder: 'Sounds', exported: false }] }).includes('<span class="where">Sounds</span>'));
+});
+
+/** The studio's own WAV export of an instrument: what Sound effect to the game writes. */
+function studioWav(instrument) {
+  const script = /<script>([\s\S]*)<\/script>/.exec(studioPage)[1];
+  const take = name => new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n      \\}\\n`).exec(script)[0];
+  // A short silence stands for the sound: only the chunks around it matter here.
+  return Buffer.from(new Function('i', `const SR = 32000, clamp = (v, a, b) => Math.min(b, Math.max(a, v)); ${take('pcmFile')}${take('wavFile')}; return wavFile(new Float32Array(64), null, i.root, JSON.stringify(i));`)(instrument));
+}
+
+test('a new sound effect is a project the studio accepts, named after the sound', () => {
+  const validate = studioValidate();
+  const project = newSoundProject('Jump');
+  assert.strictEqual(validate(project), true);
+  assert.strictEqual(project.sound, true);
+  assert.deepStrictEqual([project.instruments.length, project.instruments[0].name, project.instruments[0].mode], [1, 'Jump', 'once']);
+  assert.strictEqual(newSoundProject('A'.repeat(64)).instruments[0].name.length, 40);
+  assert.strictEqual(validate(newSoundProject('A'.repeat(64))), true);
+  assert.strictEqual(validateMusicName('', 'sound effect'), 'Give the sound effect a name.');
+});
+
+test('a WAV of the studio gives back its instrument, another WAV does not', () => {
+  const flute = newProject('').instruments[0];
+  const data = studioWav({ ...flute, name: 'Flute' });
+  assert.deepStrictEqual(embeddedSound(data), { ...flute, name: 'Flute' });
+  const project = newSoundProject('Coin', embeddedSound(data));
+  assert.strictEqual(project.instruments[0].name, 'Coin');
+  assert.strictEqual(project.instruments[0].wave, flute.wave);
+  assert.strictEqual(studioValidate()(project), true);
+  // The same file without the LIST chunk: a WAV made elsewhere.
+  const plain = Buffer.from(data.subarray(0, data.readUInt32LE(40) + 44));
+  plain.writeUInt32LE(plain.length - 8, 4);
+  assert.strictEqual(embeddedSound(plain), null);
+  assert.strictEqual(embeddedSound(Buffer.from('not a wav')), null);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snescs-wav-'));
+  fs.writeFileSync(path.join(dir, 'a.wav'), data);
+  fs.writeFileSync(path.join(dir, 'b.wav'), plain);
+  assert.deepStrictEqual([madeByStudio(path.join(dir, 'a.wav')), madeByStudio(path.join(dir, 'b.wav')), madeByStudio(path.join(dir, 'c.wav'))], [true, false, false]);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the sound effects of a game are found apart from the musics', () => {
+  const game = fs.mkdtempSync(path.join(os.tmpdir(), 'snescs-sounds-'));
+  for (const dir of ['Music', 'Sounds', 'Assets', 'bin/Debug/Sounds']) fs.mkdirSync(path.join(game, dir), { recursive: true });
+  const sound = JSON.stringify(newSoundProject('Jump'));
+  const studio = studioWav({ ...newProject('').instruments[2], name: 'Hit' });
+  fs.writeFileSync(path.join(game, 'Sounds', 'Jump.studiosnes.json'), sound);
+  fs.writeFileSync(path.join(game, 'Sounds', 'Jump.wav'), studio);
+  fs.writeFileSync(path.join(game, 'Sounds', 'Coin.studiosnes.json'), sound);
+  fs.writeFileSync(path.join(game, 'Sounds', 'Hit.wav'), studio);
+  fs.writeFileSync(path.join(game, 'Sounds', 'Door.wav'), 'RIFF');
+  fs.writeFileSync(path.join(game, 'Assets', 'Ambience.wav'), 'RIFF');
+  fs.writeFileSync(path.join(game, 'bin', 'Debug', 'Sounds', 'Old.wav'), studio);
+  fs.writeFileSync(path.join(game, 'Music', 'Theme.studiosnes.json'), JSON.stringify(newProject('Theme')));
+  assert.deepStrictEqual(findSoundFiles(game).map(s => [s.name, s.folder, s.project, s.exported, s.studio]), [
+    ['Coin', 'Sounds', true, false, true],
+    ['Door', 'Sounds', false, true, false],
+    ['Hit', 'Sounds', false, true, true],
+    ['Jump', 'Sounds', true, true, true],
+  ]);
+  assert.deepStrictEqual(findMusicFiles(game).map(m => m.name), ['Theme']);
+  fs.rmSync(game, { recursive: true, force: true });
+});
+
+test('the panel lists the sound effects and opens only those of the studio', () => {
+  const none = renderBody({ ...panelState, sounds: [] });
+  assert.ok(none.includes('Create a sound effect') && none.includes('&quot;type&quot;:&quot;newSound&quot;'));
+  const html = renderBody({ ...panelState, sounds: [
+    { file: 'C:\\Game\\Sounds\\Jump.studiosnes.json', name: 'Jump', folder: 'Sounds', project: true, exported: true, studio: true },
+    { file: 'C:\\Game\\Sounds\\Door.wav', name: 'Door', folder: 'Sounds', project: false, exported: true, studio: false },
+  ] });
+  assert.ok(html.includes('New sound') && html.includes('Sound effects') && html.includes('in the game'));
+  assert.ok(html.includes('&quot;type&quot;:&quot;openSound&quot;,&quot;file&quot;:&quot;C:\\\\Game\\\\Sounds\\\\Jump.studiosnes.json&quot;'));
+  assert.ok(!html.includes('Door.wav'), 'a WAV made elsewhere opens in the studio');
+  assert.ok(html.includes('<span class="song">Door</span>') && html.includes('>WAV</span>'));
 });
 
 (async () => {

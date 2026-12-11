@@ -92,7 +92,7 @@ public static class Graphics
     }
 
     // 1 for the small size of the current pair, 2 for the large one, 0 for neither.
-    static int SpriteSizeKind(int size)
+    internal static int SpriteSizeKind(int size)
     {
         int pair = Ppu.CurrentSpriteSizes;
         int small = pair < 0x60 ? 8 : pair < 0xA0 ? 16 : pair == 0xA0 ? 32 : 0;
@@ -101,6 +101,17 @@ public static class Graphics
     }
 
     internal static int ReserveSpriteBlock(int side) => VideoScene.BlocksSdkSprites ? -1 : SpriteTileMemory.ReserveBlock(side);
+
+    internal static int ReserveSpriteRect(int width, int height, int side) =>
+        VideoScene.BlocksSdkSprites ? -1 : SpriteTileMemory.ReserveRect(width, height, side);
+
+    // Takes the next free sprite palette and loads 16 colors into it. Returns -1 when all eight are used.
+    internal static int TakeSpritePalette(int colors)
+    {
+        if (nextPalette >= 8) return -1;
+        Video.LoadPalette(colors, 128 + nextPalette * 16, 32);
+        return nextPalette++;
+    }
 
     /// <summary>Uploads one square PNG as a drawable OBJ image during forced blank. Returns null for incompatible assets or insufficient space.</summary>
     /// <param name="fileName">Project-relative PNG path.</param>

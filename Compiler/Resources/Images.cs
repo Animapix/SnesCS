@@ -6,7 +6,9 @@ using System.IO.Compression;
 static class Images
 {
     static int Int(byte[] b,int at) => BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(at));
-    public sealed record Pixels(int Width, int Height, int[] Colors);
+    // Indexes and Palette are set for an indexed PNG only: the PNG palette index of each pixel,
+    // and the PNG palette in SNES colors.
+    public sealed record Pixels(int Width, int Height, int[] Colors, int[] Indexes = null, int[] Palette = null);
 
     public static (byte[] Tiles,byte[] Palette,int Width,int Height) Convert(string path)
     {
@@ -54,6 +56,7 @@ static class Images
         var previous=new byte[stride];
         var row=new byte[stride];
         var pixels = new int[w*h];
+        var indexes = type==3 ? new int[w*h] : null;
         compressed.Position=0;
         using var z=new ZLibStream(compressed,CompressionMode.Decompress);
         for(int y=0;y<h;y++)
@@ -71,6 +74,8 @@ static class Images
                 if(type==3)
                 {
                     int i=(row[x*depth/8]>>(8-depth-(x*depth%8)))&((1<<depth)-1);
+                    if(i*3+2>=colors.Length) throw new InvalidDataException($"Pixel ({x},{y}): palette index {i} is past the end of the PNG palette.");
+                    indexes[y*w+x]=i;
                     r=colors[i*3];g=colors[i*3+1];b=colors[i*3+2];opacity=i<alpha.Length?alpha[i]:255;
                 }
                 else
@@ -87,7 +92,9 @@ static class Images
             (previous,row)=(row,previous);
         }
         if(z.ReadByte()!=-1) throw new InvalidDataException("Too much pixel data.");
-        return new Pixels(w,h,pixels);
+        int[] snesPalette = type==3 ? Enumerable.Range(0, colors.Length/3)
+            .Select(i => (colors[i*3]>>3)|((colors[i*3+1]>>3)<<5)|((colors[i*3+2]>>3)<<10)).ToArray() : null;
+        return new Pixels(w,h,pixels,indexes,snesPalette);
     }
 
     public static (byte[] Tiles,byte[] Palette,int Width,int Height) Encode(Pixels image)
@@ -113,6 +120,33 @@ static class Images
             }
         var pal=new byte[32];
         for(int i=0;i<palette.Count;i++) BinaryPrimitives.WriteUInt16LittleEndian(pal.AsSpan(i*2),(ushort)palette[i]);
+        return (tiles,pal,w,h);
+    }
+    // Keeps the indexes of an indexed PNG, so that several images can share one SNES palette.
+    // Index 0 is transparent; opaque pixels use indexes 1 to 15.
+    public static (byte[] Tiles,byte[] Palette,int Width,int Height) EncodeIndexes(Pixels image)
+    {
+        if (image.Indexes == null)
+            throw new InvalidDataException("KeepColorIndexes needs a PNG in indexed colors. Export it with an indexed palette of at most 16 colors.");
+        int w=image.Width,h=image.Height;
+        var tiles=new byte[w*h/2];
+        var used=new bool[16];
+        for(int y=0;y<h;y++)
+            for(int x=0;x<w;x++)
+            {
+                int color=image.Colors[y*w+x], index=image.Indexes[y*w+x];
+                if(color==-1) continue;
+                string where=$"Pixel ({x},{y}), 8x8 tile ({x / 8},{y / 8})";
+                if(color==-2) throw new InvalidDataException($"{where}: partial transparency; use binary PNG transparency.");
+                if(index==0) throw new InvalidDataException($"{where}: opaque pixel at palette index 0, which the SNES draws transparent. Use indexes 1 to 15.");
+                if(index>15) throw new InvalidDataException($"{where}: palette index {index}; a sprite palette has indexes 1 to 15.");
+                used[index]=true;
+                int tile=((y/8)*(w/8)+x/8)*32 + y%8*2;
+                for(int plane=0;plane<4;plane++)
+                    if((index&(1<<plane))!=0) tiles[tile+(plane/2)*16+plane%2]|=(byte)(128>>(x%8));
+            }
+        var pal=new byte[32];
+        for(int i=1;i<16 && i<image.Palette.Length;i++) BinaryPrimitives.WriteUInt16LittleEndian(pal.AsSpan(i*2),(ushort)image.Palette[i]);
         return (tiles,pal,w,h);
     }
     static int Paeth(int a,int b,int c)

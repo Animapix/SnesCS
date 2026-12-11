@@ -1177,6 +1177,18 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             Constant(assets.Address((string)asset.ConstructorArguments[0].Value!));
             return;
         }
+        var poses = target.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "SuperNes.PoseSheetAttribute");
+        if (poses != null)
+        {
+            if (!target.IsStatic || target.GetParameters().Length != 0 || target is not MethodInfo getter || getter.ReturnType != typeof(int))
+                throw new NotSupportedException("PoseSheet requires a parameterless static int method.");
+            object Named(string name) => poses.NamedArguments.Where(a => a.MemberName == name).Select(a => a.TypedValue.Value).FirstOrDefault();
+            var args = poses.ConstructorArguments;
+            Constant(assets.PoseSheet((string)args[0].Value!, new Resources.PoseSheetOptions(
+                (int)args[1].Value!, (int)args[2].Value!, (int?)Named("SpriteSize") ?? 0, (bool?)Named("Columns") ?? false,
+                (int?)Named("PoseCount") ?? 0, (string)Named("Transitions") ?? "", (bool?)Named("KeepColorIndexes") ?? false)));
+            return;
+        }
         var native = target.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "SuperNes.Routine65816Attribute");
         if (native != null)
         {

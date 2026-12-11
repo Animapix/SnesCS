@@ -51,6 +51,7 @@ From the root of the repository, pick the command that matches the game. Each on
 | Two-player demo | `.\Scripts\Run.cmd` |
 | Project next to the repository | `.\Scripts\Run.cmd project "..\MyGame"` |
 | The Crossing | `.\Examples\TheCrossing\Run.cmd` |
+| Pose sheets | `.\Examples\PoseSheets\Run.cmd` |
 
 If the launcher cannot find Mesen, set the full path of `Mesen.exe` in the `MESEN_EXE` environment variable.
 

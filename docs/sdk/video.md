@@ -198,6 +198,64 @@ The trail figures cover 540 frames with the trail on screen, during long diagona
 
 In Mushroom Quest, the player loaded with `LoadDynamicSprite` instead of `LoadSheet` takes 16 OBJ tiles instead of 192: its twelve 32 × 32 poses no longer use 5,632 bytes of VRAM. Measured with `Bench\Bench.ps1` in Mesen PAL, the average time per frame goes from 4.82 to 4.85 ms and the worst frame from 8.72 to 8.28 ms. The code grows by 3.2 KB, mostly loading code, and low WRAM by the 136 bytes of the queue. The compiler specializes `Draw` at the call site: one native routine checks the frame, queues the block and writes the OAM entry. A frame change costs a 512-byte DMA in vertical blank for a 32 × 32 sprite, about 0.2 ms during which the CPU waits. [Test](../../Tests/Graphics/DynamicSprite.cs.txt)
 
+### Pose sheets
+
+A pose sheet turns a PNG of poses into OBJ tiles at build time, with no intermediate file: no `.bin` in `Resources` or `obj`, no script to run. Declare it with `[PoseSheet]` on a parameterless static `int` method, as for `[RomResource]`. The compiler reads the PNG, converts it in memory with the usual PNG rules (up to 15 opaque colors, binary transparency), puts the tiles in VRAM order and writes them into the ROM. The method returns the ROM address of the sheet, which `PoseSheet.Load` or `PoseSheet.LoadBlock` takes.
+
+```csharp
+// Six 64 × 64 poses, each cut into four 32 × 32 sprites, numbered down each column of the PNG.
+[PoseSheet("Resources/portal.png", 64, 64, SpriteSize = 32, Columns = true, Transitions = "0-5, 0")]
+static int PortalPoses() => 0;
+
+// Eight 16 × 16 poses, one sprite each.
+[PoseSheet("Resources/sparkle.png", 16, 16)]
+static int SparklePoses() => 0;
+```
+
+- `fileName`, `poseWidth`, `poseHeight`: the PNG, relative to the project, and the size of a pose in pixels. The image size must be a multiple of the pose size.
+- `SpriteSize`: side of the hardware sprites that make up a pose, 8, 16, 32 or 64 pixels, matching the active sprite size pair. By default, the pose size, for a square pose. The pose size must be a multiple of it. A pose is cut into sprites left to right, then top to bottom: sprite 0 is the top left one.
+- `Columns`: numbers the poses top to bottom, then left to right. By default, poses are numbered left to right, then top to bottom.
+- `PoseCount`: keeps only the first poses, for a PNG whose last cells are empty.
+- `KeepColorIndexes`: keeps the color indexes of an indexed PNG, so that several sheets can share a sprite palette. A pixel at PNG palette index 5 uses color 5 of the sprite palette; index 0 is transparent and opaque pixels use indexes 1 to 15. By default, the colors are numbered in the order they first appear in the image, as for every PNG. Export the image in indexed colors, for example from Aseprite with an indexed palette; an RGB or RGBA PNG stops the build. Mushroom Quest's jump trail, exported this way with its color at index 15, gives the same tiles as its hand-made `.bin`.
+- `Transitions`: the order in which the animation shows the poses, for `LoadBlock` sheets (see below).
+
+In VRAM, the sprites of a pose sit side by side in rows of 16 OBJ tiles: a 64 × 64 pose of 32 × 32 sprites takes one row of four sprites, tiles 0, 4, 8 and 12 of a 16 × 4 tile block. The poses are packed the same way, in 128-pixel-wide rows. A pose takes at most 16 rows of 16 tiles, and the whole sheet at most 32,768 bytes in that order. The build prints one line per sheet, for example `Resources/portal.png: 6 poses of 2048 bytes, 6 transitions of 1024 bytes on average.` A wrong size stops the build with the PNG name and the reason.
+
+**Every pose in VRAM.** `PoseSheet.Load(sheet)` reserves OBJ tiles for all the poses, loads them and the 16 colors into the next free sprite palette. Call it during forced blank. It returns null when the sprite size does not match the active pair, when OBJ memory lacks room for the whole sheet, or when the eight sprite palettes are used. Then `sheet.Tile(pose, sprite)` gives the first OBJ tile of a sprite of a pose, for `SpriteBatch.Write`, `Ppu.SetSprite` or a `Metasprite`. It suits small poses shared by many sprites, such as particles or a trail.
+
+**One pose at a time.** `PoseSheet.LoadBlock(sheet, pose = 0)` reserves a single block, the size of one pose, loads that pose and the palette. `sheet.ShowPose(pose)` then changes the block through the [transfer queue](#transfer-queue): the tiles change at the next `WaitForFrame()`. It suits a large animated object, such as a portal or a boss, whose poses would not all fit in VRAM. `Tile(pose, sprite)` returns the tile in the block, whatever the pose, and `Pose` the pose the block holds once the queued copies are sent.
+
+`Transitions` lists the poses in the order the animation shows them, separated by commas. `a-b` stands for every pose from `a` to `b`, in either direction. Each pose and the next one make a transition: `"8-12, 0-7, 0"` gives 8 → 9 up to 12 → 0 for an opening, then 0 → 1 up to 7 → 0, the return to the start of the loop. A semicolon starts an independent sequence, for example `"0-3, 0; 4-7, 4"` for two loops. For each transition, the compiler compares the two poses tile by tile and stores the runs of tiles that change, row by row of the block. A run skips three unchanged tiles or more, as long as the transition takes at most 8 of the 16 queue entries. `ShowPose` sends these runs only. A change that `Transitions` does not list sends the whole pose, so any order stays correct. The table goes into the ROM with the tiles.
+
+`ShowPose` queues all the runs of a change or none of them. It returns false, and keeps the current pose, when the queue lacks entries or for an invalid pose: call it again on the next frame. The copies of one change are sent in the same vertical blank as long as they fit in the [budget](#transfer-queue) with the copies queued before them. Keep a pose within the budget, 2,048 bytes in NTSC: a larger pose is sent over two frames. Runs never exceed 2,048 bytes; after `Video.SetTransferBudget` lowers the budget below a run, `ShowPose` refuses the changes that contain it.
+
+`sheet.Write(batch, index, pose, x, y, priority = 3, flipX = false, flipY = false)` writes the `SpriteCount` sprites of a pose into consecutive commands of a [sprite batch](#sprite-batches), from command `index`, at their place in the pose. A mirrored pose also swaps the sprites. Commands outside the batch are ignored. For a `LoadBlock` sheet, `Write` calls `ShowPose` first. `SpriteX(sprite, flipX)` and `SpriteY(sprite, flipY)` give the position of a sprite in the pose, and `SpriteCount`, `SpriteSize`, `Large`, `Palette` and `PoseCount` describe the sheet.
+
+```csharp
+static readonly SpriteBatch sprites = new SpriteBatch(0, 4 + StarCount);
+
+PoseSheet portal = PoseSheet.LoadBlock(PortalPoses());
+PoseSheet sparkle = PoseSheet.Load(SparklePoses());
+// Each frame: the portal turns every 5 frames, each star twinkles with its own delay.
+if (frame % 5 == 0) portal.Write(sprites, 0, frame / 5 % portal.PoseCount, PortalX, PortalY);
+for (int i = 0; i < StarCount; i++)
+    sparkle.Write(sprites, 4 + i, (frame / 4 + i) % sparkle.PoseCount, starX[i], starY[i]);
+sprites.Apply();
+```
+
+`ShowPose` and `Write` run as 65816 code generated by the compiler; `ShowPose` finds the transition in the table without C# code. Measured in Mesen PAL on the example below, call included:
+
+| Call | Master cycles | Time |
+|---|---:|---:|
+| `ShowPose`, listed transition of the portal (6 runs) | 11,807 | 0.55 ms |
+| `ShowPose`, whole portal pose (1 run of 2,048 bytes) | 6,964 | 0.33 ms |
+| `Write`, 4 sprites, same pose | 13,208 | 0.62 ms |
+| `Write`, 1 sprite of a resident sheet | 6,184 | 0.29 ms |
+| `Tile(pose, sprite)` | 4,062 | 0.19 ms |
+| For comparison, `SpriteBatch.Write` | 3,258 | 0.15 ms |
+
+On the portal, a listed transition sends 1,024 bytes on average instead of 2,048: at 8 master cycles per byte of DMA, about 0.39 ms less of vertical blank per pose change (computed, not measured). In a game, the feature adds about 4.5 KB of code, mostly loading, plus 160 bytes for the native queue routine; a game that does not use it builds exactly as before. [Example](../../Examples/PoseSheets) · [Test](../../Tests/Graphics/PoseSheet.cs.txt)
+
 ## Video
 
 - `void SetBrightness(int level)` — Turns the display on at the given level, from 0 (black) to 15 (maximum). Ends forced blanking.

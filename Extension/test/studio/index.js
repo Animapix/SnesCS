@@ -6,9 +6,11 @@
 // changes the file from outside, as Ctrl+Z or Git would, and opens a file that is not a
 // project. The SnesCS panel lists the music and opens it again. Last, exports a music to the game on save and checks the MIDI, the bank and the
 // looped WAV, then deletes the project and gets it back from the MIDI through the panel;
-// last, saves a sound effect in Sounds/ and checks that a WAV the studio did not write is
-// replaced only when the user agrees. Set SNESCS_TEST_KEEP=1 to keep Music/Moon* and
-// Sounds/ and build the game afterwards.
+// then saves a sound effect in Sounds/ and checks that a WAV the studio did not write is
+// replaced only when the user agrees. Last, creates a sound effect project with "SnesCS:
+// New sound effect", exports it under its file name and again on save, then deletes the
+// project and gets it back from the WAV through the panel. Set SNESCS_TEST_KEEP=1 to keep
+// Music/Moon* and Sounds/ and build the game afterwards.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -153,6 +155,52 @@ exports.run = async function () {
   studio.confirmReplace = ask;
   assert.ok(studio.madeByStudio(fluteWav));
   console.log('SNESCS-TEST sound effect saved in Sounds/');
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+
+  // New sound effect: a project of one instrument in Sounds/, exported under its file name.
+  assert.strictEqual(await vscode.commands.executeCommand('snescs.newSound', { project, name: '../Escape' }), null, 'a bad sound name was accepted');
+  const jump = await vscode.commands.executeCommand('snescs.newSound', { project, name: 'Jump' });
+  assert.strictEqual(jump, path.join(folder, 'Sounds', 'Jump.studiosnes.json'));
+  const jumpProject = JSON.parse(fs.readFileSync(jump, 'utf8'));
+  assert.strictEqual(jumpProject.sound, true);
+  const jumpUri = vscode.Uri.file(jump);
+  await wait(() => studio.sessions.get(jumpUri.toString()) && studio.sessions.get(jumpUri.toString()).ready, 'the studio page did not start for a sound');
+  const jumpSession = studio.sessions.get(jumpUri.toString());
+  // Renaming the instrument does not rename the sound.
+  const jumpDocument = vscode.workspace.textDocuments.find(d => d.uri.toString() === jumpUri.toString());
+  const jumpEdit = new vscode.WorkspaceEdit();
+  jumpProject.instruments[0] = { ...jumpProject.instruments[0], name: 'Boing', wave: 'triangle' };
+  jumpEdit.replace(jumpUri, new vscode.Range(0, 0, jumpDocument.lineCount, 0), JSON.stringify(jumpProject, null, 2) + '\n');
+  await vscode.workspace.applyEdit(jumpEdit);
+  await new Promise(resolve => setTimeout(resolve, 500));
+  jumpSession.post({ type: 'exportSound' });
+  await wait(() => jumpSession.sounds === 1, 'the sound effect project was not exported');
+  const jumpWav = path.join(folder, 'Sounds', 'Jump.wav');
+  assert.ok(studio.madeByStudio(jumpWav), 'Jump.wav is missing or not from the studio');
+  assert.ok(!fs.existsSync(path.join(folder, 'Sounds', 'Boing.wav')), 'the sound took the name of its instrument');
+  // Once exported, each save exports it again.
+  await jumpDocument.save();
+  await wait(() => jumpSession.sounds === 2, 'the save did not export the sound effect again');
+  assert.strictEqual(await vscode.commands.executeCommand('snescs.newSound', { project, name: 'Jump' }), null, 'an existing sound was replaced');
+  const soundsListed = view.state().sounds;
+  assert.deepStrictEqual(soundsListed.map(s => [s.name, s.project, s.exported, s.studio]), [['Flute', false, true, true], ['Jump', true, true, true]]);
+  assert.ok(!view.state().music.some(m => m.name === 'Jump'), 'a sound effect is listed as a music');
+  console.log('SNESCS-TEST sound effect project exported');
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+
+  // Without its project, the WAV of the studio opens again with its settings; another WAV does not.
+  fs.rmSync(jump);
+  const loneSound = view.state().sounds.find(s => s.name === 'Jump');
+  assert.ok(loneSound && loneSound.project === false && loneSound.studio, 'the panel does not list the WAV without project');
+  assert.strictEqual(await view.handleMessage({ type: 'openSound', file: loneSound.file }), jump);
+  const rebuilt = JSON.parse(fs.readFileSync(jump, 'utf8'));
+  assert.deepStrictEqual([rebuilt.sound, rebuilt.instruments[0].name, rebuilt.instruments[0].wave], [true, 'Jump', 'triangle']);
+  await wait(() => studio.sessions.get(jumpUri.toString()) && studio.sessions.get(jumpUri.toString()).ready && !studio.sessions.get(jumpUri.toString()).invalid, 'the studio did not accept the sound from the WAV');
+  fs.writeFileSync(path.join(folder, 'Sounds', 'Door.wav'), 'RIFF mine');
+  const door = view.state().sounds.find(s => s.name === 'Door');
+  assert.ok(door && !door.studio);
+  assert.strictEqual(await view.handleMessage({ type: 'openSound', file: door.file }), undefined, 'the panel opened a WAV made elsewhere');
+  console.log('SNESCS-TEST sound effect back from the WAV');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   if (!process.env.SNESCS_TEST_KEEP) fs.rmSync(path.join(folder, 'Sounds'), { recursive: true, force: true });
   if (!process.env.SNESCS_TEST_KEEP) for (const name of fs.readdirSync(musicFolder)) if (name.startsWith('Moon')) fs.rmSync(path.join(musicFolder, name));

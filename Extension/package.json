@@ -2,7 +2,7 @@
   "name": "snescs",
   "displayName": "SnesCS",
   "description": "Builds a SnesCS game and runs it in the Super NES emulator of your choice.",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "publisher": "animapix",
   "license": "MPL-2.0",
   "repository": {
@@ -43,6 +43,12 @@
         "title": "New music…",
         "category": "SnesCS",
         "icon": "$(music)"
+      },
+      {
+        "command": "snescs.newSound",
+        "title": "New sound effect…",
+        "category": "SnesCS",
+        "icon": "$(unmute)"
       },
       {
         "command": "snescs.openInStudio",
@@ -181,13 +187,17 @@
       "explorer/context": [
         {
           "command": "snescs.openInStudio",
-          "when": "resourceExtname =~ /^\\.midi?$/i",
+          "when": "resourceExtname =~ /^\\.(midi?|wav)$/i",
           "group": "navigation@9"
         }
       ],
       "commandPalette": [
         {
           "command": "snescs.newMusic",
+          "when": "snescs.projectOpen"
+        },
+        {
+          "command": "snescs.newSound",
           "when": "snescs.projectOpen"
         },
         {

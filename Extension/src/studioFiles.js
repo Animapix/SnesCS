@@ -2,7 +2,7 @@
 'use strict';
 // The parts of StudioSNES in VS Code that do not need the VS Code API, so the unit tests
 // can check them: the page given to the webview, a new project, the music names and the
-// music files of a game.
+// music and sound files of a game.
 const fs = require('fs');
 const path = require('path');
 
@@ -41,10 +41,67 @@ function newProject(title) {
   };
 }
 
+/**
+ * A sound effect project: one instrument, played once, that carries the name of the sound.
+ * `sound: true` makes the studio show the instrument alone and export Sounds/<title>.wav.
+ * Without `instrument`, a short rising square, like a jump.
+ */
+function newSoundProject(title, instrument = null) {
+  const sound = instrument || { wave: 'square', root: 72, volume: 70, attack: 1, release: 60, slide: 12, length: 250, mode: 'once', start: 0.34, end: 0.82 };
+  return {
+    format: 'StudioSNES',
+    version: 1,
+    title,
+    sound: true,
+    tempo: 112,
+    instruments: [{ ...sound, name: title.slice(0, 40) }],
+    tracks: [0],
+    patterns: [{ name: 'A', notes: [] }],
+    order: [0],
+  };
+}
+
+/** True when the file is a sound effect project (`sound: true`). */
+function isSoundProject(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')).sound === true; } catch { return false; }
+}
+
+/** The text of an INFO tag (ISFT, ICMT...) in the LIST chunk of a WAV file, or null. */
+function wavInfo(data, tag) {
+  if (data.length < 12 || data.toString('latin1', 0, 4) !== 'RIFF' || data.toString('latin1', 8, 12) !== 'WAVE') return null;
+  for (let k = 12; k + 8 <= data.length;) {
+    const id = data.toString('latin1', k, k + 4), size = data.readUInt32LE(k + 4), end = Math.min(data.length, k + 8 + size);
+    if (id === 'LIST' && data.toString('latin1', k + 8, k + 12) === 'INFO') {
+      for (let j = k + 12; j + 8 <= end;) {
+        const length = data.readUInt32LE(j + 4);
+        if (data.toString('latin1', j, j + 4) === tag)
+          return data.toString('utf8', j + 8, Math.min(end, j + 8 + length)).replace(/\0+$/, '');
+        j += 8 + length + (length & 1);
+      }
+    }
+    k += 8 + size + (size & 1);
+  }
+  return null;
+}
+
+/** True when a WAV file was written by StudioSNES (its LIST chunk names the studio). */
+function madeByStudio(file) {
+  try { return wavInfo(fs.readFileSync(file), 'ISFT') === 'StudioSNES'; } catch { return false; }
+}
+
+/** The instrument a WAV of the studio keeps in its comment, or null. */
+function embeddedSound(data) {
+  if (wavInfo(data, 'ISFT') !== 'StudioSNES') return null;
+  try {
+    const instrument = JSON.parse(wavInfo(data, 'ICMT'));
+    return instrument && typeof instrument === 'object' && typeof instrument.wave === 'string' ? instrument : null;
+  } catch { return null; }
+}
+
 /** A file name the studio can use: letters, digits, spaces, dashes and underscores. */
-function validateMusicName(name) {
+function validateMusicName(name, what = 'music') {
   const value = (name || '').trim();
-  if (!value) return 'Give the music a name.';
+  if (!value) return `Give the ${what} a name.`;
   if (value.length > 64) return 'Use 64 characters at most.';
   if (!/^[\p{L}\p{N}][\p{L}\p{N} _-]*$/u.test(value)) return 'Use letters, digits, spaces, - and _ only.';
   return null;
@@ -58,6 +115,44 @@ function validateMusicName(name) {
  */
 function findMusicFiles(folder, depth = 4) {
   const found = [];
+  walkFiles(folder, depth, (file, dir, entry) => {
+    const lower = entry.toLowerCase();
+    const project = lower.endsWith(EXTENSION);
+    if (!project && !lower.endsWith('.mid')) return;
+    if (project && isSoundProject(file)) return;
+    const name = entry.slice(0, -(project ? EXTENSION.length : 4));
+    if (!project && fs.existsSync(path.join(dir, name + EXTENSION))) return;
+    found.push({ file, name, folder: path.relative(folder, dir).split(path.sep).join('/'), exported: fs.existsSync(path.join(dir, name + '.bank.json')), project });
+  });
+  return found.sort((a, b) => a.name.localeCompare(b.name) || a.folder.localeCompare(b.folder));
+}
+
+/**
+ * The sound effects of a game, sorted by name: { file, name, folder, project, exported,
+ * studio } for each sound effect project, and for each WAV in a Sounds folder that has no
+ * project next to it (project: false). `exported` tells whether the WAV is there, `studio`
+ * whether the studio wrote it, so it can open it again.
+ */
+function findSoundFiles(folder, depth = 4) {
+  const found = [];
+  walkFiles(folder, depth, (file, dir, entry) => {
+    const lower = entry.toLowerCase();
+    const where = path.relative(folder, dir).split(path.sep).join('/');
+    if (lower.endsWith(EXTENSION)) {
+      if (!isSoundProject(file)) return;
+      const name = entry.slice(0, -EXTENSION.length);
+      found.push({ file, name, folder: where, project: true, exported: fs.existsSync(path.join(dir, name + '.wav')), studio: true });
+    } else if (lower.endsWith('.wav') && path.basename(dir).toLowerCase() === 'sounds') {
+      const name = entry.slice(0, -4);
+      if (fs.existsSync(path.join(dir, name + EXTENSION))) return;
+      found.push({ file, name, folder: where, project: false, exported: true, studio: madeByStudio(file) });
+    }
+  });
+  return found.sort((a, b) => a.name.localeCompare(b.name) || a.folder.localeCompare(b.folder));
+}
+
+/** Calls visit(file, folder, name) for each file under folder, without bin, obj and hidden folders. */
+function walkFiles(folder, depth, visit) {
   const walk = (dir, level) => {
     let entries = [];
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
@@ -65,18 +160,10 @@ function findMusicFiles(folder, depth = 4) {
       const file = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         if (level < depth && !/^(bin|obj|node_modules)$/i.test(entry.name) && !entry.name.startsWith('.')) walk(file, level + 1);
-      } else {
-        const lower = entry.name.toLowerCase();
-        const project = lower.endsWith(EXTENSION);
-        if (!project && !lower.endsWith('.mid')) continue;
-        const name = entry.name.slice(0, -(project ? EXTENSION.length : 4));
-        if (!project && fs.existsSync(path.join(dir, name + EXTENSION))) continue;
-        found.push({ file, name, folder: path.relative(folder, dir).split(path.sep).join('/'), exported: fs.existsSync(path.join(dir, name + '.bank.json')), project });
-      }
+      } else visit(file, dir, entry.name);
     }
   };
   walk(folder, 0);
-  return found.sort((a, b) => a.name.localeCompare(b.name) || a.folder.localeCompare(b.folder));
 }
 
 const SIGNATURE = Buffer.from([0x7d, ...Buffer.from('StudioSNES'), 0]);
@@ -226,4 +313,7 @@ function patternName(index) {
   return index < 26 ? String.fromCharCode(65 + index) : patternName(Math.floor(index / 26) - 1) + String.fromCharCode(65 + index % 26);
 }
 
-module.exports = { EXTENSION, studioHtml, newProject, validateMusicName, findMusicFiles, projectFromMidi, embeddedProject };
+module.exports = {
+  EXTENSION, studioHtml, newProject, newSoundProject, isSoundProject, validateMusicName, findMusicFiles, findSoundFiles,
+  projectFromMidi, embeddedProject, embeddedSound, madeByStudio,
+};

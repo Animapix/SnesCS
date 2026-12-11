@@ -8,7 +8,7 @@ const vscode = require('vscode');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { EXTENSION, studioHtml, newProject, validateMusicName, projectFromMidi } = require('./studioFiles');
+const { EXTENSION, studioHtml, newProject, newSoundProject, isSoundProject, validateMusicName, projectFromMidi, embeddedSound, madeByStudio } = require('./studioFiles');
 
 const VIEW_TYPE = 'snescs.studio';
 // What the tests can check without reaching into the webview.
@@ -39,11 +39,14 @@ class StudioEditor {
     };
 
     const subscriptions = [
-      // Once the music has been exported to the game, each save exports it again, so
-      // Play in the game always plays the music as it is in the studio.
+      // Once the music or the sound effect has been exported to the game, each save exports
+      // it again, so Play in the game always plays it as it is in the studio.
       vscode.workspace.onDidSaveTextDocument(saved => {
-        if (saved === document && fs.existsSync(path.join(path.dirname(document.uri.fsPath), base + '.bank.json')))
-          panel.webview.postMessage({ type: 'exportForSnes' });
+        if (saved !== document) return;
+        const folder = path.dirname(document.uri.fsPath);
+        if (isSoundProject(document.uri.fsPath)) {
+          if (madeByStudio(path.join(soundsFolder(document.uri.fsPath), base + '.wav'))) panel.webview.postMessage({ type: 'exportSound' });
+        } else if (fs.existsSync(path.join(folder, base + '.bank.json'))) panel.webview.postMessage({ type: 'exportForSnes' });
       }),
       vscode.workspace.onDidChangeTextDocument(event => {
         if (event.document === document && event.contentChanges.length) load();
@@ -85,11 +88,6 @@ class StudioEditor {
 }
 
 /** Writes a MIDI or WAV file chosen by the student, next to the project by default. */
-/** True when a WAV file was written by StudioSNES (its LIST chunk names the studio). */
-function madeByStudio(file) {
-  try { return fs.readFileSync(file).includes('ISFT\u000b\u0000\u0000\u0000StudioSNES', 0, 'latin1'); } catch { return false; }
-}
-
 /**
  * "Sound effect to the game": writes the sound as Sounds/<Instrument>.wav in the game.
  * A WAV of the same name that the studio did not write is replaced only if the user
@@ -99,7 +97,7 @@ async function exportSound(document, panel, message) {
   const name = path.basename(String(message.name || '')).replace(/[<>:"/\\|?*]/g, '_');
   if (!/\.wav$/i.test(name)) return false;
   const game = gameFolder(document.uri.fsPath) || path.dirname(document.uri.fsPath);
-  const target = path.join(game, 'Sounds', name);
+  const target = path.join(soundsFolder(document.uri.fsPath), name);
   const relative = path.relative(game, target).split(path.sep).join('/');
   if (fs.existsSync(target) && !madeByStudio(target) && !await module.exports.confirmReplace(relative)) {
     panel.webview.postMessage({ type: 'status', text: `Not exported: ${relative} is kept.` });
@@ -131,6 +129,11 @@ async function exportFile(document, panel, message) {
   }
   await vscode.workspace.fs.writeFile(target, Buffer.from(message.data, 'base64'));
   panel.webview.postMessage({ type: 'status', text: `Exported ${vscode.workspace.asRelativePath(target)}.` });
+}
+
+/** Where the sound effects of a project go: the Sounds folder of its game. */
+function soundsFolder(file) {
+  return path.join(gameFolder(file) || path.dirname(file), 'Sounds');
 }
 
 /** The folder of the game that contains `file`: the closest folder with a .csproj. */
@@ -192,6 +195,35 @@ async function newMusic(project, options = {}) {
 }
 
 /**
+ * SnesCS: New sound effect. Creates Sounds/<name>.studiosnes.json in the game, a project
+ * with one instrument, and opens it in the studio, which exports it as Sounds/<name>.wav.
+ * The tests give the name in `options` instead of typing it.
+ */
+async function newSound(project, options = {}) {
+  if (!project) return null;
+  const check = name => validateMusicName(name, 'sound effect');
+  const name = options.name || await vscode.window.showInputBox({
+    title: 'New sound effect',
+    prompt: 'Name of the sound effect, for example Jump or Coin.',
+    value: 'Jump',
+    validateInput: check,
+  });
+  if (!name || check(name)) return null;
+  const folder = path.join(path.dirname(project), 'Sounds');
+  const file = path.join(folder, name.trim() + EXTENSION);
+  for (const taken of [file, path.join(folder, name.trim() + '.wav')]) {
+    if (fs.existsSync(taken)) {
+      vscode.window.showErrorMessage(`${vscode.workspace.asRelativePath(taken)} already exists.`);
+      return null;
+    }
+  }
+  const uri = vscode.Uri.file(file);
+  await vscode.workspace.fs.writeFile(uri, Buffer.from(JSON.stringify(newSoundProject(name.trim()), null, 2) + '\n'));
+  await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE);
+  return file;
+}
+
+/**
  * SnesCS: Open in StudioSNES, for a project or a MIDI file (explorer menu, SnesCS panel).
  * A MIDI opens through its project, Theme.studiosnes.json next to Theme.mid, which is
  * created from the MIDI when missing: the whole project when the studio exported this
@@ -203,6 +235,7 @@ async function openInStudio(file) {
     await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(file), VIEW_TYPE);
     return file;
   }
+  if (/\.wav$/i.test(file)) return openSound(file);
   const base = path.basename(file).replace(/\.midi?$/i, '');
   const target = path.join(path.dirname(file), base + EXTENSION);
   if (!fs.existsSync(target)) {
@@ -225,6 +258,27 @@ async function openInStudio(file) {
   return target;
 }
 
+/**
+ * A WAV opens through its sound effect project, Jump.studiosnes.json next to Jump.wav,
+ * created from the settings the studio keeps in the WAV when missing. A WAV made
+ * elsewhere cannot be edited in the studio. Returns the project file, or null.
+ */
+async function openSound(file) {
+  const base = path.basename(file).slice(0, -4);
+  const target = path.join(path.dirname(file), base + EXTENSION);
+  if (!fs.existsSync(target)) {
+    let instrument = null;
+    try { instrument = embeddedSound(fs.readFileSync(file)); } catch { /* unreadable */ }
+    if (!instrument) {
+      vscode.window.showErrorMessage(`${path.basename(file)} was not made by StudioSNES: the studio cannot edit it.`);
+      return null;
+    }
+    await vscode.workspace.fs.writeFile(vscode.Uri.file(target), Buffer.from(JSON.stringify(newSoundProject(base, instrument), null, 2) + '\n'));
+  }
+  await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(target), VIEW_TYPE);
+  return target;
+}
+
 /** `onExport` runs after each export of a music to the game (it ticks the guide step). */
 function register(context, onExport) {
   return vscode.window.registerCustomEditorProvider(VIEW_TYPE, new StudioEditor(context, onExport), {
@@ -233,4 +287,4 @@ function register(context, onExport) {
   });
 }
 
-module.exports = { VIEW_TYPE, EXTENSION, register, newMusic, openInStudio, gameFolder, sessions, confirmReplace, madeByStudio };
+module.exports = { VIEW_TYPE, EXTENSION, register, newMusic, newSound, openInStudio, gameFolder, sessions, confirmReplace, madeByStudio };

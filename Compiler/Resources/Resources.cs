@@ -17,7 +17,7 @@ sealed partial class Resources
             || n.EndsWith(".wav") || n.EndsWith(".mid") || n.EndsWith(".midi")) return "audio";
         if (Starts("$ldtk") || n.Contains(".ldtk") || n.Contains(".tmj")) return "levels";
         if (Starts("$text/", "$string/", "$glyphs/", "$messages", "$name/") || n.Contains(".messages.json")) return "text";
-        if (Starts("$backdrop", "$packed/") || n.EndsWith(".tiles") || n.EndsWith(".pal") || n.Contains(".obj") || n.EndsWith(".png")) return "graphics";
+        if (Starts("$backdrop", "$packed/", "$poses/") || n.EndsWith(".tiles") || n.EndsWith(".pal") || n.Contains(".obj") || n.EndsWith(".png")) return "graphics";
         return "other";
     }
     readonly Cartridge cart;
