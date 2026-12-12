@@ -203,6 +203,7 @@ Coordinates cover the full range of 32-bit signed integers. If a rectangle or th
 The same service as [ActiveArea](#activearea) for objects that all have the same size, such as coins, enemies of one kind or tiles of a destructible wall. The API keeps the same shape, without the size in `Set`:
 
 - `new UniformActiveArea(capacity, width, height)` allocates the arrays once, for IDs from 0 to `capacity - 1`, up to 1024. Every object is `width` × `height` pixels.
+- `new UniformActiveArea(capacity, width, height, cellWidth, cellHeight)` does the same in [grid mode](#grid-mode).
 - `Set(id, x, y)` registers or moves an object by its top left corner, in world pixels. A `Set` at the same place costs almost nothing. `Remove(id)` disables it; `Set` registers it again.
 - `SetActiveArea(x, y, width, height)` computes the selection for the window. A partial overlap counts as visible; an object whose edge only touches the window's edge does not. A window with a width or height of zero or less is empty.
 - `ActiveCount`, `GetActiveId(i)`, `ExitedCount` and `GetExitedId(i)` read the visible IDs and the IDs that left the selection since the previous query, removals included, as with ActiveArea.
@@ -237,6 +238,56 @@ A large move between windows that still overlap costs in proportion to the objec
 | Jump between windows that do not overlap, average | 2.84 ms | 2.40 ms |
 
 Reading the IDs adds about 60 to 80 µs per visible or exited ID in a game loop, which this class does not change. A binary search of the new cursors, followed by the objects between the old and new cursors without comparisons, was measured on the same cases: it is slower up to 24 to 32 objects crossed per edge, and at most 9 % faster beyond (80 per edge in a line of 256 objects), because most of the cost is the work on each crossed object, not the comparison. The walk stays incremental.
+
+### Grid mode
+
+When the objects sit on a grid, a scroll of a few pixels often changes nothing: the window edges stay between the same grid lines, and the same objects stay visible. In grid mode, the area works by cells and `SetActiveArea` returns at once in that case.
+
+- `new UniformActiveArea(capacity, width, height, cellWidth, cellHeight)`: cells of `cellWidth` × `cellHeight` pixels, each a power of two from 1 to 16,384 (another value is rounded down to one).
+- `Set(id, x, y)` rounds the position down to the corner of its cell, and the object covers `width` × `height` pixels from that corner. `Set` with another position in the same cell changes nothing.
+- `SetActiveArea` gives the same active and exited IDs as an exact area given the rounded corners, with the same edges: an object that only touches the window is outside. While the window keeps its size, nothing changed and each edge stays in the cell it was in at the latest computed query, the call returns with the same active IDs and no exited ID. `Set` in another cell, `Remove` and a new size are taken into account at the next query, even when the camera does not move. The order of the IDs is not specified, as before.
+
+Two uses:
+
+- Objects fixed on a grid, such as coins or blocks of 16 × 16 pixels on a grid of 16: `new UniformActiveArea(count, 16, 16, 16, 16)`. Their positions are already corners of cells: the selection is exactly the one of their rectangles.
+- Objects that move, registered by the cell they stand in: an envelope covers the object anywhere in its cell, that is the cell size plus the object size minus one. For enemies of 16 × 16 pixels in columns of 32 pixels and rows of 16: `new UniformActiveArea(count, 32 + 16 - 1, 16 + 16 - 1, 32, 16)`. The game calls `Set` with the real position at every frame; the area only works when an enemy enters another cell. An enemy is active while its envelope meets the window, so a little before it is visible. For a larger margin, widen the window: `SetActiveArea(cameraX - 16, cameraY - 16, 256 + 32, 224 + 32)`.
+
+Before, a game had to round the positions itself, and every query computed the selection again:
+
+```csharp
+static readonly UniformActiveArea enemies = new UniformActiveArea(8, 47, 31);
+
+enemies.Set(id, x & -32, y & -16);
+enemies.SetActiveArea(cameraX - 16, cameraY - 16, 288, 256);
+```
+
+After:
+
+```csharp
+static readonly UniformActiveArea enemies = new UniformActiveArea(8, 47, 31, 32, 16);
+
+enemies.Set(id, x, y);
+enemies.SetActiveArea(cameraX - 16, cameraY - 16, 288, 256);
+```
+
+A query that does compute the selection then finds the cells of the new edges, about 65 µs per axis on which the window moved. Grid mode therefore suits scrolls of a few pixels per frame. A game that jumps at every query pays that cost without the gain.
+
+`Bench\UniformActiveArea\UniformActiveArea.ps1 -Game Grid` measures it in Mesen PAL with `Grid/Game.cs`: 41 coins of 16 × 16 pixels on a grid of 16 with a window of 256 × 224 pixels, then 12 walkers of 16 × 16 pixels that pace and bob, registered by cells of 32 × 16 pixels, with a margin of 16 pixels. The exact build is the same game with exact areas and positions rounded by the game, built with the 0.5.5 SDK. Each query of both builds is checked against a test of every rectangle, and each grid query against an exact area: 2,654 queries, no difference. SetActiveArea alone, average / 95th percentile / maximum:
+
+| Case | Queries | Exact | Grid | Queries that return at once |
+|---|---:|---:|---:|---:|
+| Coins, steps of 1 to 4 pixels on X | 480 | 0.36 / 0.46 / 2.00 ms | 0.22 / 0.55 / 2.16 ms | 77 % |
+| Coins, steps of 1 to 4 pixels on Y | 576 | 0.37 / 0.49 / 2.09 ms | 0.23 / 0.61 / 2.25 ms | 78 % |
+| Coins, diagonal of 2 and 1 pixels | 200 | 0.50 / 0.62 / 1.29 ms | 0.35 / 0.78 / 1.44 ms | 63 % |
+| Coins, edges before, on and after the grid lines | 60 | 0.61 / 0.77 / 1.29 ms | 0.78 / 0.94 / 1.44 ms | 0 % |
+| Coins, jumps with overlap | 40 | 2.07 / 2.11 / 2.39 ms | 2.23 / 2.27 / 2.54 ms | 0 % |
+| Coins, jumps between disjoint windows | 40 | 2.20 / 2.27 / 2.27 ms | 2.36 / 2.43 / 2.43 ms | 0 % |
+| Walkers, steps of 1 to 4 pixels | 640 | 0.39 / 0.48 / 0.59 ms | 0.30 / 0.54 / 0.65 ms | 57 % |
+| Walkers, diagonal | 200 | 0.50 / 0.61 / 0.64 ms | 0.38 / 0.74 / 0.78 ms | 56 % |
+| Walkers, jumps with overlap | 40 | 0.87 / 0.96 / 0.99 ms | 1.01 / 1.08 / 1.10 ms | 0 % |
+| Walkers, camera still, some change cell | 300 | 0.19 / 0.32 / 1.34 ms | 0.19 / 0.32 / 1.46 ms | (same window) |
+
+A query that returns at once costs 0.13 ms, the call included, against 0.36 to 0.50 ms for a scroll in the exact build. The maximum of each case is its first query, which arrives from the end of the previous case. The 95th percentile and the maximum are higher in grid mode, because a query that crosses a grid line also finds the new zone. Reading the visible and exited IDs costs the same in both builds, from 0.31 ms (walkers) to 1.34 ms (14 coins after a jump) per query. Grid mode adds about 600 bytes of code, only to a game that creates an area in grid mode. The compiler then tests the grid flag in `Set` and `SetActiveArea`, which costs the exact areas of that game about 30 µs per query that computes the selection (measured with `Jump/Game.cs`). A game without an area in grid mode builds the same code as before. Each area takes 28 more bytes of RAM. [Example](../../Examples/GridObjects) · [Test](../../Tests/Sections/gameplay.ps1)
 
 ## GameRandom
 

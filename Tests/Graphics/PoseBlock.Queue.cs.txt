@@ -1,0 +1,98 @@
+using SuperNes;
+
+// Graphics.LoadPoseBlock against a full transfer queue and palette overrides. pose-block.lua decodes the two sprites from
+// OAM, VRAM and CGRAM at the end of every picture and compares them with the poses of Resources/actor.png.
+// Per frame, the game writes to $7f:0010 the pose of slot 0, +$11 the pose of slot 1, +$12 the palette expected on
+// slot 1, +$13 the VRAM bytes expected for this frame ($ff: any), +$14 the frame of slot 2 ($ff: none), +$15 its palette.
+// Slot 2 shows a Graphics.LoadSheet image of the same PNG, all frames resident, drawn with SpriteImage.Draw. $7f:0000 becomes $aa at the end, or the failed check.
+static class Game
+{
+    static void Fail(int check)
+    {
+        Bus.Write8(0x7f0000, check);
+        while (true) SnesConsole.WaitForFrame();
+    }
+
+    static void Expect(int pose0, int pose1, int palette1, int bytes, int frame2 = 255, int palette2 = 0)
+    {
+        Bus.Write8(0x7f0014, frame2);
+        Bus.Write8(0x7f0015, palette2);
+        Bus.Write8(0x7f0010, pose0);
+        Bus.Write8(0x7f0011, pose1);
+        Bus.Write8(0x7f0012, palette1);
+        Bus.Write8(0x7f0013, bytes);
+    }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        for (int i = 0; i < 32; i++) Bus.Write8(0x7f0000 + i, 0);
+        Ppu.SetSpriteSizes(SpriteSizePair.Size16x16And32x32);
+        var hero = Graphics.LoadPoseBlock("Resources/actor.png", 32, sharedPalette: "actors");
+        var enemy = Graphics.LoadPoseBlock("Resources/actor.png", 32, sharedPalette: "actors");
+        var other = Graphics.LoadPoseBlock("Resources/actor.png", 32);
+        var sheet = Graphics.LoadSheet("Resources/actor.png", 32);
+        if (hero == null || enemy == null || other == null || sheet == null) Fail(1);
+        // One shared palette for the group, its own for the third sheet; one 32 x 32 block each, in load order.
+        if (hero.Palette != enemy.Palette || other.Palette == hero.Palette) Fail(2);
+        if (hero.PoseCount != 8 || hero.SpriteCount != 1 || !hero.Large || hero.Pose != 0) Fail(3);
+        if (hero.Tile(5) != 0 || enemy.Tile(0) != 4 || other.Tile(7) != 8) Fail(4);
+        Palette.FillSpritePalette(7, 31, 31, 31);
+        int palette = enemy.Palette;
+        Video.SetBrightness(15);
+
+        // Frames 0 to 9: the same poses, so no transfer after the first frame; the enemy flashes 2 frames out of 4.
+        for (int frame = 0; frame < 10; frame++)
+        {
+            SnesConsole.WaitForFrame();
+            bool white = (frame & 2) != 0;
+            Expect(0, 2, white ? 7 : palette, frame == 0 ? 255 : 0);
+            hero.Draw(0, 40, 60, 0);
+            enemy.Draw(1, 120, 60, 2, palette: white ? 7 : enemy.Palette);
+            if (enemy.Palette != palette) Fail(5);
+        }
+        // A full queue: the hero keeps pose 0 on screen and in Pose.
+        SnesConsole.WaitForFrame();
+        for (int i = 0; i < 16; i++) Video.QueueVram(0x7f0010, 0x7000, 2);
+        Expect(0, 2, palette, 32);
+        hero.Draw(0, 40, 60, 3);
+        enemy.Draw(1, 120, 60, 2);
+        if (hero.Pose != 0) Fail(6);
+        // The queue sent the 16 copies: the same call now changes the pose.
+        SnesConsole.WaitForFrame();
+        Expect(3, 2, palette, 255);
+        hero.Draw(0, 40, 60, 3, flipX: true);
+        enemy.Draw(1, 120, 60, 2);
+        if (hero.Pose != 3 || Video.PendingTransfers() == 0) Fail(7);
+        // Both change in one frame, the enemy mirrored with the white palette.
+        SnesConsole.WaitForFrame();
+        // The resident sheet with the white palette, mirrored, then with its own palette.
+        Expect(6, 7, 7, 255, 5, 7);
+        hero.Draw(0, 40, 60, 6);
+        enemy.Draw(1, 120, 60, 7, 7, true);
+        sheet.Draw(2, 200, 60, 5, 7, true);
+        for (int frame = 0; frame < 4; frame++)
+        {
+            SnesConsole.WaitForFrame();
+            // The palette LoadSheet filled comes after those of the two groups.
+            Expect(6, 7, palette, 0, 4 + frame, other.Palette + 1);
+            hero.Draw(0, 40, 60, 6);
+            enemy.Draw(1, 120, 60, 7, flipX: true);
+            sheet.Draw(2, 200, 60, 4 + frame, palette: other.Palette + 1);
+        }
+        // Invalid poses draw nothing and keep the block. Bytes not checked: the loading below sends tiles during this frame.
+        SnesConsole.WaitForFrame();
+        Expect(6, 7, palette, 255);
+        hero.Draw(0, 40, 60, 8);
+        hero.Draw(0, 40, 60, -1);
+        if (hero.Pose != 6) Fail(8);
+        // The flash allocated nothing: the next block follows the third sheet.
+        SnesConsole.WaitForFrame();
+        Video.ForceBlank();
+        var last = Graphics.LoadPoseBlock("Resources/actor.png", 32, sharedPalette: "actors");
+        if (last == null || last.Tile(0) != 12 || last.Palette != palette) Fail(9);
+        Bus.Write8(0x7f0013, 254);
+        Bus.Write8(0x7f0000, 0xaa);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

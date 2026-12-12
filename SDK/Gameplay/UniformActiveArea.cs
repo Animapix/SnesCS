@@ -4,7 +4,8 @@ namespace SuperNes;
 /// <summary>Tracks objects of one size intersecting a scrolling window, like ActiveArea, for less work:
 /// one sorted list per axis instead of two, moves that cost little when an object moves little, and a jump to
 /// another window that only reads the objects of the narrower band. Object IDs are independent of their source
-/// and of hardware sprite slots.</summary>
+/// and of hardware sprite slots. In grid mode, positions are rounded down to a grid of cells, and a query
+/// returns at once while the edges of the window stay in the same cells.</summary>
 public sealed class UniformActiveArea
 {
     // Objects share their size, so the order of the left edges is also the order of the right edges, and the
@@ -22,6 +23,12 @@ public sealed class UniformActiveArea
     // Arguments of the latest valid query.
     int lastX, lastY, lastWidth, lastHeight;
     bool valid;
+    // Grid mode: the masks round positions down to a cell. After a query, the window can take any corner in
+    // [zoneMinX, zoneMaxX] × [zoneMinY, zoneMaxY] without any edge leaving its cell: no edge crosses an object, so
+    // the same objects stay active.
+    readonly bool grid;
+    readonly int cellMaskX, cellMaskY;
+    int zoneMinX, zoneMaxX, zoneMinY, zoneMaxY;
 
     /// <param name="capacity">Number of available object IDs, starting at zero, up to 1024.
     /// Each ID takes 48 bytes of RAM.</param>
@@ -39,13 +46,45 @@ public sealed class UniformActiveArea
         exited = new int[capacity];
     }
 
+    /// <summary>Grid mode. Set rounds each position down to a multiple of the cell size, and the object covers
+    /// width × height pixels from there. For objects fixed on a grid, give their size and the grid step. For an
+    /// object that moves inside its cell, such as an enemy that walks in a column, give an envelope that covers it
+    /// anywhere in the cell: cell size + object size - 1. Its Set calls then change nothing until it changes cell.
+    /// While the edges of the window stay in the same cells and nothing changed, SetActiveArea returns at once.</summary>
+    /// <param name="capacity">Number of available object IDs, starting at zero, up to 1024.
+    /// Each ID takes 48 bytes of RAM.</param>
+    /// <param name="width">Width of every object or envelope in pixels, from 1.</param>
+    /// <param name="height">Height of every object or envelope in pixels, from 1.</param>
+    /// <param name="cellWidth">Width of a cell in pixels: a power of two from 1 to 16384. Other values are
+    /// rounded down to one.</param>
+    /// <param name="cellHeight">Height of a cell in pixels, like cellWidth.</param>
+    public UniformActiveArea(int capacity, int width, int height, int cellWidth, int cellHeight) : this(capacity, width, height)
+    {
+        grid = true;
+        cellMaskX = -Cell(cellWidth);
+        cellMaskY = -Cell(cellHeight);
+    }
+
+    // The largest power of two from 1 to 16384 that is at most size.
+    static int Cell(int size)
+    {
+        int cell = 1;
+        while (cell < 16384 && cell * 2 <= size) cell *= 2;
+        return cell;
+    }
+
     /// <summary>Registers or moves an object. Changes appear in the next query.</summary>
     /// <param name="id">Stable ID in the range reserved at construction.</param>
-    /// <param name="x">Left edge in world pixels.</param>
-    /// <param name="y">Top edge in world pixels.</param>
+    /// <param name="x">Left edge in world pixels. In grid mode, any position in the cell.</param>
+    /// <param name="y">Top edge in world pixels. In grid mode, any position in the cell.</param>
     public void Set(int id, int x, int y)
     {
         if (id < 0 || id >= capacity) return;
+        if (grid)
+        {
+            x &= cellMaskX;
+            y &= cellMaskY;
+        }
         int r = id * Stride;
         if (objects[r + Registered] != 0 && objects[r + Left] == x && objects[r + Top] == y) return;
         bool listed = objects[r + Listed] != 0;
@@ -135,8 +174,14 @@ public sealed class UniformActiveArea
     public void SetActiveArea(int x, int y, int width, int height)
     {
         exitCount = 0;
-        // The same window with no moved object: nothing changes.
-        if (valid && dirty == 0 && x == lastX && y == lastY && width == lastWidth && height == lastHeight) return;
+        if (valid && dirty == 0 && width == lastWidth && height == lastHeight)
+        {
+            // The same window with no moved object: nothing changes.
+            if (x == lastX && y == lastY) return;
+            // Grid mode: the edges of the window stay in their cells, so they cross no object. The fields keep
+            // the latest computed window, which has the same active objects.
+            if (grid && x >= zoneMinX && x <= zoneMaxX && y >= zoneMinY && y <= zoneMaxY) return;
+        }
         if (width <= 0 || height <= 0)
         {
             // An empty range: every active object leaves.
@@ -193,6 +238,21 @@ public sealed class UniformActiveArea
         lastWidth = width;
         lastHeight = height;
         valid = true;
+        if (grid) FindZone();
+    }
+
+    // Every corner is a multiple of the cell, so no corner is crossed while minX - 1 and maxX stay in the same
+    // cells: x in [((minX - 1) & mask) + objectWidth, ... + cell - 1] and [(maxX & mask) - lastWidth + 1, ... + cell - 1].
+    // The zone is the intersection of both, and the same on y.
+    void FindZone()
+    {
+        int a = ((minX - 1) & cellMaskX) + objectWidth, b = (maxX & cellMaskX) - lastWidth + 1;
+        zoneMinX = a > b ? a : b;
+        zoneMaxX = (a > b ? b : a) + ~cellMaskX;
+        a = ((minY - 1) & cellMaskY) + objectHeight;
+        b = (maxY & cellMaskY) - lastHeight + 1;
+        zoneMinY = a > b ? a : b;
+        zoneMaxY = (a > b ? b : a) + ~cellMaskY;
     }
 
     void ClearDirty()

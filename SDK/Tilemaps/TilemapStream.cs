@@ -32,19 +32,21 @@ internal sealed class TilemapStream
 
     void Upload(int left, int right, int north, int south)
     {
-        if (south - north == 1)
-        {
-            UploadRow(left, right, north);
-            return;
-        }
         // VRAM increments by 32 entries down a column. Restart at row zero on wrap.
         int wrap = (north | 31) + 1;
-        if (south <= wrap) UploadStrip(left, right, north, south);
+        if (south <= wrap) UploadPart(left, right, north, south);
         else
         {
-            UploadStrip(left, right, north, wrap);
-            UploadStrip(left, right, wrap, south);
+            UploadPart(left, right, north, wrap);
+            UploadPart(left, right, wrap, south);
         }
+    }
+
+    // One or two rows, such as the side of a window that just crosses the wrap, cost fewer DMAs row by row.
+    void UploadPart(int left, int right, int north, int south)
+    {
+        if (rowDirectory == 0 || south - north > 2) UploadStrip(left, right, north, south);
+        else for (int row = north; row < south; row++) UploadRow(left, right, row);
     }
 
     void UploadRow(int left, int right, int row) => throw new System.PlatformNotSupportedException();

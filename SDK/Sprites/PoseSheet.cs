@@ -192,7 +192,7 @@ public sealed class PoseSheet
         return flipY ? mirrorY[sprite] : spriteY[sprite];
     }
 
-    // The compiler replaces the bodies of ShowPose and Write with native code that reads the fields of this class
+    // The compiler replaces the bodies of ShowPose, Write and Draw with native code that reads the fields of this class
     // by name (Compiler/Translation/SdkFastPaths/Translator.PoseSheet.cs, Native/pose-queue.asm).
 
     /// <summary>For a LoadBlock sheet, queues the tiles that change from the pose in the block to this one: the runs stored
@@ -214,5 +214,29 @@ public sealed class PoseSheet
     /// <param name="flipX">Mirrors the pose horizontally.</param>
     /// <param name="flipY">Mirrors the pose vertically.</param>
     public void Write(SpriteBatch batch, int index, int pose, int x, int y, int priority = 3, bool flipX = false, bool flipY = false) =>
+        throw new System.PlatformNotSupportedException();
+
+    /// <summary>Draws a pose in the buffered sprite table, from hardware slot slot: SpriteCount slots, at the positions of the
+    /// sprites in the pose, with the sheet's Palette. A LoadBlock sheet calls ShowPose first: when the queue is full, the
+    /// block keeps the pose it holds, and the next Draw of the new pose tries again. Invalid poses are ignored.</summary>
+    /// <param name="slot">First hardware sprite slot, from 0 to 127.</param>
+    /// <param name="x">Left edge of the pose in pixels.</param>
+    /// <param name="y">Top edge of the pose in pixels.</param>
+    /// <param name="pose">Pose number, from 0.</param>
+    /// <param name="flipX">Mirrors the pose horizontally.</param>
+    /// <param name="flipY">Mirrors the pose vertically.</param>
+    public void Draw(int slot, int x, int y, int pose, bool flipX = false, bool flipY = false) =>
+        throw new System.PlatformNotSupportedException();
+
+    /// <summary>Draws a pose as the other Draw does, with another sprite palette for this draw only, such as one whose
+    /// colors the game made all white for a flash. The sheet's Palette and its OBJ tiles stay the same.</summary>
+    /// <param name="slot">First hardware sprite slot, from 0 to 127.</param>
+    /// <param name="x">Left edge of the pose in pixels.</param>
+    /// <param name="y">Top edge of the pose in pixels.</param>
+    /// <param name="pose">Pose number, from 0.</param>
+    /// <param name="palette">Sprite palette of this draw, from 0 to 7. Only the lowest three bits are kept.</param>
+    /// <param name="flipX">Mirrors the pose horizontally.</param>
+    /// <param name="flipY">Mirrors the pose vertically.</param>
+    public void Draw(int slot, int x, int y, int pose, int palette, bool flipX = false, bool flipY = false) =>
         throw new System.PlatformNotSupportedException();
 }

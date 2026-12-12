@@ -9,6 +9,22 @@ sealed partial class Translator
     static bool UsesNativeUniformArea(MethodBase m) =>
         m.DeclaringType!.FullName == "SuperNes.UniformActiveArea" && !m.IsStatic && m.Name == "SetActiveArea";
 
+    // Whether the program builds an area in grid mode. Only then do Set and SetActiveArea test the grid flag, so the
+    // other games keep the code and the timing of exact areas. Both translations must emit the same labels: the
+    // second one reuses the label positions of the first, so the answer comes from the IL, not from what was reached.
+    bool? uniformGrid;
+    bool UniformGridCode => uniformGrid ??= FindUniformGrid();
+    bool FindUniformGrid()
+    {
+        var grid = assembly.GetType("SuperNes.UniformActiveArea")?.GetConstructors().FirstOrDefault(c => c.GetParameters().Length == 5);
+        if (grid == null) return false;
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        foreach (var type in assembly.GetTypes())
+            foreach (var method in type.GetMethods(all).Cast<MethodBase>().Concat(type.GetConstructors(all)))
+                if (method.GetMethodBody()?.GetILAsByteArray() is byte[] il && SourceLocations.Creates(method, il, grid)) return true;
+        return false;
+    }
+
     // UniformActiveArea.Set, Remove and SetActiveArea (see SDK/Gameplay/UniformActiveArea.cs) in 65816 code,
     // with the same results as their C# bodies. The record of an ID is 8 ints in the objects array, at
     // objects + 32 * id: left, top, index in xs, index in ys, active slot + 1, dirty link, listed, registered.
@@ -16,6 +32,7 @@ sealed partial class Translator
     bool EmitUniformArea(MethodBase m, Frame f)
     {
         if (m.Name is not ("Set" or "Remove" or "SetActiveArea")) return false;
+        bool gridCode = UniformGridCode;
         var fields = Fields(m.DeclaringType!);
         string Field(string name, int extra = 0)
         {
@@ -58,6 +75,15 @@ sealed partial class Translator
             Require("beq", done);
             Code($"lda {Arg(1)}|cmp.l {Field("capacity")}");
             Require("bcc", done);
+            if (set && gridCode)
+            {
+                // Grid mode: round the position down to its cell. X = this.
+                string exact = Fresh();
+                Code($"lda.l {Field("grid")}|and #$00ff|beq {exact}");
+                foreach (var (arg, mask) in new[] { (2, "cellMaskX"), (3, "cellMaskY") })
+                    Code($"lda {Arg(arg)}|and.l {Field(mask)}|sta {Arg(arg)}|lda {Arg(arg, 2)}|and.l {Field(mask, 2)}|sta {Arg(arg, 2)}");
+                Code($"{exact}:");
+            }
             Code($"lda.l {Field("objects")}|sta $0e|lda {Arg(1)}|sta $0c|inc|sta $0a|lda $0c|{RecordOfA}|stx $02");
             if (!set)
             {
@@ -138,16 +164,49 @@ sealed partial class Translator
         const int MinX = 0, MaxX = 1, MinY = 2, MaxY = 3, DirX = 4, DirY = 5;
         const int XLow = 8, XHigh = 9, YLow = 10, YHigh = 11, Index = 12, Low = 13, High = 14;
         string update = Fresh(), shown = Fresh(), hidden = Fresh(), prune = Fresh(), clearDirty = Fresh(), validate = Fresh(), finish = Fresh();
+        string zoneX = Fresh(), zoneY = Fresh();
         string[] names = ["minX", "maxX", "minY", "maxY", "xLow", "xHigh", "yLow", "yHigh"];
 
         Code($"ldx {self}");
         Require("bne");
         // The same window with no moved object: nothing changes.
-        string newWindow = Fresh();
-        Code($"lda.l {Field("valid")}|and #$00ff|beq {newWindow}|lda.l {Field("dirty")}|bne {newWindow}");
-        foreach (var (arg, last) in new[] { (1, "lastX"), (2, "lastY"), (3, "lastWidth"), (4, "lastHeight") })
-            Code($"lda {Arg(arg)}|cmp.l {Field(last)}|bne {newWindow}|lda {Arg(arg, 2)}|cmp.l {Field(last, 2)}|bne {newWindow}");
-        Code($"lda #$0000|sta.l {Field("exitCount")}|sta.l {Field("exitCount", 2)}|rts");
+        string newWindow = Fresh(), shifted = Fresh(), unchanged = Fresh();
+        if (!gridCode)
+        {
+            Code($"lda.l {Field("valid")}|and #$00ff|beq {newWindow}|lda.l {Field("dirty")}|bne {newWindow}");
+            foreach (var (arg, last) in new[] { (1, "lastX"), (2, "lastY"), (3, "lastWidth"), (4, "lastHeight") })
+                Code($"lda {Arg(arg)}|cmp.l {Field(last)}|bne {newWindow}|lda {Arg(arg, 2)}|cmp.l {Field(last, 2)}|bne {newWindow}");
+            Code($"lda #$0000|sta.l {Field("exitCount")}|sta.l {Field("exitCount", 2)}|rts");
+        }
+        else
+        {
+            Code($"lda.l {Field("valid")}|and #$00ff");
+            Require("bne", newWindow);
+            Code($"lda.l {Field("dirty")}");
+            Require("beq", newWindow);
+            foreach (var (arg, last) in new[] { (3, "lastWidth"), (4, "lastHeight") })
+            {
+                Code($"lda {Arg(arg)}|cmp.l {Field(last)}");
+                Require("beq", newWindow);
+                Code($"lda {Arg(arg, 2)}|cmp.l {Field(last, 2)}");
+                Require("beq", newWindow);
+            }
+            foreach (var (arg, last) in new[] { (1, "lastX"), (2, "lastY") })
+                Code($"lda {Arg(arg)}|cmp.l {Field(last)}|bne {shifted}|lda {Arg(arg, 2)}|cmp.l {Field(last, 2)}|bne {shifted}");
+            Code($"{unchanged}:|lda #$0000|sta.l {Field("exitCount")}|sta.l {Field("exitCount", 2)}|rts");
+            // Grid mode: the edges of the window cross no object while its corner stays in the zone. The fields keep
+            // the latest computed window, which has the same active objects.
+            Code($"{shifted}:|lda.l {Field("grid")}|and #$00ff");
+            Require("bne", newWindow);
+            foreach (var (arg, min, max) in new[] { (1, "zoneMinX", "zoneMaxX"), (2, "zoneMinY", "zoneMaxY") })
+            {
+                Less(Arg(arg), Arg(arg, 2), Field(min), Field(min, 2));
+                Require("bpl", newWindow);
+                Less(Field(max), Field(max, 2), Arg(arg), Arg(arg, 2));
+                Require("bpl", newWindow);
+            }
+            Code($"jmp {unchanged}");
+        }
         Code($"{newWindow}:|lda.l {Field("xs")}|sta $0c|lda.l {Field("ys")}|sta $18|lda.l {Field("objects")}|sta $0e|lda.l {Field("active")}|sta $10");
         Code($"lda.l {Field("exited")}|sta $12|lda.l {Field("count")}|sta $14|stz $16|lda.l {Field("total")}|sta $1a");
 
@@ -297,13 +356,14 @@ sealed partial class Translator
         // A scroll keeps the size and the axes where the window did not move: save the others.
         string counts = Fresh();
         Code($"ldx {self}");
-        foreach (var (dir, arg, last, min, low) in new[] { (DirX, 1, "lastX", 0, 4), (DirY, 2, "lastY", 2, 6) })
+        foreach (var (dir, arg, last, min, low, zone) in new[] { (DirX, 1, "lastX", 0, 4, zoneX), (DirY, 2, "lastY", 2, 6, zoneY) })
         {
             string same = Fresh();
             Code($"lda {L(dir)}|beq {same}|lda {Arg(arg)}|sta.l {Field(last)}|lda {Arg(arg, 2)}|sta.l {Field(last, 2)}");
             for (int k = min; k < min + 2; k++)
                 Code($"lda {L(k)}|sta.l {Field(names[k])}|lda {L(k, 2)}|sta.l {Field(names[k], 2)}");
             for (int k = low; k < low + 2; k++) Code($"lda {L(XLow + k - 4)}|sta.l {Field(names[k])}");
+            if (gridCode) Code($"lda.l {Field("grid")}|and #$00ff|beq {same}|jsr.local {zone}");
             Code($"{same}:");
         }
         Code($"jmp {counts}");
@@ -313,10 +373,30 @@ sealed partial class Translator
         foreach (var (arg, last) in new[] { (1, "lastX"), (2, "lastY"), (3, "lastWidth"), (4, "lastHeight") })
             Code($"lda {Arg(arg)}|sta.l {Field(last)}|lda {Arg(arg, 2)}|sta.l {Field(last, 2)}");
         for (int k = 4; k < 8; k++) Code($"lda {L(XLow + k - 4)}|sta.l {Field(names[k])}");
+        if (gridCode) Code($"lda.l {Field("grid")}|and #$00ff|beq {finish}|jsr.local {zoneX}|jsr.local {zoneY}");
         Code($"{finish}:|ldx {self}");
         for (int k = 0; k < 4; k++)
             Code($"lda {L(k)}|sta.l {Field(names[k])}|lda {L(k, 2)}|sta.l {Field(names[k], 2)}");
-        Code($"{counts}:|lda $14|sta.l {Field("count")}|lda $16|sta.l {Field("exitCount")}|rts");
+        Code($"{counts}:|lda $14|sta.l {Field("count")}|lda $16|sta.l {Field("exitCount")}");
+        Code("rts");
+
+        // Grid mode: the zone where the edges of the window stay in the same cells on one axis (FindZone in the
+        // C# body). Called in grid mode with X = this after a query that moved the window on that axis; the zone does
+        // not depend on the objects. With a cell of c pixels: dA = (x - objectWidth) & (c - 1), dB = (x + width - 1) & (c - 1),
+        // so 16-bit values, and the zone is [x - min(dA, dB), x + c - 1 - max(dA, dB)].
+        foreach (var (label, arg, size, mask, objectSize, zoneMin, zoneMax) in new[] {
+            (zoneX, 1, 3, "cellMaskX", "objectWidth", "zoneMinX", "zoneMaxX"),
+            (zoneY, 2, 4, "cellMaskY", "objectHeight", "zoneMinY", "zoneMaxY") })
+        {
+            if (!gridCode) break;
+            string ordered = Fresh();
+            Code($"{label}:|lda.l {Field(mask)}|eor #$ffff|sta $08|lda {Arg(arg)}|sec|sbc.l {Field(objectSize)}|and $08|sta $06");
+            Code($"lda {Arg(arg)}|clc|adc {Arg(size)}|dec|and $08|sta $0a");
+            // $06 = the smaller one, $0a = the larger one.
+            Code($"cmp $06|bcs {ordered}|ldy $06|sta $06|sty $0a|{ordered}:");
+            Code($"lda {Arg(arg)}|sec|sbc $06|sta.l {Field(zoneMin)}|lda {Arg(arg, 2)}|sbc #$0000|sta.l {Field(zoneMin, 2)}");
+            Code($"lda $08|sec|sbc $0a|clc|adc {Arg(arg)}|sta.l {Field(zoneMax)}|lda {Arg(arg, 2)}|adc #$0000|sta.l {Field(zoneMax, 2)}|rts.local");
+        }
 
         // Empties the list of moved objects.
         string clear = Fresh(), cleared = Fresh();

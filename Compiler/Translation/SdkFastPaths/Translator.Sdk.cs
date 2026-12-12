@@ -11,7 +11,9 @@ sealed partial class Translator
     {
         var parameters = target.GetParameters().Select(p => p.ParameterType).ToArray();
         bool sheet = parameters.SequenceEqual(new[] { typeof(int), typeof(int), typeof(int), typeof(int), typeof(bool), typeof(bool) });
-        if (!sheet && !parameters.SequenceEqual(new[] { typeof(int), typeof(int), typeof(int) })) return false;
+        // Draw(slot, x, y, frame, palette, flipX, flipY): the frame call with the palette bits of this draw.
+        bool palette = parameters.SequenceEqual(new[] { typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(bool), typeof(bool) });
+        if (!sheet && !palette && !parameters.SequenceEqual(new[] { typeof(int), typeof(int), typeof(int) })) return false;
         var fields = Fields(target.DeclaringType!);
         int packed = Array.FindIndex(fields, field => field.Name == "firstTileAttributes");
         int large = Array.FindIndex(fields, field => field.Name == "large");
@@ -19,6 +21,18 @@ sealed partial class Translator
         if (packed < 0 || large < 0 || (sheet && tiles < 0)) return false;
 
         InitializeType(target.DeclaringType!, caller);
+        if (palette)
+        {
+            // Palette bits 9-11 of the packed word from the palette argument. Then the two booleans move up over it,
+            // so that draw_sheet_frame finds the arguments of Draw(slot, x, y, frame, flipX, flipY) from S + 4.
+            if (tiles < 0) return false;
+            Code("lda $1d,s|tax"); Require("bne");
+            Code($"lda.l ${0x7e0000 + 4 * packed:x6},x|and #$f1ff|sta $08|lda $09,s|and #$0007|xba|asl|ora $08|sta $08");
+            Code($"lda.l ${0x7e0000 + 4 * large:x6},x|sta $0a|lda.l ${0x7e0000 + 4 * tiles:x6},x|sta $0c");
+            Code("lda $05,s|sta $09,s|lda $07,s|sta $0b,s|lda $01,s|sta $05,s|lda $03,s|sta $07,s");
+            Code("tsc|clc|adc #$0004|tax|jsr draw_sheet_frame|tsc|clc|adc #$0020|tcs");
+            return true;
+        }
         Code(sheet ? "lda $19,s|tax" : "lda $0d,s|tax"); Require("bne");
         Code($"lda.l ${0x7e0000 + 4 * packed:x6},x|sta $08|lda.l ${0x7e0000 + 4 * large:x6},x|sta $0a");
         if (sheet)
@@ -98,7 +112,9 @@ sealed partial class Translator
         string brightness = $"${0x7e0000 + 4 * level:x6},x";
         string destination = $"${0x7e0000 + 4 * target:x6},x";
         string finished = Fresh(), increase = Fresh(), store = Fresh();
-        Code($"ldx {Hex(frame.Base)}|lda.l {brightness}|sep #$20|sta $2100|rep #$20");
+        // Video keeps a copy of INIDISP XOR $80.
+        string display = Hex(DisplayStatic(method, "display"));
+        Code($"ldx {Hex(frame.Base)}|lda.l {brightness}|sep #$20|sta $2100|rep #$20|eor #$0080|sta {display}|eor #$0080");
         Code($"cmp.l {destination}|beq {finished}|bcc {increase}|dec|bra {store}|{increase}:|inc");
         Code($"{store}:|sta.l {brightness}|stz $00|stz $02|rts");
         Code($"{finished}:|lda #$0001|sta $00|stz $02|rts");

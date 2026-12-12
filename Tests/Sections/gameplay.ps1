@@ -17,6 +17,17 @@ Test-Rom 'uniform-area.lua'
 if ($LASTEXITCODE) { throw 'Multi-bank UniformActiveArea build failed' }
 Test-Rom 'uniform-area.lua'
 Remove-Item -LiteralPath uniform-area.lua
+# Grid mode: fixed objects on a grid of 16 pixels and walkers registered by columns of 32 pixels, through scrolls of
+# 1 to 4 pixels, diagonals, edges on the grid lines, jumps, removals and column changes with the camera still. Each
+# query is compared with a test of every rectangle and with an exact area. In single and multi-bank code.
+[IO.File]::WriteAllText("$project/Game.cs", [IO.File]::ReadAllText("$root/Bench/UniformActiveArea/Grid/Game.cs"))
+Copy-Item "$tests/Gameplay/uniform-grid.lua" .
+foreach ($code in '', 'MultiBank') {
+    & $dotnet build SnesGame.csproj -p:DefineConstants=GRID "-p:SnesCode=$code" -nodeReuse:false --nologo
+    if ($LASTEXITCODE) { throw "Grid UniformActiveArea build failed ($code)" }
+    Test-Rom 'uniform-grid.lua'
+}
+Remove-Item -LiteralPath uniform-grid.lua
 [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$tests\Gameplay\GameRandom.cs.txt"))
 Build-Rom
 Test-Rom 'success-marker.lua'

@@ -9,9 +9,13 @@
 # With -Reference, the same game is also built with the SDK and compiler of another checkout of the repository,
 # and both are shown side by side. Example:
 #   Bench\UniformActiveArea\UniformActiveArea.ps1 -Reference C:\Work\SnesCS-0.5.4
+# With -Game Grid, the game is Grid/Game.cs: fixed objects on a grid of 16 pixels and walkers registered by columns
+# of 32 pixels. The 'exact' build uses exact areas and rounds the positions itself, as games did before grid mode,
+# with the SDK of -Reference if given; the 'grid' build defines GRID and uses grid mode. Both give the same IDs.
 param(
     [string]$Mesen = $env:MESEN_EXE,
-    [string]$Reference = ''
+    [string]$Reference = '',
+    [ValidateSet('Jump', 'Grid')][string]$Game = 'Jump'
 )
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
@@ -21,13 +25,13 @@ $clock = 21281370.0
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 
 # Builds a copy of the game with the SDK of the given checkout and returns the lines printed by uniform.lua.
-function Measure-Checkout($root) {
+function Measure-Checkout($root, [string[]]$options = @()) {
     $work = Join-Path ([IO.Path]::GetTempPath()) ("uniform-bench-" + [guid]::NewGuid().ToString('n'))
     try {
-        Copy-Item -LiteralPath (Join-Path $here 'Jump') -Destination $work -Recurse
+        Copy-Item -LiteralPath (Join-Path $here $Game) -Destination $work -Recurse
         Remove-Item -LiteralPath (Join-Path $work 'bin'), (Join-Path $work 'obj') -Recurse -Force -ErrorAction SilentlyContinue
         $targets = Join-Path $root 'SDK\SnesCS.targets'
-        $log = & dotnet build $work --nologo -v:q "-p:LocalSdkTargets=$targets" 2>&1
+        $log = & dotnet build $work --nologo -v:q "-p:LocalSdkTargets=$targets" @options 2>&1
         if ($LASTEXITCODE) { $log | Select-String 'error' | Select-Object -First 5 | Out-Host; throw "Build failed with $root" }
         $rom = Get-ChildItem -LiteralPath (Join-Path $work 'bin') -Recurse -Filter *.sfc | Select-Object -First 1
         $out = Join-Path $work 'mesen.txt'
@@ -67,10 +71,23 @@ $names = [ordered]@{
     '3' = 'Jump X=616 -> 755'; '5' = 'Jump X=755 -> 616'; '7' = 'Steps of 1-4 px'; '9' = 'Diagonal 2+1 px'
     '11' = 'Disjoint windows'; '13' = 'Random checks'
 }
+$current = (Resolve-Path -LiteralPath (Join-Path $here '..\..')).ProviderPath
 $runs = [ordered]@{}
-if ($Reference) { $runs['before'] = Group-Times (Measure-Checkout (Resolve-Path -LiteralPath $Reference).ProviderPath) }
-$runs['after'] = Group-Times (Measure-Checkout (Resolve-Path -LiteralPath (Join-Path $here '..\..')).ProviderPath)
-$keys = @($names.Keys) + @($runs['after'].Keys | Where-Object { $_ -like 'line*' })
+if ($Game -eq 'Grid') {
+    $names = [ordered]@{
+        '21' = 'Fixed, steps 1-4 px X'; '23' = 'Fixed, steps 1-4 px Y'; '25' = 'Fixed, diagonal 2+1'
+        '27' = 'Fixed, on grid lines'; '29' = 'Fixed, jumps overlap'; '31' = 'Fixed, disjoint jumps'
+        '33' = 'Fixed, camera still'; '41' = 'Walkers, steps 1-4 px'; '43' = 'Walkers, diagonal'
+        '45' = 'Walkers, jumps overlap'; '47' = 'Walkers, disjoint'; '49' = 'Walkers, camera still'
+    }
+    $exactRoot = if ($Reference) { (Resolve-Path -LiteralPath $Reference).ProviderPath } else { $current }
+    $runs['exact'] = Group-Times (Measure-Checkout $exactRoot)
+    $runs['grid'] = Group-Times (Measure-Checkout $current @('-p:DefineConstants=GRID'))
+} else {
+    if ($Reference) { $runs['before'] = Group-Times (Measure-Checkout (Resolve-Path -LiteralPath $Reference).ProviderPath) }
+    $runs['after'] = Group-Times (Measure-Checkout $current)
+}
+$keys = @($names.Keys) + @(@($runs.Values)[-1].Keys | Where-Object { $_ -like 'line*' })
 
 ''
 '{0,-26} {1,-7} {2,-29} {3}' -f '', '', 'SetActiveArea (us)', 'With reading of the IDs (us)'

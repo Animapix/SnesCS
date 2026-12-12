@@ -1,0 +1,65 @@
+using SuperNes;
+
+// Examples/AnimatedActors before Graphics.LoadPoseBlock: the same scenario with [PoseSheet], PoseSheet.LoadBlock,
+// ShowPose and Ppu.SetSprite, and the flash palette filled color by color. pose-block.ps1 runs the verify.lua of the
+// example on both builds and compares their OAM and their VRAM transfers frame by frame.
+static class Game
+{
+    const int FlashPalette = 7;
+
+    [PoseSheet("Resources/actor.png", 32, 32, SharedPalette = "actors")]
+    static int Actor() => 0;
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Ppu.SetSpriteSizes(SpriteSizePair.Size16x16And32x32);
+        PoseSheet hero = PoseSheet.LoadBlock(Actor());
+        PoseSheet enemy = PoseSheet.LoadBlock(Actor());
+        if (hero == null || enemy == null) return;
+        for (int i = 1; i < 16; i++) Palette.SetColor(128 + FlashPalette * 16 + i, 31, 31, 31);
+        Palette.SetColor(0, 4, 6, 12);
+        Video.SetBrightness(15);
+
+        for (int frame = 0; ; frame++)
+        {
+            SnesConsole.WaitForFrame();
+            int pose = HeroPose(frame);
+            bool left = HeroFacesLeft(frame);
+            if (pose != hero.Pose) hero.ShowPose(pose);
+            Ppu.SetSprite(0, HeroX(frame), HeroY(frame), hero.Tile(pose), hero.Palette, 3, left, false, true);
+            bool white = frame >= 80 && frame < 140 && (frame & 4) == 0;
+            int enemyPose = 2 + (frame >> 3) % 4;
+            if (enemyPose != enemy.Pose) enemy.ShowPose(enemyPose);
+            Ppu.SetSprite(1, 180, 120, enemy.Tile(enemyPose), white ? FlashPalette : enemy.Palette, 3, false, false, true);
+            Bus.Write8(0x7f2000, frame);
+            Bus.Write8(0x7f2001, frame >> 8);
+        }
+    }
+
+    static int HeroPose(int frame)
+    {
+        if (frame < 40) return (frame >> 4) & 1;
+        if (frame < 160) return 2 + (frame / 6) % 4;
+        if (frame < 190) return 6;
+        if (frame < 200) return 7;
+        return (frame >> 4) & 1;
+    }
+
+    static int HeroX(int frame)
+    {
+        if (frame < 40) return 40;
+        if (frame < 100) return frame;
+        if (frame < 160) return 200 - frame;
+        return 40;
+    }
+
+    static int HeroY(int frame)
+    {
+        if (frame < 160 || frame >= 190) return 120;
+        int t = frame - 160;
+        return 120 - t * (30 - t) / 6;
+    }
+
+    static bool HeroFacesLeft(int frame) => frame >= 100 && frame < 230;
+}
