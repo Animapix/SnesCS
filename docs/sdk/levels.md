@@ -15,7 +15,7 @@ Composes one or more layers at compile time on a mode 1 BG. The literal key has 
 | `LdtkBackground(string resource)` | Opens the visual group described by the key. |
 | `Width`, `Height` | Size of the level in pixels. |
 | `bool Draw()` | Loads graphics, palette and the initial window during forced blanking. Load BG1 first, then the other layers. Enable the layers you want with `Ppu.SetMainScreenLayers`. Returns `false` on a conflict with the terrain or font allocation. |
-| `SetCamera(int x, int y = 0)` | Positions this group independently, in pixels. Coordinates are clamped to the level. Edge transfers use DMA channel 1. Call during VBlank, or during forced blanking for a jump of several screens. |
+| `SetCamera(int x, int y = 0)` | Positions this group independently, in pixels. Coordinates are clamped to the level. Edge transfers use DMA channel 1. Call at the start of vertical blank, after `WaitForFrame`. A jump of more than two cells reloads the window under forced blank: see [large camera moves](#large-camera-moves). |
 
 Each BG has a window of 64 × 32 hardware characters of 8 × 8 pixels. Identical patterns in the final result share one graphics entry. The map in ROM uses two reading orders for scrolling, that is four bytes per 8 × 8 cell plus the indices, within the limits of the cartridge. The maximum level size is 8,192 pixels per axis.
 
@@ -55,16 +55,67 @@ The compiler extracts from the PNG the tiles placed in the layer after the rules
 | `Rows`, `Columns`, `TileSize` | Number of rows and columns in tiles, then the side of a tile in pixels. |
 | `Map` | `Tilemap` instance tied to the layer. |
 | `bool Draw()` | Loads the graphics used by this layer and initializes BG1 during forced blanking. Returns `true` if loading succeeds. |
-| `Map.SetCamera(x, y)` | Positions the 256 × 224 pixel view in the world. Coordinates are in pixels. Call at the start of VBlank for scrolling, or during forced blanking for a teleport. The `SetCamera(x)` overload uses `y = 0`. |
+| `Map.SetCamera(x, y)` | Positions the 256 × 224 pixel view in the world. Coordinates are in pixels. Call at the start of VBlank; a teleport needs nothing more (see [large camera moves](#large-camera-moves)). The `SetCamera(x)` overload uses `y = 0`. |
 | `int GetTile(int row, int column)` | Returns the tile number in the LDtk tileset, plus 1. An empty cell or one out of bounds returns 0. The grid in ROM uses one byte per cell up to 255 distinct tiles, then two bytes. |
 | `Map.SetTile(col, row, id)` | Reuses a tile loaded by the layer with the same identifier as `GetTile`. The value 0 clears the cell. An identifier missing from the layer is ignored. Collisions keep reading the level data in ROM. |
 | `bool HasTag(int row, int column, string tag)` | Tells whether the tile has the enum value `tag`. Returns `false` for an unknown tag or an empty or out-of-bounds cell. |
 
 Row and column indices start at zero. Tags come from the local enum tied to the tileset in **Enum for tile marking**. The associations are stored in ROM per tileset tile. A tile can have several tags.
 
-A layer of 32 rows or fewer and at most 4,096 pixels wide stays resident in VRAM. Beyond this width, the SDK loads the incoming columns. Beyond 32 rows, it keeps a circular window in VRAM on both axes. When the camera crosses a tile boundary, only the cells that enter the view are transferred. A diagonal move transfers the corners only once. A move of several screens reloads the destination view. For a big jump, enable forced blanking before the call, then show the scenery again at the next VBlank.
+A layer of 32 rows or fewer and at most 4,096 pixels wide stays resident in VRAM. Beyond this width, the SDK loads the incoming columns. Beyond 32 rows, it keeps a circular window in VRAM on both axes. When the camera crosses a tile boundary, only the cells that enter the view are transferred. A diagonal move transfers the corners only once. A move of several screens reloads the destination view, under forced blank: see [large camera moves](#large-camera-moves).
 
 For a tall map, the compiler prepares the BG1 entries in ROM by rows and by columns (four bytes per cell in total for these two copies, in addition to the logical grid and the indices). The SDK uses DMA channel 1. `Map.SetTile` keeps the visual changes when the camera goes back and forth. The changed rows and columns are copied to RAM on the first write, with two bytes per entry and a four-byte index per row or column. A layer that only scrolls by columns reserves only the index and the column copies. Calling `Draw()` again during forced blanking restores the original terrain and reuses this memory. `GetTile` and `HasTag` always read the LDtk level in ROM. `Map.LoadFont` returns `false` in this loading mode.
+
+### Large camera moves
+
+`LdtkBackground.SetCamera` and `Map.SetCamera` take any position: the game gives the new camera, and the SDK finds the cells to send, the place of each one in the circular map of VRAM and the transfers. A scroll of up to two cells per axis sends the cells that enter the view, as before. A move of more than two cells, such as a teleport, a respawn or a jump to another room, reloads a large part of the window, which may not fit in vertical blank, especially with the work the game does there first. Then:
+
+- the SDK forces blank before the transfers, so that none is lost if they run past vertical blank;
+- when they end before vertical blank does, the display comes back at once: the new window shows at the next picture and no picture goes black;
+- when they run past it, the display comes back at the next `WaitForFrame`, with the sprites of that frame: one black picture, and the game misses no frame;
+- the display that comes back is the one the game set with `Video.SetBrightness`, `Video.ForceBlank` or `ScreenFade`, such as a brightness of 6 during a fade. If the game forced blank itself before the call, the display stays blank.
+
+The SDK knows that display state because `Video.SetBrightness`, `Video.ForceBlank`, `ScreenFade.Advance`, `SnesConsole.Initialize` and `SnesConsole.InitializeBlank` keep a copy of INIDISP. A game that writes `Registers.INIDISP` with `Bus.Write8` must use these methods instead. A window that crosses the 32-row wrap of VRAM by one or two rows sends those rows by rows, two DMAs each, instead of one more DMA per column.
+
+Before, the game had to detect the jump, force blank, wait for the next frame when the transfers ran late and restore its own brightness:
+
+```csharp
+static int brightness = 15, shownX = -1, shownY = -1;
+
+static void MoveCamera(int x, int y)
+{
+    int dx = x - shownX, dy = y - shownY;
+    bool large = shownX >= 0 && (dx < -16 || dx > 16 || dy < -16 || dy > 16);
+    if (large) Video.ForceBlank();
+    terrain.SetCamera(x, y);
+    shownX = x;
+    shownY = y;
+    if (large)
+    {
+        if ((Bus.Read8(Registers.HVBJOY) & 128) == 0) SnesConsole.WaitForFrame();
+        Video.SetBrightness(brightness);
+    }
+}
+```
+
+After:
+
+```csharp
+terrain.SetCamera(x, y);
+```
+
+Without that code, the SDK of 0.5.5 loses map writes as soon as the game uses part of vertical blank before a jump: in the test below, with the game busy for 40 lines of vertical blank, the first jump already leaves wrong cells on screen.
+
+`Tests/Sections/camera-jumps.ps1` checks every picture in Mesen, PAL and NTSC, over a level of 128 × 80 cells whose cell (c, r) shows tile (5c + 7r) mod 61, so that any cell out of place shows, even 32 rows away: the BG1 scroll is the camera of the frame, and the 33 × 29 cells under the camera in VRAM are those of a direct load at that position. The scenario scrolls by 1 to 4 pixels horizontally, vertically and diagonally, jumps with an overlap and to disjoint windows, crosses the 32-row wrap by one or two rows from the top and from the bottom in both directions, goes back to the start, jumps at brightness 8 and while the game keeps forced blank, then plays the jumps again with the game busy for 40 lines of vertical blank (20 in NTSC). No VRAM DMA runs while the display is on outside vertical blank. In PAL, the only black pictures of the first pass are the four the game asked for; in the second pass, each jump gives one. The game misses no frame, against 23 in PAL and 46 in NTSC with the code above. SetCamera, measured in Mesen PAL with both versions on the same scenario (`MoveCamera` above for the old one):
+
+| Case | Samples | Before: average / P95 / maximum | After: average / P95 / maximum |
+|---|---:|---:|---:|
+| Scrolls of 1 to 4 pixels | 190 | 0.52 / 0.85 / 1.08 ms | 0.41 / 0.81 / 1.03 ms |
+| Jumps | 29 | 3.97 / 5.16 / 5.17 ms | 3.28 / 5.08 / 5.08 ms |
+| Jumps, game busy in vertical blank | 29 | 14.32 / 17.60 / 17.60 ms | 3.37 / 5.08 / 5.09 ms |
+| Same position | 58 | 0.42 / 0.43 / 0.43 ms | 0.30 / 0.30 / 0.30 ms |
+
+The longest scroll is a diagonal step of 3 and 2 pixels (frames 148 and 188). The longest jumps go between disjoint windows of 29 rows that cross the wrap (frame 218 before, a jump to 500, 41; frame 238 after, a jump to 604, 202). With a busy vertical blank, the old version also waits for the next frame. Mushroom Quest, whose `MoveCamera` still forces blank itself, keeps the same OAM and sprite palettes over 4,000 frames and the same CPU time per frame; its code grows by 314 bytes and its variables by 12 bytes. A game that uses `SetBrightness` without a streamed background grows by 37 bytes of code and 4 bytes of variables, as `Examples/AnimatedActors` and `Examples/SharedSheets` do. [Example](../../Examples/CameraJumps) · [Test](../../Tests/Sections/camera-jumps.ps1)
 
 ### Tiled maps
 

@@ -1,6 +1,30 @@
 // SPDX-License-Identifier: MPL-2.0
 sealed partial class Translator
 {
+    // Address of a static of SuperNes.Video: display, the copy of INIDISP XOR $80, or pendingDisplay.
+    int DisplayStatic(System.Reflection.MethodBase method, string name)
+    {
+        var field = method.DeclaringType!.Assembly.GetType("SuperNes.Video")?.GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+            ?? throw new InvalidOperationException($"Missing Video.{name}");
+        return StaticAddress(field);
+    }
+
+    /// <summary>Addresses of Video.display, Video.pendingDisplay and the flag of Native/display-reload.asm when a
+    /// streamed background uses them: Program then emits that file, and WaitForFrame restores INIDISP.</summary>
+    public (int Display, int Pending, int Blanked)? DisplayReload { get; private set; }
+
+    // A reload of more than two columns or rows of a streamed background, while the game shows the picture: forced
+    // blank during the transfers, so that none is lost if they run past vertical blank. Then the display the game set
+    // comes back at once if vertical blank is not over, else at the next WaitForFrame, with the sprites of that frame.
+    // A move of two cells or less never blanks. The game may have forced blank itself: nothing changes then.
+    // In: A = cells moved on one axis (signed), Y = on the other. The routines are in Native/display-reload.asm.
+    void EmitReloadBlank(System.Reflection.MethodBase method)
+    {
+        DisplayReload ??= (DisplayStatic(method, "display"), DisplayStatic(method, "pendingDisplay"), ReserveStatic());
+        Code("jsr reload_blank");
+    }
+
+    void EmitReloadShow() => Code("jsr reload_show");
     // A holds the one-based atlas slot and X still points to the layer.
     // Tag records form one ROM block: advance a byte offset within that bank.
     void EmitTileTag(System.Reflection.FieldInfo[] fields, Frame frame, string empty)
@@ -65,7 +89,9 @@ sealed partial class Translator
         Code($"{bounds}:|lda {right}|cmp {Field("columns")}|bcc {clipped}|lda {Field("columns")}|sta {right}|{clipped}:");
         string changed = Fresh();
         Code($"lda {left}|cmp {oldLeft}|bne {changed}|lda {right}|cmp {oldRight}|bne {changed}|lda {north}|cmp {oldTop}|bne {changed}|lda {south}|cmp {oldBottom}|bne {changed}|rts");
-        Code($"{changed}:|stx {Dest(0)}");
+        Code($"{changed}:|lda {north}|sec|sbc {oldTop}|tay|lda {left}|sec|sbc {oldLeft}");
+        EmitReloadBlank(method);
+        Code($"stx {Dest(0)}");
         for (int i=0; i<=4; i++) Code($"stz {Hex(target.Base+4*i+2)}");
         string lReady = Fresh(), rReady = Fresh();
         Code($"lda {left}|cmp {oldLeft}|bcs {lReady}|lda {oldLeft}|{lReady}:|sta {sharedLeft}");
@@ -87,7 +113,9 @@ sealed partial class Translator
         Edge(oldBottom, south, sharedLeft, sharedRight, oldBottom, south);
         Code($"bra {save}|{full}:");
         Transfer(left,right,north,south);
-        Code($"{save}:|lda {left}|sta {oldLeft}|lda {right}|sta {oldRight}|lda {north}|sta {oldTop}|lda {south}|sta {oldBottom}|rts");
+        Code($"{save}:|lda {left}|sta {oldLeft}|lda {right}|sta {oldRight}|lda {north}|sta {oldTop}|lda {south}|sta {oldBottom}");
+        EmitReloadShow();
+        Code("rts");
     }
 
     // A row needs one DMA per physical 32-column block it intersects.
@@ -135,15 +163,17 @@ sealed partial class Translator
             return $"${0x7e0000 + index * 4 + extra:x6},x";
         }
         string camera = Hex(frame.Base + 4);
-        string large = Fresh(), bounds = Fresh(), full = Fresh(), left = Fresh(), range = Fresh(), upload = Fresh();
+        string large = Fresh(), bounds = Fresh(), full = Fresh(), left = Fresh(), range = Fresh(), upload = Fresh(), finish = Fresh();
         Code($"ldx {Hex(frame.Base)}|lda {Field("secondBlockBit")}|beq {large}");
         Code($"lda {camera}|lsr|lsr|lsr|sta $08|lda {camera}|clc|adc #$0107|lsr|lsr|lsr|bra {bounds}");
         Code($"{large}:|lda {camera}|lsr|lsr|lsr|lsr|sta $08|lda {camera}|clc|adc #$010f|lsr|lsr|lsr|lsr");
         // [first,end) is the old visible interval. A non-overlapping jump reads only the new viewport.
         Code($"{bounds}:|sta $0a|lda {Field("first")}|sta $0c|lda {Field("end")}|sta $0e");
+        Code("ldy #$0000|lda $08|sec|sbc $0c");
+        EmitReloadBlank(method);
         Code($"lda $08|sta {Field("first")}|cmp $0e|bcs {full}|lda $0a|cmp $0c|bcc {full}|beq {full}");
         Code($"lda $08|cmp $0c|bcc {left}|lda $0e|sta $08|bra {full}|{left}:|lda $0c|bra {range}");
-        Code($"{full}:|lda $0a|{range}:|asl|asl|sta $0c|lda $0a|sta {Field("end")}|lda $08|asl|asl|cmp $0c|bcc {upload}|rts");
+        Code($"{full}:|lda $0a|{range}:|asl|asl|sta $0c|lda $0a|sta {Field("end")}|lda $08|asl|asl|cmp $0c|bcc {upload}|jmp {finish}");
         Code($"{upload}:|tay|lda {Field("directory")}|sta $10|lda {Field("directory", 2)}|sta $12");
         Code($"lda {Field("secondBlockBit")}|asl|asl|asl|asl|asl|sta $1a|lda $08|and {Field("secondBlockBit")}|asl|asl|asl|asl|asl|sta $0a");
         Code("lda $08|and #$001f|ora $0a|ora #$4000|tax|lda #$1801|sta $4310|stz $4315|sep #$20|lda #$81|sta $2115|rep #$20");
@@ -152,6 +182,8 @@ sealed partial class Translator
         string loop = Fresh(), next = Fresh();
         Code($"{loop}:|stx $2116|lda [$10],y|sta $4312|iny|iny|lda [$10],y|sta $4314|sep #$20|lda #$02|sta $420b|rep #$20");
         Code($"iny|iny|cpy $0c|bcs {next}|inx|txa|and #$001f|bne {loop}|txa|eor $1a|and #$4400|tax|bra {loop}");
-        Code($"{next}:|sep #$20|lda #$80|sta $2115|rep #$20|rts");
+        Code($"{next}:|sep #$20|lda #$80|sta $2115|rep #$20|{finish}:");
+        EmitReloadShow();
+        Code("rts");
     }
 }

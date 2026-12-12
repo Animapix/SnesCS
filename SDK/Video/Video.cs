@@ -12,9 +12,24 @@ public static class Video
 {
     /// <summary>Enables the display and sets brightness from 0 (black) to 15 (full brightness). Call after ForceBlank to show the image again.</summary>
     /// <param name="level">Screen brightness, from 0 (black) to 15 (full brightness).</param>
-    public static void SetBrightness(int level) => Bus.Write8(0x2100,level & 15);
+    public static void SetBrightness(int level)
+    {
+        display = (level & 15) ^ 0x80;
+        Bus.Write8(0x2100, level & 15);
+    }
     /// <summary>Temporarily blanks the display for video memory transfers. Call SetBrightness to show the image again.</summary>
-    public static void ForceBlank() => Bus.Write8(0x2100,128);
+    public static void ForceBlank()
+    {
+        display = 0;
+        Bus.Write8(0x2100, 128);
+    }
+
+    // INIDISP as the game last set it, XOR $80: 0 after reset, in forced blank. SetBrightness, ForceBlank,
+    // ScreenFade.Advance and SnesConsole.Initialize keep it. A streamed background that reloads most of its window
+    // forces blank, then puts this value back (Compiler/Translation/SdkFastPaths/Translator.Tilemap.cs).
+    internal static int display;
+    // 1 when that reload ended after vertical blank: the next WaitForFrame writes display back to INIDISP.
+    internal static int pendingDisplay;
     /// <summary>Sets the horizontal and vertical scroll offsets of background layer BG1 in pixels.</summary>
     /// <param name="x">Horizontal scroll offset of BG1 in pixels.</param>
     /// <param name="y">Vertical scroll offset of BG1 in pixels.</param>

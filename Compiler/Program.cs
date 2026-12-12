@@ -51,6 +51,15 @@ try
             catch (BranchRangeException) { return Build(multiBank, translator.PlanSharedFrames(), true); }
         }
         (built, builtAssets, builtCode, builtCart) = (rom, assets, translator, cart);
+        // After a background reload that ended past vertical blank, WaitForFrame puts back the display the game set
+        // (Translator.Tilemap.cs). frame_transfers runs in vertical blank with an 8-bit accumulator.
+        string display = "frame_transfers:\n";
+        if (translator.DisplayReload is var (shadow, pending, blanked))
+        {
+            display += $" lda ${pending:x4}\n beq frame_display_kept\n lda ${shadow:x4}\n eor #$80\n sta $2100\n stz ${pending:x4}\nframe_display_kept:\n";
+            rom.Emit(File.ReadAllText(Path.Combine(native, "display-reload.asm")).Replace("{display}", $"${shadow:x4}")
+                .Replace("{pending}", $"${pending:x4}").Replace("{blanked}", $"${blanked:x4}"));
+        }
         if (translator.TransferQueue is int queue)
         {
             void EmitQueue(string file)
@@ -58,12 +67,13 @@ try
                 string source = System.Text.RegularExpressions.Regex.Replace(
                     File.ReadAllText(Path.Combine(native, file)), @"\{q\+(\d+)\}",
                     match => "$" + (queue + int.Parse(match.Groups[1].Value)).ToString("x4"));
+                source = System.Text.RegularExpressions.Regex.Replace(source, @"^frame_transfers:\r?\n", _ => display, System.Text.RegularExpressions.RegexOptions.Multiline);
                 rom.Emit(source.Replace("{budget}", settings[1] == "PAL" ? "$1000" : "$0800"));
             }
             EmitQueue("transfer-queue.asm");
             if (rom.References("pose_queue")) EmitQueue("pose-queue.asm");
         }
-        else rom.Emit("frame_transfers:\n rts");
+        else rom.Emit(display + " rts");
         if (rom.References("memory_copy") || rom.References("memory_address_of"))
             rom.Emit(File.ReadAllText(Path.Combine(native, "memory-view.asm")));
         if (rom.References("sprite_batch_apply") || rom.References("sprite_batch_screen"))

@@ -112,7 +112,9 @@ sealed partial class Translator
         string brightness = $"${0x7e0000 + 4 * level:x6},x";
         string destination = $"${0x7e0000 + 4 * target:x6},x";
         string finished = Fresh(), increase = Fresh(), store = Fresh();
-        Code($"ldx {Hex(frame.Base)}|lda.l {brightness}|sep #$20|sta $2100|rep #$20");
+        // Video keeps a copy of INIDISP XOR $80.
+        string display = Hex(DisplayStatic(method, "display"));
+        Code($"ldx {Hex(frame.Base)}|lda.l {brightness}|sep #$20|sta $2100|rep #$20|eor #$0080|sta {display}|eor #$0080");
         Code($"cmp.l {destination}|beq {finished}|bcc {increase}|dec|bra {store}|{increase}:|inc");
         Code($"{store}:|sta.l {brightness}|stz $00|stz $02|rts");
         Code($"{finished}:|lda #$0001|sta $00|stz $02|rts");

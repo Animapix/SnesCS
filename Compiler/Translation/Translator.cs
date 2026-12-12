@@ -1362,8 +1362,9 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             throw new NotSupportedException(method.ToString());
         switch (method.Name, types.Length, info.ReturnType.Name)
         {
-            case ("Initialize", 0, "Void"): Code("jsr video"); break;
-            case ("InitializeBlank", 0, "Void"): Code("jsr video_blank"); break;
+            // Both also set the copy of INIDISP that Video keeps, XOR $80.
+            case ("Initialize", 0, "Void"): Code($"jsr video|lda #$008f|sta {Hex(DisplayStatic(method, "display"))}"); break;
+            case ("InitializeBlank", 0, "Void"): Code($"jsr video_blank|stz {Hex(DisplayStatic(method, "display"))}"); break;
             case ("WaitForFrame", 0, "Void"): Code("jsr frame"); break;
             case ("ReadController", 1, "Int32"):
                 Store(0); Code("lda $0002"); Require("beq");
