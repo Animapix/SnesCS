@@ -326,9 +326,9 @@ enemies.SetActiveArea(cameraX - 16, cameraY - 16, 288, 256);
 
 A query whose window edges change cell then finds the new cells of the edges on that axis. Grid mode therefore suits scrolls of a few pixels per frame. A game that jumps at every query pays that cost without the gain.
 
-`Bench\UniformActiveArea\UniformActiveArea.ps1 -Game Grid -Reference <checkout of 0.5.6>` measures it in Mesen PAL with `Grid/Game.cs`: 41 coins of 16 × 16 pixels on a grid of 16 with a window of 256 × 224 pixels, then 12 walkers of 16 × 16 pixels that pace and bob, registered by cells of 32 × 16 pixels, then the same walkers by columns of 32 pixels with their exact height, with a margin of 16 pixels. The exact build is the same game with exact areas and positions rounded by the game. Each query of every build is checked against a test of every rectangle, and each grid query against an exact area: 3,795 queries, no difference. SetActiveArea alone, average / 95th percentile / maximum, for the exact build, grid mode in 0.5.6 and grid mode now:
+`Bench\UniformActiveArea\UniformActiveArea.ps1 -Game Grid -Reference <checkout of 0.5.6>` measures it in Mesen PAL with `Grid/Game.cs`: 41 coins of 16 × 16 pixels on a grid of 16 with a window of 256 × 224 pixels, then 12 walkers of 16 × 16 pixels that pace and bob, registered by cells of 32 × 16 pixels, then the same walkers by columns of 32 pixels with their exact height, with a margin of 16 pixels. The exact build is the same game with exact areas and positions rounded by the game. Each query of every build is checked against a test of every rectangle, and each grid query against an exact area: 3,795 queries, no difference. SetActiveArea alone, average / 95th percentile / maximum, for the exact build, grid mode in 0.5.6 and grid mode in 0.5.7:
 
-| Case | Queries | Exact | Grid 0.5.6 | Grid |
+| Case | Queries | Exact | Grid 0.5.6 | Grid 0.5.7 |
 |---|---:|---:|---:|---:|
 | Coins, steps of 1 to 4 pixels on X | 480 | 0.36 / 0.46 / 2.00 ms | 0.22 / 0.55 / 2.16 ms | 0.22 / 0.53 / 2.16 ms |
 | Coins, steps of 1 to 4 pixels on Y | 576 | 0.37 / 0.49 / 2.09 ms | 0.23 / 0.61 / 2.25 ms | 0.22 / 0.56 / 2.24 ms |

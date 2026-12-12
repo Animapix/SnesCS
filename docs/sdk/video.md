@@ -89,7 +89,7 @@ In Mesen 2, open the ROM then load [SpriteLoad.lua](../../Tools/Mesen/SpriteLoad
 
 The estimates use the OAM coordinates, the sizes actually configured and the display height of 224 or 239 lines. They take into account vertical wrapping, horizontal edges and the hardware case of X = −256. The analysis assumes a stable OAM and size during the visible part of the frame. It is suspended in OBJ interlace. The timing counter follows specifically the SDK's 544-byte transfer on DMA channel 0 and suspends tracking during loading screens in forced black. Restarting the script resets the counter.
 
-### OAM sprite range
+### Animation clips
 
 `new AnimationClip(firstFrame, frameCount, unitsPerFrame)` defines a loop over consecutive frames of a sheet. Each instance keeps its own progress. Create the clip at load time and use its `Frame` property as the frame index for drawing.
 
@@ -260,6 +260,8 @@ In Mushroom Quest, the player loaded with `LoadDynamicSprite` instead of `LoadSh
 ### Pose sheets
 
 A pose sheet turns a PNG of poses into OBJ tiles at build time, with no intermediate file: no `.bin` in `Resources` or `obj`, no script to run. Declare it with `[PoseSheet]` on a parameterless static `int` method, as for `[RomResource]`. The compiler reads the PNG, converts it in memory with the usual PNG rules (up to 15 opaque colors, binary transparency), puts the tiles in VRAM order and writes them into the ROM. The method returns the ROM address of the sheet, which `PoseSheet.Load` or `PoseSheet.LoadBlock` takes.
+
+Three calls need no attribute and no method: `Graphics.LoadPoseBlock` for [an animated sprite](#animated-sprites-with-loadposeblock), `Graphics.LoadPoses` for [poses of several sprites drawn from a sprite range](#poses-of-several-sprites-with-loadposes), and `Graphics.LoadSheet` with a palette name for [shared palettes](#shared-palettes-with-loadsheet). The attribute remains for the options below, such as `Columns` and `Transitions`.
 
 ```csharp
 // Six 64 × 64 poses, each cut into four 32 × 32 sprites, numbered down each column of the PNG.
@@ -462,7 +464,7 @@ sprites.EndFrame();
 - `spriteSize`: the side of the hardware sprites of a pose, 8, 16, 32 or 64, a number written in the call. It must be a size of the active sprite size pair. A pose is cut into sprites left to right, then top to bottom.
 - `sharedPalette`: the name of a [shared palette](#shared-palettes-with-loadsheet), or nothing for a palette of its own.
 
-The compiler cuts the PNG with the code of `[PoseSheet(fileName, poseWidth, poseHeight, SpriteSize = spriteSize)]`, and the result is a `PoseSheet`: `PoseCount`, `SpriteCount`, `Width`, `Height`, `Palette`, `Tile`, `Draw` and `Write` work as for a `PoseSheet.Load` sheet. Each sprite of each pose takes its own block of OBJ tiles, wherever one is free: the sheet fits when OBJ memory has enough free tiles in all, even in holes too small for a whole pose, and drawing a pose never sends tiles to VRAM. When the room runs out, the call returns null and takes nothing. It also returns null when the sprite size does not match the size pair or when the eight sprite palettes are used. Call it during forced blank. A size, a path or a name the compiler cannot read stops the build at the line of the call, such as `Graphics.LoadPoses: write the sprite size as a number in the call: 8, 16, 32 or 64.`
+The compiler cuts the PNG with the code of `[PoseSheet(fileName, poseWidth, poseHeight, SpriteSize = spriteSize)]`, and the result is a `PoseSheet`: `PoseCount`, `SpriteCount`, `Width`, `Height`, `Palette`, `Tile`, `Draw` and `Write` work as for a `PoseSheet.Load` sheet. Each sprite of each pose takes its own block of OBJ tiles, wherever one is free: the sheet fits when OBJ memory has enough free tiles in all, even in holes too small for a whole pose, and drawing a pose never sends tiles to VRAM. When the room runs out, the call returns null and takes nothing. It also returns null when the sprite size does not match the size pair or when the eight sprite palettes are used. Call it during forced blank. A size, a path or a name the compiler cannot read stops the build at the line of the call, such as `Graphics.LoadPoses: write the sprite size as a number in the call: 8, 16, 32 or 64.` Poses are read left to right, then top to bottom; for poses numbered down the columns or for transition tables, use `[PoseSheet]`.
 
 `range.TryDraw(sheet, x, y, pose, flipX = false, flipY = false)` draws the `SpriteCount` sprites of the pose from the next free slots, with the sheet's `Palette`, and returns `true`:
 

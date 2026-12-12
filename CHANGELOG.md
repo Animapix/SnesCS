@@ -1,6 +1,8 @@
 # Changes
 
-## Unreleased
+## 0.5.7
+
+Games written for 0.5.6 build without changes.
 
 - `Graphics.LoadPoses("Resources/robot.png", 48, 32, 16)` loads a PNG of poses made of several sprites, here six of 16 × 16 per pose of 48 × 32, and keeps every pose in OBJ memory. Each sprite takes its own block of OBJ tiles wherever one is free, so the sheet fits in fragmented OBJ memory, and changing pose sends nothing to VRAM. `SpriteRange.TryDraw(sheet, x, y, pose, flipX, flipY)` draws a pose from the next free slots of a range, mirrors the whole pose, hides the sprites of a pose that cross an edge of the screen without showing, and draws nothing when the range lacks room for the whole pose; an overload takes a palette for this draw only. In Mesen PAL, two robots take 2.32 ms against 2.09 ms with `PoseSheet.Draw` at slots counted by the game ([poses of several sprites](docs/sdk/video.md#poses-of-several-sprites-with-loadposes), [example](Examples/ComposedSprites)).
 - `SpriteRange.TryDraw(image, x, y, frame, palette, flipX, flipY)` draws with another sprite palette for this draw only, as `SpriteImage.Draw` does.
