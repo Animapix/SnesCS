@@ -206,6 +206,26 @@ static class SourceLocations
         return -1;
     }
 
+    /// <summary>Whether the method body creates an object with the constructor: a newobj that names it.</summary>
+    public static bool Creates(MethodBase method, byte[] il, ConstructorInfo constructor)
+    {
+        int at = 0;
+        while (at < il.Length)
+        {
+            ushort id = il[at++];
+            if (id == 0xfe) id = (ushort)(0xfe00 | il[at++]);
+            if (id == 0x73)
+            {
+                var type = method.DeclaringType;
+                var called = method.Module.ResolveMethod(BitConverter.ToInt32(il, at), type?.IsGenericType == true ? type.GetGenericArguments() : null,
+                    method.IsGenericMethod ? method.GetGenericArguments() : null);
+                if (called == constructor) return true;
+            }
+            at += OperandSize(id, il, at);
+        }
+        return false;
+    }
+
     /// <summary>Methods called by the few instructions that start at offset.</summary>
     public static List<MethodBase> NextCalls(MethodBase method, byte[] il, int offset, int count = 5)
     {
