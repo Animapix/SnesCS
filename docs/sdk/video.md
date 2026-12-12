@@ -24,13 +24,14 @@ For a 4 bpp PNG loaded directly, the palette diagnostic gives the file, the sour
 
 - `SpriteImage? Graphics.LoadImage(string fileName)` loads a square PNG during forced blanking. The image uses a single hardware sprite.
 - `SpriteImage? Graphics.LoadSheet(string fileName, int frameSize)` loads a sheet of square frames of 8, 16, 32 or 64 pixels. Both dimensions of the PNG must be multiples of the frame size. Select the pair of sizes with `Ppu.SetSpriteSizes` before loading and keep it while drawing.
+- `PoseSheet? Graphics.LoadPoseBlock(string fileName, int frameSize, string? sharedPalette = null)` loads a PNG of square poses into a block that holds one pose at a time, for an animated sprite: see [animated sprites with LoadPoseBlock](#animated-sprites-with-loadposeblock).
 - `SpriteImage? Graphics.LoadSheet(string fileName, int frameSize, string sharedPalette)` loads a sheet whose colors belong to a palette shared with other sheets: see [shared palettes with LoadSheet](#shared-palettes-with-loadsheet).
 - Both methods look for free rows among the 32 rows of 16 OBJ tiles. Each successful load also reserves one of the eight OBJ palettes. They return `null` if the size is incompatible or if the available resources are not enough. Load each image once, then share its reference.
 - `int Graphics.ReserveSpriteTiles(int count, int alignment = 1, int firstTile = -1)` reserves a range of 8 × 8 pixel OBJ tiles. The return value is the number of the first tile, from 0 to 511. With the SDK's VRAM layout, multiply this number by 16 to get the word address to pass to `Video.LoadVram`.
 - `count` accepts 1 to 512 tiles. `alignment` is a power of two between 1 and 512, in tiles. By default, the SDK picks the first free range that respects this alignment. Pass `firstTile` to force a location. A conflict, an invalid value or a lack of room returns `-1` and keeps the existing reservations.
 - Make the reservations at load time, then reuse the number you got for each drawing. The reservation lasts until the next video scene load, the release of the active scene or the ROM restart. It only covers OBJ pattern memory. Pixel transfers, palette choice and OAM slots stay independent. Direct VRAM writes use the addresses given by the program.
 - `SpriteImage.FrameCount` gives the number of frames, in the reading order of the PNG.
-- `image.Draw(slot, x, y)` places the first frame. `image.Draw(slot, x, y, frame, flipX, flipY)` selects the frame and allows a horizontal or vertical flip. Both booleans are optional. Coordinates are in screen pixels, the OBJ priority is 3 and an out-of-range frame index is ignored. Drawing updates the buffered sprite table without transferring the PNG again.
+- `image.Draw(slot, x, y)` places the first frame. `image.Draw(slot, x, y, frame, flipX, flipY)` selects the frame and allows a horizontal or vertical flip. Both booleans are optional. Coordinates are in screen pixels, the OBJ priority is 3 and an out-of-range frame index is ignored. Drawing updates the buffered sprite table without transferring the PNG again. `image.Draw(slot, x, y, frame, palette, flipX, flipY)` draws with another sprite palette for this draw only.
 
 - `bool LoadSprite(string fileName)` — Loads the PNG at VRAM address 0 and its palette at CGRAM index 128. Returns true on success, false if the resource does not provide an OBJ sheet (for example beyond 128 × 128). The first load reserves this range and OBJ palette 0. If the range or the palette is already taken, the method returns `false` before any transfer. Later calls reuse these destinations and can extend the range if the adjacent tiles are free.
 - `bool LoadSprite(string fileName, int frameSize)` loads a sheet during blanking. Pass its path and the side of one frame in pixels. The PNG can be horizontal or spread over several rows. Its dimensions must be multiples of the frame size. A page holds up to 16 frames of 32 × 32 or 4 frames of 64 × 64, with a shared palette. The method returns `false` if the requested size or layout is incompatible.
@@ -317,6 +318,70 @@ sprites.Apply();
 
 On the portal, a listed transition sends 1,024 bytes on average instead of 2,048: at 8 master cycles per byte of DMA, about 0.39 ms less of vertical blank per pose change (computed, not measured). In a game, the feature adds about 4.5 KB of code, mostly loading, plus 160 bytes for the native queue routine; a game that does not use it builds exactly as before. [Example](../../Examples/PoseSheets) · [Test](../../Tests/Graphics/PoseSheet.cs.txt) · [Shared palette example](../../Examples/SharedPalettes) · [Shared palette test](../../Tests/Sections/shared-palette.ps1)
 
+#### Animated sprites with LoadPoseBlock
+
+`Graphics.LoadPoseBlock` loads a PNG of square poses into a block of OBJ tiles that holds one pose at a time, without `[PoseSheet]` and without a method. `Draw` then shows a pose: it sends the tiles of a new pose through the transfer queue and writes the sprite into the buffered sprite table, as `Ppu.SetSprite` does.
+
+```csharp
+Ppu.SetSpriteSizes(SpriteSizePair.Size16x16And32x32);
+var hero = Graphics.LoadPoseBlock("Resources/actor.png", 32, sharedPalette: "actors");
+var enemy = Graphics.LoadPoseBlock("Resources/actor.png", 32, sharedPalette: "actors");
+Palette.FillSpritePalette(7, 31, 31, 31);   // all white, for a hit
+Video.SetBrightness(15);
+
+// Each frame:
+hero.Draw(0, heroX, heroY, pose, flipX: facingLeft);
+enemy.Draw(1, 180, 120, enemyPose, palette: hit ? 7 : enemy.Palette);
+```
+
+- `fileName`: the PNG, a string constant. Poses are numbered left to right, then top to bottom.
+- `frameSize`: the side of a pose, a number written in the call: 8, 16, 32 or 64. One pose is one hardware sprite of that size, which must match the active sprite size pair.
+- `sharedPalette`: the name of a [shared palette](#shared-palettes-with-loadsheet), a string constant, or nothing for a palette of its own. `LoadPoseBlock`, `LoadSheet` and `[PoseSheet]` sheets of one name share it.
+
+The result is a `PoseSheet`, the one `PoseSheet.LoadBlock` returns for `[PoseSheet(fileName, frameSize, frameSize)]`: the compiler cuts the PNG with the same code and `Draw` uses the same queue as `ShowPose`. `PoseCount`, `Pose`, `Palette`, `Tile`, `ShowPose` and `Write` work as for any `LoadBlock` sheet. Call it during forced blank. It returns null when the size does not match the sprite size pair, when OBJ memory is full or when the eight sprite palettes are used. A size, a path or a name the compiler cannot read stops the build at the line of the call, such as `Graphics.LoadPoseBlock: write the pose size as a number in the call: 8, 16, 32 or 64.` Two calls with the same PNG share its tiles in the ROM, and each gets its own block in VRAM.
+
+`sheet.Draw(slot, x, y, pose, flipX = false, flipY = false)` draws the `SpriteCount` sprites of a pose from hardware slot `slot`, with `sheet.Palette`:
+
+- a pose already in the block sends nothing;
+- a new pose is queued as `ShowPose` queues it, and shows at the same picture as with `ShowPose` followed by `Ppu.SetSprite`;
+- when the queue lacks room, the block keeps the pose it holds, `Pose` does not change and the sprite keeps showing it: the next `Draw` of the new pose tries again;
+- an invalid pose draws nothing.
+
+`sheet.Draw(slot, x, y, pose, palette, flipX = false, flipY = false)` does the same with another sprite palette for this draw only. The sheet's `Palette` and its OBJ tiles do not change, and nothing is allocated: two sheets loaded from one PNG, or one sheet drawn twice, can show one instance white and the other normal. `Palette.FillSpritePalette(palette, red, green, blue)` sets the 15 opaque colors of a sprite palette to one color, so the flash keeps the outline and the transparent pixels of the pose. `SpriteImage` has the same overload: `image.Draw(slot, x, y, frame, palette, flipX, flipY)`.
+
+Before, with the current API:
+
+```csharp
+[PoseSheet("Resources/actor.png", 32, 32, SharedPalette = "actors")]
+static int Actor() => 0;
+
+PoseSheet hero = PoseSheet.LoadBlock(Actor());
+for (int i = 1; i < 16; i++) Palette.SetColor(128 + 7 * 16 + i, 31, 31, 31);
+// Each frame:
+if (pose != hero.Pose) hero.ShowPose(pose);
+Ppu.SetSprite(0, heroX, heroY, hero.Tile(pose), hero.Palette, 3, facingLeft, false, true);
+```
+
+After:
+
+```csharp
+var hero = Graphics.LoadPoseBlock("Resources/actor.png", 32, sharedPalette: "actors");
+Palette.FillSpritePalette(7, 31, 31, 31);
+// Each frame:
+hero.Draw(0, heroX, heroY, pose, flipX: facingLeft);
+```
+
+Both versions of `Examples/AnimatedActors`, a hero that idles, walks right, turns back, jumps and lands, next to an enemy that walks in place and flashes white 4 frames out of 8 for 60 frames, give the same OAM and the same VRAM transfers on each of 260 frames in Mesen PAL. The check decodes both sprites from OAM, VRAM and CGRAM at the end of each picture and compares every pixel with the PNG: pose, mirror, colors, transparent outline, white only on the enemy and only on the flash frames. No byte goes to VRAM on a frame whose two poses stay the same.
+
+`Draw` runs as 65816 code generated by the compiler, like `ShowPose` and `Write`. Measured in Mesen PAL on the example, from the return of `WaitForFrame` to the end of both draws, scenario computations included, over 260 frames:
+
+| Version | Average | P95 | Maximum |
+|---|---:|---:|---:|
+| `[PoseSheet]`, `ShowPose`, `Ppu.SetSprite` | 1.144 ms | 1.562 ms | 1.828 ms |
+| `LoadPoseBlock`, `Draw` | 0.968 ms | 1.340 ms | 1.583 ms |
+
+Both maximums come from frame 120, where both actors change pose and queue 1,024 bytes. The example takes 249 bytes more code than the `[PoseSheet]` version and 4 bytes less of variables. A game that does not call `Draw` builds as before. [Example](../../Examples/AnimatedActors) · [Test](../../Tests/Sections/pose-block.ps1)
+
 ## Video
 
 - `void SetBrightness(int level)` — Turns the display on at the given level, from 0 (black) to 15 (maximum). Ends forced blanking.
@@ -378,6 +443,7 @@ Each instance uses 8 bytes on the WRAM heap. The compiler emits a direct write o
 - `void SetColor(int index, int red, int green, int blue)` — Changes a CGRAM color at index 0 to 255. Each red, green and blue component goes from 0 to 31. Write during VBlank or with the screen off.
 - `void SetColorRgb8(int index, int red, int green, int blue)` accepts the colors of an RGB picker, with components from 0 to 255. The SDK rounds each component to the nearest SNES level.
 
+- `void FillSpritePalette(int palette, int red, int green, int blue)` sets the 15 opaque colors of a sprite palette, from 0 to 7, to one color of 0 to 31 per component, for example white for a hit flash. Call it during vertical blank or forced blank.
 - `bool SetColorHex(int index, string color)` applies a color in the `#RRGGBB` format to the given CGRAM index. Uppercase and lowercase letters are accepted. The method returns `true` if the color was applied and `false` if the format is invalid.
 
 ## Ppu

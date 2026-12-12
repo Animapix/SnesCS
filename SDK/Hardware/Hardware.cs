@@ -94,6 +94,17 @@ public static class Palette
         return true;
     }
 
+    /// <summary>Sets the 15 opaque colors of a sprite palette to one color, for a flash: a sheet drawn with this palette
+    /// keeps its shape and its transparent pixels. Call during vertical blank or forced blank.</summary>
+    /// <param name="palette">Sprite palette, from 0 to 7: colors 129 to 143 for palette 0.</param>
+    /// <param name="red">Red intensity, from 0 (none) to 31 (maximum).</param>
+    /// <param name="green">Green intensity, from 0 (none) to 31 (maximum).</param>
+    /// <param name="blue">Blue intensity, from 0 (none) to 31 (maximum).</param>
+    public static void FillSpritePalette(int palette, int red, int green, int blue)
+    {
+        for (int i = 1; i < 16; i++) SetColor(128 + (palette & 7) * 16 + i, red, green, blue);
+    }
+
     private static int ToIntensity5(int value)
     {
         // Exactly (value * 31 + 127) / 255 for 8-bit inputs, using only shifts and additions/subtractions.

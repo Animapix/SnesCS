@@ -231,6 +231,8 @@ sprite_apply_size:
  sta $0000
 sprite_small:
  stz $01
+; Also entered with $00 = the two new high-table bits, $01 = 0 and Y = slot * 4 (PoseSheet.Draw).
+sprite_high_bits:
  rep #$20
  tya
  and #$000c

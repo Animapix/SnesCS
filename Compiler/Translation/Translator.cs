@@ -249,6 +249,8 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     // The ldstr of the PNG path of each Graphics.LoadSheet call with a shared palette, by method and IL offset after the
     // instruction, with the palette name; the ldstr of the palette name, which gives null at run time.
     readonly Dictionary<(Module, int, int), string> sharedSheetPaths = [];
+    // The ldstr of the PNG path of each Graphics.LoadPoseBlock call, with its pose sheet.
+    readonly Dictionary<(Module, int, int), Resources.PoseSheetOptions> poseBlockPaths = [];
     readonly HashSet<(Module, int, int)> sharedSheetNames = [];
 
     // Every [PoseSheet] with a SharedPalette and every Graphics.LoadSheet call with a shared palette, before translation:
@@ -257,6 +259,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     {
         const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
         sharedSheetPaths.Clear();
+        poseBlockPaths.Clear();
         sharedSheetNames.Clear();
         foreach (var type in assembly.GetTypes())
         {
@@ -270,12 +273,19 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             foreach (var method in type.GetMethods(all).Cast<MethodBase>().Concat(type.GetConstructors(all)))
             {
                 if (method.GetMethodBody()?.GetILAsByteArray() is not byte[] il) continue;
-                foreach (var (pathEnd, path, nameEnd, name) in SourceLocations.SharedSheetCalls(method, il))
+                foreach (var (pathEnd, path, nameEnd, name, frameSize) in SourceLocations.SharedSheetCalls(method, il))
                 {
-                    try { assets.DeclareSharedSheet(path, name); }
+                    // A LoadPoseBlock sheet is a [PoseSheet] of square poses, one sprite each.
+                    var poses = frameSize == 0 ? null : new Resources.PoseSheetOptions(frameSize, frameSize, 0, false, 0, "", SharedPalette: name ?? "");
+                    try
+                    {
+                        if (poses != null) assets.DeclarePoseSheet(path, poses);
+                        else assets.DeclareSharedSheet(path, name);
+                    }
                     catch (InvalidDataException e) { throw new SourceException(ProfileCodes.Other, e.Message, method, pathEnd - 5); }
-                    sharedSheetPaths[(method.Module, method.MetadataToken, pathEnd)] = name;
-                    sharedSheetNames.Add((method.Module, method.MetadataToken, nameEnd));
+                    if (poses != null) poseBlockPaths[(method.Module, method.MetadataToken, pathEnd)] = poses;
+                    else sharedSheetPaths[(method.Module, method.MetadataToken, pathEnd)] = name;
+                    if (nameEnd >= 0) sharedSheetNames.Add((method.Module, method.MetadataToken, nameEnd));
                 }
             }
         }
@@ -833,6 +843,8 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                         var sheetKey = (m.Module, m.MetadataToken, (int)r.BaseStream.Position);
                         // The PNG path of a Graphics.LoadSheet call with a shared palette gives the sheet in that palette.
                         if (sharedSheetPaths.TryGetValue(sheetKey, out string sheetPalette)) Constant(assets.SharedSheet(literal, sheetPalette));
+                        // The PNG path of a Graphics.LoadPoseBlock call gives its pose sheet.
+                        else if (poseBlockPaths.TryGetValue(sheetKey, out var poseBlock)) Constant(assets.PoseSheet(literal, poseBlock));
                         else if (sharedSheetNames.Contains(sheetKey)) Constant(0);
                         // A path written in a Video.LoadPackedVram call gives the compressed resource.
                         else if (SourceLocations.FeedsCall(m, il, (int)r.BaseStream.Position, "SuperNes.Video", "LoadPackedVram"))

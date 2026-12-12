@@ -139,6 +139,18 @@ public static class Graphics
         return LoadAsset(GetDescriptor(fileName), frameSize);
     }
 
+    /// <summary>Loads a PNG of square poses into a block of OBJ tiles that holds one pose at a time, during forced blank, as
+    /// PoseSheet.LoadBlock does for a [PoseSheet]: the compiler converts the PNG at build time, and Draw or ShowPose then
+    /// sends the tiles of a new pose through the transfer queue. Poses are numbered left to right, then top to bottom. With
+    /// sharedPalette, the sheet joins that shared palette, with LoadSheet and [PoseSheet] sheets of the same name.
+    /// Returns null when the size does not match the current sprite size pair, when OBJ memory is full or when the eight
+    /// sprite palettes are used.</summary>
+    /// <param name="fileName">Project-relative PNG path, written as a string constant: the compiler reads the PNG.</param>
+    /// <param name="frameSize">Side of a pose in pixels, 8, 16, 32 or 64, written as a number: one hardware sprite per pose.</param>
+    /// <param name="sharedPalette">Name of a shared palette, written as a string constant, or null for a palette of its own.</param>
+    public static PoseSheet? LoadPoseBlock(string fileName, int frameSize, string? sharedPalette = null) =>
+        PoseSheet.LoadBlock(GetDescriptor(fileName));
+
     /// <summary>Uploads a sheet whose colors belong to a palette shared with other sheets, during forced blank. The compiler
     /// builds one 16-color palette from the exact SNES colors of every sheet of that name across the project, LoadSheet
     /// calls and [PoseSheet(SharedPalette = ...)] sheets alike, and rewrites their tiles for it. Sheets of one name loaded

@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- `Graphics.LoadPoseBlock("Resources/actor.png", 32, sharedPalette: "actors")` loads a PNG of square poses into a block that holds one pose at a time, without `[PoseSheet]`, and `PoseSheet.Draw(slot, x, y, pose, flipX: ...)` shows a pose: it queues the tiles of a new pose as `ShowPose` does and writes the sprites into the sprite table. A full queue keeps the pose shown; the next `Draw` tries again. `Draw(slot, x, y, pose, palette: ...)` and `SpriteImage.Draw(slot, x, y, frame, palette, ...)` draw with another sprite palette for this draw only, and `Palette.FillSpritePalette` makes a palette of one color, for a hit flash without a second copy of the tiles. In Mesen PAL, `Examples/AnimatedActors` gives the same OAM and VRAM transfers as its `[PoseSheet]` version on 260 frames, in 0.97 ms per frame on average instead of 1.14 ([animated sprites with LoadPoseBlock](docs/sdk/video.md#animated-sprites-with-loadposeblock)).
+
 ## 0.5.5
 
 Games written for 0.5.4 build without changes.

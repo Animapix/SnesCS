@@ -44,4 +44,19 @@ public sealed class SpriteImage
         if (frame < 0 || frame >= tiles.Length) return;
         Ppu.SetSprite(slot, x, y, tiles[frame], palette, 3, flipX, flipY, large);
     }
+
+    /// <summary>Draws a frame with another sprite palette for this draw only, such as one whose colors the game made all
+    /// white for a flash. The image and its OBJ tiles stay the same. Invalid frame numbers are ignored.</summary>
+    /// <param name="slot">Hardware sprite slot, from 0 to 127.</param>
+    /// <param name="x">Horizontal screen position in pixels.</param>
+    /// <param name="y">Vertical screen position in pixels.</param>
+    /// <param name="frame">Zero-based frame number in PNG reading order.</param>
+    /// <param name="palette">Sprite palette of this draw, from 0 to 7. Only the lowest three bits are kept.</param>
+    /// <param name="flipX">Mirrors the frame horizontally.</param>
+    /// <param name="flipY">Mirrors the frame vertically.</param>
+    public void Draw(int slot, int x, int y, int frame, int palette, bool flipX = false, bool flipY = false)
+    {
+        if (frame < 0 || frame >= tiles.Length) return;
+        Ppu.SetSprite(slot, x, y, tiles[frame], palette & 7, 3, flipX, flipY, large);
+    }
 }
