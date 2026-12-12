@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 using System.Buffers.Binary;
 
-// Shared sprite palettes: [PoseSheet(..., SharedPalette = "name")] sheets of one name get a single 16-color palette,
-// built at compile time from the exact SNES colors of all their PNGs. Index 0 stays transparent. A KeepColorIndexes
+// Shared sprite palettes: [PoseSheet(..., SharedPalette = "name")] sheets and Graphics.LoadSheet(path, size, "name")
+// calls of one name get a single 16-color palette, built at compile time from the exact SNES colors of all their PNGs. Index 0 stays transparent. A KeepColorIndexes
 // sheet keeps its indexes; the colors of the other sheets take the free indexes, in the order the sheets are declared.
 // ReservedColorIndexes keeps indexes out of the allocation, for colors the game writes itself (a flash, color math).
 // A KeepColorIndexes sheet may still draw with a reserved index on purpose: its PNG color is the starting color.
 sealed partial class Resources
 {
-    sealed record PaletteMember(string File, string Relative, PoseSheetOptions Options);
+    // Source names the API in messages: PoseSheet or LoadSheet.
+    sealed record PaletteMember(string File, string Relative, PoseSheetOptions Options, string Source = "PoseSheet");
     sealed record SharedPaletteData(int Address, int[] Colors);
 
     readonly Dictionary<string, List<PaletteMember>> paletteMembers = new(StringComparer.Ordinal);
@@ -24,6 +25,35 @@ sealed partial class Resources
             paletteMembers[options.SharedPalette] = members = [];
         if (!members.Any(m => m.File == file && m.Options.KeepColorIndexes == options.KeepColorIndexes))
             members.Add(new PaletteMember(file, relative, options));
+    }
+
+    // Called for every Graphics.LoadSheet(path, frameSize, sharedPalette) of the game before translation. The sheet
+    // takes free indexes like a [PoseSheet] without KeepColorIndexes.
+    public void DeclareSharedSheet(string name, string group)
+    {
+        var (file, relative) = SheetFile(name, "LoadSheet");
+        if (!paletteMembers.TryGetValue(group, out var members))
+            paletteMembers[group] = members = [];
+        if (!members.Any(m => m.File == file && !m.Options.KeepColorIndexes))
+            members.Add(new PaletteMember(file, relative, new PoseSheetOptions(0, 0, 0, false, 0, "", SharedPalette: group), "LoadSheet"));
+    }
+
+    // Descriptor of a LoadSheet PNG in the shared palette of its group, the same layout as an ordinary PNG.
+    public int SharedSheet(string name, string group)
+    {
+        var (file, relative) = SheetFile(name, "LoadSheet");
+        string key = $"$shared/{group}/{relative}";
+        if (addresses.TryGetValue(key, out int known)) return known;
+        var palette = SharedPalette(group);
+        try { return LoadPng(file, key, palette); }
+        catch (InvalidDataException e) { throw new InvalidDataException($"{relative}: LoadSheet: {e.Message}", e); }
+    }
+
+    static (byte[] Tiles, byte[] Palette, int Width, int Height) MappedPng(string file, SharedPaletteData palette)
+    {
+        var pixels = Images.ReadPixels(file, 65536);
+        var tiles = Images.EncodeMapped(pixels, color => Array.IndexOf(palette.Colors, color, 1));
+        return (tiles, null, pixels.Width, pixels.Height);
     }
 
     SharedPaletteData SharedPalette(string name)
@@ -45,7 +75,7 @@ sealed partial class Resources
             if (!members[i].Options.KeepColorIndexes) continue;
             var image = images[i];
             try { Images.EncodeIndexes(image); }
-            catch (InvalidDataException e) { throw new InvalidDataException($"{members[i].Relative}: PoseSheet: {e.Message}", e); }
+            catch (InvalidDataException e) { throw new InvalidDataException($"{members[i].Relative}: {members[i].Source}: {e.Message}", e); }
             for (int p = 0; p < image.Colors.Length; p++)
             {
                 if (image.Colors[p] < 0) continue;
@@ -63,7 +93,7 @@ sealed partial class Resources
             if (members[i].Options.KeepColorIndexes) continue;
             foreach (int color in images[i].Colors)
             {
-                if (color == -2) throw new InvalidDataException($"{members[i].Relative}: PoseSheet: partial transparency; use binary PNG transparency.");
+                if (color == -2) throw new InvalidDataException($"{members[i].Relative}: {members[i].Source}: partial transparency; use binary PNG transparency.");
                 if (color < 0 || Array.IndexOf(colors, color, 1) > 0 || missing.Contains(color)) continue;
                 int free = Enumerable.Range(1, 15).FirstOrDefault(k => colors[k] < 0 && !reserved[k]);
                 if (free == 0) { missing.Add(color); continue; }

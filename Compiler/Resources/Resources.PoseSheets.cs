@@ -16,13 +16,15 @@ sealed partial class Resources
     // One line per [PoseSheet], printed by Program once the ROM is built. A multi-bank retry builds again.
     public static List<string> SheetReports { get; } = [];
 
-    (string File, string Relative) PoseSheetFile(string name)
+    (string File, string Relative) PoseSheetFile(string name) => SheetFile(name, "PoseSheet");
+
+    (string File, string Relative) SheetFile(string name, string api)
     {
         string path = name.Replace('\\', '/');
         if (Path.IsPathRooted(path) || path.Split('/').Contains("..") || !path.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException($"PoseSheet: give a PNG path relative to the project: {name}");
+            throw new InvalidDataException($"{api}: give a PNG path relative to the project: {name}");
         string file = Path.GetFullPath(Path.Combine(projectDirectory, path));
-        if (!File.Exists(file)) throw new InvalidDataException($"PoseSheet: PNG not found: {name}");
+        if (!File.Exists(file)) throw new InvalidDataException($"{api}: PNG not found: {name}");
         return (file, Path.GetRelativePath(projectDirectory, file).Replace('\\', '/'));
     }
 

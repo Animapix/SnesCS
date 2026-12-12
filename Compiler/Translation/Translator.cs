@@ -246,17 +246,39 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             (string)Named("SharedPalette") ?? "", (string)Named("ReservedColorIndexes") ?? "");
     }
 
-    // Every [PoseSheet] with a SharedPalette, before translation: a shared palette holds the colors of all its sheets.
+    // The ldstr of the PNG path of each Graphics.LoadSheet call with a shared palette, by method and IL offset after the
+    // instruction, with the palette name; the ldstr of the palette name, which gives null at run time.
+    readonly Dictionary<(Module, int, int), string> sharedSheetPaths = [];
+    readonly HashSet<(Module, int, int)> sharedSheetNames = [];
+
+    // Every [PoseSheet] with a SharedPalette and every Graphics.LoadSheet call with a shared palette, before translation:
+    // a shared palette holds the colors of all its sheets, wherever they are declared.
     void DeclarePoseSheets()
     {
-        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        sharedSheetPaths.Clear();
+        sharedSheetNames.Clear();
         foreach (var type in assembly.GetTypes())
+        {
             foreach (var method in type.GetMethods(all))
             {
+                if (!method.IsStatic) continue;
                 var poses = method.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "SuperNes.PoseSheetAttribute");
                 if (poses == null) continue;
                 assets.DeclarePoseSheet((string)poses.ConstructorArguments[0].Value!, PoseSheetOptions(poses));
             }
+            foreach (var method in type.GetMethods(all).Cast<MethodBase>().Concat(type.GetConstructors(all)))
+            {
+                if (method.GetMethodBody()?.GetILAsByteArray() is not byte[] il) continue;
+                foreach (var (pathEnd, path, nameEnd, name) in SourceLocations.SharedSheetCalls(method, il))
+                {
+                    try { assets.DeclareSharedSheet(path, name); }
+                    catch (InvalidDataException e) { throw new SourceException(ProfileCodes.Other, e.Message, method, pathEnd - 5); }
+                    sharedSheetPaths[(method.Module, method.MetadataToken, pathEnd)] = name;
+                    sharedSheetNames.Add((method.Module, method.MetadataToken, nameEnd));
+                }
+            }
+        }
     }
 
     public void Generate()
@@ -808,8 +830,12 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
                 {
                     case "ldstr":
                         string literal=m.Module.ResolveString(r.ReadInt32());
+                        var sheetKey = (m.Module, m.MetadataToken, (int)r.BaseStream.Position);
+                        // The PNG path of a Graphics.LoadSheet call with a shared palette gives the sheet in that palette.
+                        if (sharedSheetPaths.TryGetValue(sheetKey, out string sheetPalette)) Constant(assets.SharedSheet(literal, sheetPalette));
+                        else if (sharedSheetNames.Contains(sheetKey)) Constant(0);
                         // A path written in a Video.LoadPackedVram call gives the compressed resource.
-                        if (SourceLocations.FeedsCall(m, il, (int)r.BaseStream.Position, "SuperNes.Video", "LoadPackedVram"))
+                        else if (SourceLocations.FeedsCall(m, il, (int)r.BaseStream.Position, "SuperNes.Video", "LoadPackedVram"))
                         { Constant(assets.PackedAddress(literal)); packedPaths++; }
                         // A path written in a Packed.Unpack or Packed.Size call gives the compressed file.
                         else if (SourceLocations.FeedsCall(m, il, (int)r.BaseStream.Position, "SuperNes.Packed", "Unpack")

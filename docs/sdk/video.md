@@ -24,6 +24,7 @@ For a 4 bpp PNG loaded directly, the palette diagnostic gives the file, the sour
 
 - `SpriteImage? Graphics.LoadImage(string fileName)` loads a square PNG during forced blanking. The image uses a single hardware sprite.
 - `SpriteImage? Graphics.LoadSheet(string fileName, int frameSize)` loads a sheet of square frames of 8, 16, 32 or 64 pixels. Both dimensions of the PNG must be multiples of the frame size. Select the pair of sizes with `Ppu.SetSpriteSizes` before loading and keep it while drawing.
+- `SpriteImage? Graphics.LoadSheet(string fileName, int frameSize, string sharedPalette)` loads a sheet whose colors belong to a palette shared with other sheets: see [shared palettes with LoadSheet](#shared-palettes-with-loadsheet).
 - Both methods look for free rows among the 32 rows of 16 OBJ tiles. Each successful load also reserves one of the eight OBJ palettes. They return `null` if the size is incompatible or if the available resources are not enough. Load each image once, then share its reference.
 - `int Graphics.ReserveSpriteTiles(int count, int alignment = 1, int firstTile = -1)` reserves a range of 8 × 8 pixel OBJ tiles. The return value is the number of the first tile, from 0 to 511. With the SDK's VRAM layout, multiply this number by 16 to get the word address to pass to `Video.LoadVram`.
 - `count` accepts 1 to 512 tiles. `alignment` is a power of two between 1 and 512, in tiles. By default, the SDK picks the first free range that respects this alignment. Pass `firstTile` to force a location. A conflict, an invalid value or a lack of room returns `-1` and keeps the existing reservations.
@@ -239,6 +240,47 @@ static int SparkPoses() => 0;
 A `KeepColorIndexes` sheet keeps its indexes, so a PNG already indexed for the palette is used as it is. The colors of the other sheets take the free indexes, in the order the sheets are declared and the colors first appear; a color already in the palette reuses its index. The compiler then rewrites the tiles with these indexes. Index 0 stays transparent. `ReservedColorIndexes`, such as `"14-15"` or `"3, 15"`, keeps indexes out of this allocation, for colors the game writes itself: a flash, a color for color math. A `KeepColorIndexes` sheet may draw with a reserved index on purpose; its PNG color is then the starting color, black otherwise. The reserved indexes of every sheet of the name add up. The build prints one line per palette, for example `shared palette "creatures": 6 colors for 3 sheets, indexes 14 reserved.` It stops when the sheets need more than 15 opaque colors, with their count, the room left by the reserved indexes and the PNGs of the group, and when two `KeepColorIndexes` sheets put different colors at the same index, with the pixel, both colors and both PNGs.
 
 The palette and the tiles go into the ROM: no `.bin`, no script, no remapping at run time. `Load` and `LoadBlock` give sheets of one name the same sprite palette in a scene: the first one loads the colors, the next ones reuse its palette. The choice of a color index in the PNG thus stays separate from the choice of a sprite palette: `sheet.Palette` gives the sprite palette that `Write` uses, and the game can set it to draw the next poses with another one, such as a palette whose colors it made all white for a hit. Sheets without `SharedPalette` keep a sprite palette each, as before.
+
+#### Shared palettes with LoadSheet
+
+A sheet loaded with `Graphics.LoadSheet` joins a shared palette with a third argument, the name of the palette. Its frames stay a `SpriteImage`, drawn with `Draw`; no `[PoseSheet]` and no method are needed:
+
+```csharp
+var character = Graphics.LoadSheet("Resources/character.png", 32, sharedPalette: "actors");
+var effect = Graphics.LoadSheet("Resources/effect.png", 16, sharedPalette: "actors");
+```
+
+The compiler builds the palette `"actors"` from the exact SNES colors of both PNGs, rewrites their tiles with its indexes, and at run time the second sheet reuses the sprite palette of the first one, in either loading order. The name is common to the whole project: `LoadSheet` calls in different classes and `[PoseSheet(SharedPalette = "actors")]` sheets share the same palette, under the same rules. A `LoadSheet` sheet takes free indexes, like a `[PoseSheet]` without `KeepColorIndexes`; the reserved indexes and the fixed indexes of the `[PoseSheet]` sheets of the name apply to it. The compiler takes the sheets class by class: in each class, its `[PoseSheet]` methods, then its `LoadSheet` calls. A sheet belongs to the palette as soon as the call is in the code, even if the game never runs it, so the colors never depend on the order of the loads.
+
+The compiler reads the PNG and the name at build time, so both must be string constants written in the call: a literal, or a `const`. A path or a name taken from a variable, a field or a parameter stops the build with the line of the call: `Graphics.LoadSheet with sharedPalette: write the PNG path as a string constant in the call`. `frameSize` can be any expression; compute it before the call if it uses a condition. The build prints one line per palette, such as `shared palette "actors": 6 colors for 2 sheets.`, and stops when the sheets of the name need more than 15 opaque colors, with their count and the PNGs of the group.
+
+To move two sheets from `[PoseSheet]` to `LoadSheet`, give each call the name of the palette, and draw the frames with `SpriteImage.Draw` instead of `Tile` and `Write`. Before:
+
+```csharp
+[PoseSheet("Resources/hero.png", 32, 32, SharedPalette = "actors")]
+static int HeroPoses() => 0;
+
+[PoseSheet("Resources/spark.png", 16, 16, SharedPalette = "actors")]
+static int SparkPoses() => 0;
+
+var hero = PoseSheet.Load(HeroPoses());
+var spark = PoseSheet.Load(SparkPoses());
+Ppu.SetSprite(0, 32, 40, hero.Tile(1), hero.Palette, 3, false, false, true);
+Ppu.SetSprite(1, 136, 48, spark.Tile(0), spark.Palette, 3, false, false, false);
+```
+
+After:
+
+```csharp
+var hero = Graphics.LoadSheet("Resources/hero.png", 32, sharedPalette: "actors");
+var spark = Graphics.LoadSheet("Resources/spark.png", 16, sharedPalette: "actors");
+hero.Draw(0, 32, 40, 1);
+spark.Draw(1, 136, 48, 0);
+```
+
+Both versions show the same pixels, on one sprite palette. Keep `[PoseSheet]` for poses made of several sprites, transitions, `LoadBlock`, `KeepColorIndexes` or `ReservedColorIndexes`. A group can mix both: one sheet with `[PoseSheet]`, another with `LoadSheet`.
+
+The call returns null like `LoadSheet`, and also when no sheet of the name is loaded yet and the eight sprite palettes are used. In a [video scene](#video-memory-plan-and-scene-loads), the images come back on each visit, as for `LoadSheet`. Its loading code is a copy of the `LoadSheet` one, so that games without a shared palette build exactly as before: Mushroom Quest and the five examples give byte-identical ROMs. In the example, the two shared sheets take 10,690 bytes of code, against 9,876 with two ordinary `LoadSheet` calls and 8,123 with `[PoseSheet]`, and 40 more bytes of variables than the ordinary calls. A game that uses both forms of `LoadSheet` carries both copies: 15,505 bytes in the example with one sheet of each. Drawing is the same `SpriteImage.Draw`. [Example](../../Examples/SharedSheets) · [Test](../../Tests/Sections/shared-sheets.ps1)
 
 **Every pose in VRAM.** `PoseSheet.Load(sheet)` reserves OBJ tiles for all the poses, loads them and the 16 colors into the next free sprite palette, or reuses the sprite palette of a sheet of the same `SharedPalette` already loaded. Call it during forced blank. It returns null when the sprite size does not match the active pair, when OBJ memory lacks room for the whole sheet, or when the eight sprite palettes are used. Then `sheet.Tile(pose, sprite)` gives the first OBJ tile of a sprite of a pose, for `SpriteBatch.Write`, `Ppu.SetSprite` or a `Metasprite`. It suits small poses shared by many sprites, such as particles or a trail.
 

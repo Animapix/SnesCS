@@ -26,10 +26,10 @@ public sealed class PoseSheetAttribute(string fileName, int poseWidth, int poseH
     /// By default, colors are numbered in the order they first appear in the image.</summary>
     public bool KeepColorIndexes { get; set; }
     /// <summary>Name of a palette shared with other sheets: the compiler builds one 16-color palette from the exact SNES
-    /// colors of every sheet of that name and gives each color an index. A KeepColorIndexes sheet keeps its indexes; the
-    /// colors of the others take the free indexes. Sheets of one name loaded in the same scene use a single sprite
-    /// palette. The build stops when the sheets need more than 15 opaque colors, or when two KeepColorIndexes sheets put
-    /// different colors at one index.</summary>
+    /// colors of every sheet of that name, Graphics.LoadSheet calls with that sharedPalette included, and gives each color
+    /// an index. A KeepColorIndexes sheet keeps its indexes; the colors of the others take the free indexes. Sheets of
+    /// one name loaded in the same scene use a single sprite palette. The build stops when the sheets need more than 15
+    /// opaque colors, or when two KeepColorIndexes sheets put different colors at one index.</summary>
     public string? SharedPalette { get; set; }
     /// <summary>With SharedPalette, indexes that the compiler gives to no color of a sheet without KeepColorIndexes, such as
     /// "14-15" or "3, 15": the game writes their colors itself, for a flash or color math. A KeepColorIndexes sheet may draw

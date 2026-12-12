@@ -282,11 +282,12 @@ sealed partial class Resources
         return packed;
     }
 
-    int LoadPng(string file, string key)
+    // With shared, the tiles use the indexes of a shared palette, already in the ROM: see SharedSheet.
+    int LoadPng(string file, string key, SharedPaletteData shared = null)
     {
         string name = key[..^4];
-        var (tiles,pal,width,height)=Images.Convert(file);
-        int tileAddress=Add(name+".tiles",tiles), paletteAddress=Add(name+".pal",pal);
+        var (tiles,pal,width,height)=shared == null ? Images.Convert(file) : MappedPng(file, shared);
+        int tileAddress=Add(name+".tiles",tiles), paletteAddress=shared?.Address ?? Add(name+".pal",pal);
         byte[] obj=[];
         int objAddress=0;
         int frameCount = 0;
@@ -334,7 +335,7 @@ sealed partial class Resources
             }
             writer.Write(width);
             writer.Write(height);
-            bool eligible = width <= 256 && 256 % width == 0 && height <= 256;
+            bool eligible = shared == null && width <= 256 && 256 % width == 0 && height <= 256;
             if (eligible) writer.Write(new byte[16]);
             int descriptor = Add(key,metadata.ToArray());
             if (eligible) backdropCandidates.Add((key, tiles, width, Banks[^1].AsMemory(used - 16, 16)));
