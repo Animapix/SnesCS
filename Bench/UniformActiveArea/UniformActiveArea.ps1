@@ -5,13 +5,14 @@
 # jumps over a line of 256 objects that cross k objects per vertical edge of the window.
 # Every query is checked against a brute-force test of all objects: visible IDs, exited IDs, no duplicates.
 # For each case, the script gives the average, the 95th percentile and the maximum of SetActiveArea alone, then
-# of SetActiveArea followed by the reading of the visible and exited IDs, in microseconds.
+# of the reading of the visible and exited IDs that follows it, in microseconds.
 # With -Reference, the same game is also built with the SDK and compiler of another checkout of the repository,
 # and both are shown side by side. Example:
 #   Bench\UniformActiveArea\UniformActiveArea.ps1 -Reference C:\Work\SnesCS-0.5.4
 # With -Game Grid, the game is Grid/Game.cs: fixed objects on a grid of 16 pixels and walkers registered by columns
 # of 32 pixels. The 'exact' build uses exact areas and rounds the positions itself, as games did before grid mode,
 # with the SDK of -Reference if given; the 'grid' build defines GRID and uses grid mode. Both give the same IDs.
+# With -Reference, 'grid ref' is the grid build with the SDK of the reference.
 param(
     [string]$Mesen = $env:MESEN_EXE,
     [string]$Reference = '',
@@ -54,7 +55,7 @@ function Group-Times($lines) {
         $w = $line.Split(' ')
         $key = if ($w[1] -eq '17') { 'line' + $w[4].PadLeft(2, '0') } else { $w[1] }
         if (-not $groups.Contains($key)) { $groups[$key] = [Collections.Generic.List[object]]::new() }
-        $groups[$key].Add(@([double]$w[2], ([double]$w[2] + [double]$w[3])))
+        $groups[$key].Add(@([double]$w[2], [double]$w[3]))
     }
     $groups
 }
@@ -79,9 +80,11 @@ if ($Game -eq 'Grid') {
         '27' = 'Fixed, on grid lines'; '29' = 'Fixed, jumps overlap'; '31' = 'Fixed, disjoint jumps'
         '33' = 'Fixed, camera still'; '41' = 'Walkers, steps 1-4 px'; '43' = 'Walkers, diagonal'
         '45' = 'Walkers, jumps overlap'; '47' = 'Walkers, disjoint'; '49' = 'Walkers, camera still'
+        '51' = 'Columns, steps 1-4 px'; '53' = 'Columns, diagonal'; '55' = 'Columns, camera still'
     }
     $exactRoot = if ($Reference) { (Resolve-Path -LiteralPath $Reference).ProviderPath } else { $current }
     $runs['exact'] = Group-Times (Measure-Checkout $exactRoot)
+    if ($Reference) { $runs['grid ref'] = Group-Times (Measure-Checkout $exactRoot @('-p:DefineConstants=GRID')) }
     $runs['grid'] = Group-Times (Measure-Checkout $current @('-p:DefineConstants=GRID'))
 } else {
     if ($Reference) { $runs['before'] = Group-Times (Measure-Checkout (Resolve-Path -LiteralPath $Reference).ProviderPath) }
@@ -90,8 +93,8 @@ if ($Game -eq 'Grid') {
 $keys = @($names.Keys) + @(@($runs.Values)[-1].Keys | Where-Object { $_ -like 'line*' })
 
 ''
-'{0,-26} {1,-7} {2,-29} {3}' -f '', '', 'SetActiveArea (us)', 'With reading of the IDs (us)'
-'{0,-26} {1,-7} {2,7} {3,7} {4,7}   {5,7} {6,7} {7,7}' -f 'Case', 'Build', 'avg', 'p95', 'max', 'avg', 'p95', 'max'
+'{0,-26} {1,-8} {2,-29} {3}' -f '', '', 'SetActiveArea (us)', 'Reading of the IDs (us)'
+'{0,-26} {1,-8} {2,7} {3,7} {4,7}   {5,7} {6,7} {7,7}' -f 'Case', 'Build', 'avg', 'p95', 'max', 'avg', 'p95', 'max'
 foreach ($key in $keys) {
     $name = if ($names.Contains($key)) { $names[$key] } else { "Line, $([int]$key.Substring(4)) per edge" }
     foreach ($run in $runs.Keys) {
@@ -100,7 +103,7 @@ foreach ($key in $keys) {
         $query = Get-Stats ($samples | ForEach-Object { $_[0] })
         $total = Get-Stats ($samples | ForEach-Object { $_[1] })
         $cells = ($query + $total) | ForEach-Object { $_.ToString('0', $invariant) }
-        '{0,-26} {1,-7} {2,7} {3,7} {4,7}   {5,7} {6,7} {7,7}' -f $name, $run, $cells[0], $cells[1], $cells[2], $cells[3], $cells[4], $cells[5]
+        '{0,-26} {1,-8} {2,7} {3,7} {4,7}   {5,7} {6,7} {7,7}' -f $name, $run, $cells[0], $cells[1], $cells[2], $cells[3], $cells[4], $cells[5]
         $name = ''
     }
 }

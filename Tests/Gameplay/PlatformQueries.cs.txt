@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: MPL-2.0
+using SuperNes;
+
+// CollisionGrid.FindFloor, MoveDown, DropThroughTop and MoveUp on a level of 32 x 28 cells of 8 pixels: a solid grid
+// (a floor with a gap, three ceiling blocks, a wall) and a grid of one-way platforms. A hitbox of 12 x 24 pixels plays
+// scripted trials; the game checks each landing, drop and corner, and adds every position to a checksum.
+// Built with BEFORE defined, the game writes the same queries itself with MoveY, MoveYOneWay and MoveX, as before.
+// $7F:2000 trials done, $7F:2002 failures, $7F:2004 first failing check, $7F:2008 checksum of the positions.
+// $7F:2010 marks for platform-queries.lua: 1 before the collision step of a frame, 2 after it; 99 at the end.
+static class Game
+{
+    const int Width = 12, Height = 24, Gravity = 1, MaxFall = 6;
+    static CollisionGrid walls, platforms;
+    static int x, y, vy, ignoreTop, failures, firstFailure, checksum, trials;
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        var solid = new byte[28, 32];
+        var oneWay = new byte[28, 32];
+        for (int column = 0; column < 32; column++)
+            if (column < 14 || column > 15) solid[26, column] = 1;
+        solid[12, 6] = 1; solid[12, 7] = 1;      // ceiling block A, x 48 to 63
+        solid[12, 20] = 1; solid[12, 21] = 1;    // ceiling block B, x 160 to 175
+        solid[12, 26] = 1; solid[12, 27] = 1;    // ceiling block C, x 208 to 223
+        for (int row = 13; row < 26; row++) solid[row, 29] = 1;   // wall, x 232 to 239
+        for (int column = 2; column <= 10; column++) { oneWay[18, column] = 1; oneWay[22, column] = 1; }
+        walls = new CollisionGrid(solid, 8);
+        platforms = new CollisionGrid(oneWay, 8);
+        Bus.Write16(0x7f2002, 0);
+        Bus.Write16(0x7f2004, 0);
+        Video.SetBrightness(15);
+
+        // 1. Standing exactly on the floor: a floor at distance 0.
+        Place(20, 184);
+        Check(1, Floor(8) == 0);
+        // 2. A fall of several pixels onto the upper platform, its top at y 144.
+        Place(70, 100);
+        Check(2, Floor(8) == -1 && Floor(30) == 20);
+        Run(40, 0, 0, 0);
+        Check(3, y == 120 && Floor(0) == 0);
+        // 3. A fall into the gap: no floor, ever.
+        Place(114, 150);
+        Run(30, 0, 0, 0);
+        Check(4, y > 200 && Floor(64) == -1);
+        // 4. A jump from the floor through both platforms, a landing on the upper one, then two drops: onto the lower
+        // platform, then onto the floor. The floor cannot be dropped through.
+        Place(20, 184);
+        Run(60, -11, 0, 0);
+        Check(5, y == 120);
+        Check(6, Drop() == 144);
+        Run(40, 0, 0, 0);
+        Check(7, y == 152 && ignoreTop == -1);
+        Check(8, Drop() == 176);
+        Run(40, 0, 0, 0);
+        Check(9, y == 184);
+        Check(10, Drop() == -1);
+        // A drop with a long move in one call: the lower platform still stops it, and the floor counts it.
+        Place(20, 120);
+        ignoreTop = 144;
+        Check(15, Fall(40) == 32 && Floor(40) == 32);
+        ignoreTop = -1;
+        Check(16, Fall(40) == 0 && Fall(-5) == -5);
+        // 5. Jumps into the corners of the ceiling blocks, with a tolerance of 4 pixels: 3 pixels under block A, the
+        // head slips 3 pixels left; 3 pixels under block B, 3 pixels right; 4 pixels under block C, the wall on the right
+        // stops the shift and the head hits the block.
+        Place(39, 184);
+        Run(40, -13, 4, 0);
+        Check(11, x == 36 && y == 120);   // then lands on the upper platform
+        Place(173, 184);
+        Run(40, -13, 4, 0);
+        Check(12, x == 176 && y == 184);
+        Place(220, 184);
+        Run(40, -13, 4, 0);
+        Check(13, x == 220 && y == 184);
+        // Without a tolerance, the head hits block A.
+        Place(39, 184);
+        Run(40, -13, 0, 0);
+        Check(14, x == 39);
+
+        Bus.Write16(0x7f2000, trials);
+        Bus.Write16(0x7f2002, failures);
+        Bus.Write16(0x7f2004, firstFailure);
+        Bus.Write16(0x7f2008, checksum);
+        Bus.Write8(0x7f2010, 99);
+        if (failures == 0) Bus.Write8(0x7f0000, 0xaa); else Bus.Write8(0x7f0001, firstFailure);
+        while (true) SnesConsole.WaitForFrame();
+    }
+
+    static void Place(int left, int top) { x = left; y = top; vy = 0; ignoreTop = -1; }
+
+    static void Check(int id, bool ok)
+    {
+        trials++;
+        if (ok) return;
+        failures++;
+        if (firstFailure == 0) firstFailure = id;
+    }
+
+    // Frames of play: a jump at speed jump on the first frame when not 0, gravity, then the collision step.
+    static void Run(int frames, int jump, int tolerance, int dx)
+    {
+        if (jump != 0) vy = jump;
+        for (int frame = 0; frame < frames; frame++)
+        {
+            SnesConsole.WaitForFrame();
+            Bus.Write8(0x7f2010, 1);
+            Step(tolerance, dx);
+            Bus.Write8(0x7f2010, 2);
+            checksum = checksum * 31 + x * 7 + y;
+            if (vy < MaxFall) vy += Gravity;
+        }
+    }
+
+#if BEFORE
+    static int Floor(int distance)
+    {
+        int floor = walls.MoveY(x, y, Width, Height, distance + 1);
+        int top = platforms.MoveYOneWay(x, y, Width, Height, distance + 1, ignoreTop);
+        if (top < floor) floor = top;
+        return floor > distance ? -1 : floor;
+    }
+
+    static int Fall(int dy)
+    {
+        if (dy <= 0) return dy;
+        int allowed = walls.MoveY(x, y, Width, Height, dy);
+        int top = platforms.MoveYOneWay(x, y, Width, Height, allowed, ignoreTop);
+        return top < allowed ? top : allowed;
+    }
+
+    static int Drop()
+    {
+        if (walls.MoveY(x, y, Width, Height, 1) == 0 || platforms.MoveYOneWay(x, y, Width, Height, 1) != 0) return -1;
+        ignoreTop = y + Height;
+        vy = 1;
+        return ignoreTop;
+    }
+
+    static void Step(int tolerance, int dx)
+    {
+        x += walls.MoveX(x, y, Width, Height, dx);
+        if (vy < 0)
+        {
+            int allowed = walls.MoveY(x, y, Width, Height, vy);
+            if (allowed != vy && tolerance > 0)
+            {
+                bool shifted = false;
+                for (int shift = 1; shift <= tolerance && !shifted; shift++)
+                {
+                    for (int side = 1; side >= -1 && !shifted; side -= 2)
+                    {
+                        int move = shift * side;
+                        if (walls.MoveX(x, y, Width, Height, move) != move) continue;
+                        int rise = walls.MoveY(x + move, y, Width, Height, vy);
+                        if (rise < allowed) { x += move; allowed = rise; shifted = true; }
+                    }
+                }
+            }
+            if (allowed != vy) vy = 0;
+            y += allowed;
+        }
+        else if (vy > 0)
+        {
+            int allowed = walls.MoveY(x, y, Width, Height, vy);
+            int top = platforms.MoveYOneWay(x, y, Width, Height, allowed, ignoreTop);
+            if (top < allowed) allowed = top;
+            if (allowed != vy) vy = 0;
+            y += allowed;
+            if (ignoreTop >= 0 && y + Height > ignoreTop) ignoreTop = -1;
+        }
+    }
+#else
+    static int Floor(int distance) => walls.FindFloor(x, y, Width, Height, distance, platforms, ignoreTop);
+
+    static int Fall(int dy) => walls.MoveDown(x, y, Width, Height, dy, platforms, ignoreTop);
+
+    static int Drop()
+    {
+        ignoreTop = walls.DropThroughTop(x, y, Width, Height, platforms);
+        if (ignoreTop >= 0) vy = 1;
+        return ignoreTop;
+    }
+
+    static void Step(int tolerance, int dx)
+    {
+        x += walls.MoveX(x, y, Width, Height, dx);
+        if (vy < 0)
+        {
+            int allowed = walls.MoveUp(x, y, Width, Height, vy, tolerance);
+            x += walls.CornerShift;
+            if (allowed != vy) vy = 0;
+            y += allowed;
+        }
+        else if (vy > 0)
+        {
+            int allowed = walls.MoveDown(x, y, Width, Height, vy, platforms, ignoreTop);
+            if (allowed != vy) vy = 0;
+            y += allowed;
+            if (ignoreTop >= 0 && y + Height > ignoreTop) ignoreTop = -1;
+        }
+    }
+#endif
+}

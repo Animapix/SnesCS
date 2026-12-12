@@ -89,12 +89,16 @@ emu.addMemoryCallback(function(address, value)
     end
 end, emu.callbackType.write, 0x420b, 0x420b)
 local previous = { -1, -1 }
+-- Work RAM holds any value at power on: the frame number counts once the game has written it.
+local started = false
+emu.addMemoryCallback(function() started = true end, emu.callbackType.write, 0x7f2000)
 emu.addEventCallback(function()
     -- At the end of a picture, the game has drawn the frame it numbered last, and the PPU state is the one of the frame
     -- before: its OAM and the tiles queued with it.
     local f = (emu.read(0x12000, wram) | (emu.read(0x12001, wram) << 8)) - 1
     local bytes = written
     written = 0
+    if not started then return end
     if f < 1 or f > 1000 then return end
     local hero = check(f, 'hero', 0, heroPose(f), heroX(f), heroY(f), f >= 100 and f < 230, false)
     if not hero then return end

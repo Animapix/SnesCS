@@ -174,13 +174,24 @@ public sealed class UniformActiveArea
     public void SetActiveArea(int x, int y, int width, int height)
     {
         exitCount = 0;
-        if (valid && dirty == 0 && width == lastWidth && height == lastHeight)
+        if (valid && width == lastWidth && height == lastHeight)
         {
             // The same window with no moved object: nothing changes.
-            if (x == lastX && y == lastY) return;
+            if (dirty == 0 && x == lastX && y == lastY) return;
             // Grid mode: the edges of the window stay in their cells, so they cross no object. The fields keep
-            // the latest computed window, which has the same active objects.
-            if (grid && x >= zoneMinX && x <= zoneMaxX && y >= zoneMinY && y <= zoneMaxY) return;
+            // the latest computed window, which has the same active objects. A moved object has its corner on the
+            // grid too: tested against that window, it gets the same answer as against this one.
+            if (grid && x >= zoneMinX && x <= zoneMaxX && y >= zoneMinY && y <= zoneMaxY)
+            {
+                while (dirty != 0)
+                {
+                    int id = dirty - 1;
+                    dirty = objects[id * Stride + Dirty] - 1;
+                    objects[id * Stride + Dirty] = 0;
+                    Update(id);
+                }
+                return;
+            }
         }
         if (width <= 0 || height <= 0)
         {
@@ -192,8 +203,15 @@ public sealed class UniformActiveArea
             valid = false;
             return;
         }
-        int newMinX = x - objectWidth + 1, newMaxX = x + width - 1;
-        int newMinY = y - objectHeight + 1, newMaxY = y + height - 1;
+        // Grid mode: on an axis where the window stays in its zone, it keeps the latest computed position.
+        int left = x, top = y;
+        if (grid && valid && width == lastWidth && height == lastHeight)
+        {
+            if (x >= zoneMinX && x <= zoneMaxX) left = lastX;
+            if (y >= zoneMinY && y <= zoneMaxY) top = lastY;
+        }
+        int newMinX = left - objectWidth + 1, newMaxX = left + width - 1;
+        int newMinY = top - objectHeight + 1, newMaxY = top + height - 1;
         bool scroll = valid && newMaxX - newMinX == maxX - minX && newMaxY - newMinY == maxY - minY &&
             newMinX <= maxX && newMaxX >= minX && newMinY <= maxY && newMaxY >= minY;
         minX = newMinX;
@@ -233,8 +251,8 @@ public sealed class UniformActiveArea
             else
                 for (int i = yLow; i < yHigh; i++) Update(ys[i]);
         }
-        lastX = x;
-        lastY = y;
+        lastX = left;
+        lastY = top;
         lastWidth = width;
         lastHeight = height;
         valid = true;

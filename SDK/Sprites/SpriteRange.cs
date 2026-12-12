@@ -94,6 +94,83 @@ public sealed class SpriteRange
         return true;
     }
 
+    /// <summary>Draws the first frame of an image from the next free slot, such as an image of one frame that
+    /// SpriteImage.Frame prepared: its OBJ tile and attributes are ready, so the draw only checks the position and the
+    /// room left. Returns false, without consuming a slot, as the other TryDraw does.</summary>
+    /// <param name="image">Resident square sprite with the size pair used at load time.</param>
+    /// <param name="x">Left edge in screen pixels.</param>
+    /// <param name="y">Top edge in screen pixels.</param>
+    public bool TryDraw(SpriteImage image, int x, int y)
+    {
+        if (used >= capacity || x >= 256 || y >= 224 || x <= -image.Size || y <= -image.Size) return false;
+        image.Draw(first + used, x, y);
+        used++;
+        return true;
+    }
+
+    /// <summary>Draws a frame as the other TryDraw does, with another sprite palette for this draw only, such as one whose
+    /// colors the game made all white for a flash. The image and its OBJ tiles stay the same, so other instances keep
+    /// their palette. Returns false, without consuming a slot, as the other TryDraw does.</summary>
+    /// <param name="image">Resident square sprite with the size pair used at load time.</param>
+    /// <param name="x">Left edge in screen pixels.</param>
+    /// <param name="y">Top edge in screen pixels.</param>
+    /// <param name="frame">Zero-based pose in the sheet.</param>
+    /// <param name="palette">Sprite palette of this draw, from 0 to 7. Only the lowest three bits are kept.</param>
+    /// <param name="flipX">Mirror horizontally.</param>
+    /// <param name="flipY">Mirror vertically.</param>
+    public bool TryDraw(SpriteImage image, int x, int y, int frame, int palette, bool flipX = false, bool flipY = false)
+    {
+        if (used >= capacity || x >= 256 || y >= 224 || x <= -image.Size || y <= -image.Size ||
+            frame < 0 || frame >= image.FrameCount) return false;
+        image.Draw(first + used, x, y, frame, palette, flipX, flipY);
+        used++;
+        return true;
+    }
+
+    /// <summary>Draws a pose of several sprites from the next free slots of the range, with the sheet's Palette: SpriteCount
+    /// slots, at the positions of the sprites in the pose. Returns true if drawn. Returns false, and leaves the range as it
+    /// was, when the pose lies outside the screen, when the slots left in the range are fewer than SpriteCount, or for an
+    /// invalid pose. A pose that crosses an edge of the screen draws the sprites that show and hides the others.</summary>
+    /// <param name="sheet">Sheet loaded with Graphics.LoadPoses, Graphics.LoadPoseBlock, PoseSheet.Load or PoseSheet.LoadBlock.
+    /// A LoadPoseBlock or LoadBlock sheet first sends the tiles of a new pose, as its Draw does.</param>
+    /// <param name="x">Left edge of the pose in screen pixels.</param>
+    /// <param name="y">Top edge of the pose in screen pixels.</param>
+    /// <param name="pose">Pose number, from 0.</param>
+    /// <param name="flipX">Mirrors the whole pose horizontally, within its width.</param>
+    /// <param name="flipY">Mirrors the whole pose vertically, within its height.</param>
+    public bool TryDraw(PoseSheet sheet, int x, int y, int pose, bool flipX = false, bool flipY = false)
+    {
+        int count = sheet.spriteCount, width = sheet.poseWidth, height = sheet.poseHeight;
+        if (pose < 0 || pose >= sheet.poseCount || count > capacity - used ||
+            x >= 256 || y >= 224 || x <= -width || y <= -height) return false;
+        int slot = first + used;
+        used += count;
+        if (x >= 0 && y >= 0 && x <= 256 - width && y <= 224 - height) sheet.Draw(slot, x, y, pose, flipX, flipY);
+        else sheet.DrawClipped(slot, x, y, pose, sheet.Palette, flipX, flipY);
+        return true;
+    }
+
+    /// <summary>Draws a pose of several sprites as the other TryDraw does, with another sprite palette for this draw only.
+    /// The sheet's Palette and its OBJ tiles stay the same.</summary>
+    /// <param name="sheet">Sheet loaded with Graphics.LoadPoses, Graphics.LoadPoseBlock, PoseSheet.Load or PoseSheet.LoadBlock.</param>
+    /// <param name="x">Left edge of the pose in screen pixels.</param>
+    /// <param name="y">Top edge of the pose in screen pixels.</param>
+    /// <param name="pose">Pose number, from 0.</param>
+    /// <param name="palette">Sprite palette of this draw, from 0 to 7. Only the lowest three bits are kept.</param>
+    /// <param name="flipX">Mirrors the whole pose horizontally, within its width.</param>
+    /// <param name="flipY">Mirrors the whole pose vertically, within its height.</param>
+    public bool TryDraw(PoseSheet sheet, int x, int y, int pose, int palette, bool flipX = false, bool flipY = false)
+    {
+        int count = sheet.spriteCount, width = sheet.poseWidth, height = sheet.poseHeight;
+        if (pose < 0 || pose >= sheet.poseCount || count > capacity - used ||
+            x >= 256 || y >= 224 || x <= -width || y <= -height) return false;
+        int slot = first + used;
+        used += count;
+        if (x >= 0 && y >= 0 && x <= 256 - width && y <= 224 - height) sheet.Draw(slot, x, y, pose, palette, flipX, flipY);
+        else sheet.DrawClipped(slot, x, y, pose, palette & 7, flipX, flipY);
+        return true;
+    }
+
     internal int ReserveBlock(int count)
     {
         if (count <= 0 || count > capacity - used) return -1;

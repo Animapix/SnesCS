@@ -1,3 +1,6 @@
+-- Work RAM holds any value at power on: success counts once the game writes $AA to $7F:0000.
+local marked = false
+emu.addMemoryCallback(function(address, value) if value == 0xaa then marked = true end end, emu.callbackType.write, 0x7f0000)
 local function word(address, memory)
     return emu.read(address*2, memory) + 256*emu.read(address*2+1, memory)
 end
@@ -5,7 +8,7 @@ end
 local frames = 0
 emu.addEventCallback(function()
     frames = frames + 1
-    if emu.read(0x10000, emu.memType.snesWorkRam) == 0xaa then
+    if marked then
         local vram, cgram = emu.memType.snesVideoRam, emu.memType.snesCgRam
         local a, b = word(0x4000,vram), word(0x4001,vram)
         local ok = (a >> 10) == 1 and (b >> 10) == 3

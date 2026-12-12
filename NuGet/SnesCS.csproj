@@ -2,8 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>SnesCS</PackageId>
-    <Version>0.5.6</Version>
-    <PackageReleaseNotes>Graphics.LoadPoseBlock and PoseSheet.Draw load and draw an animated sprite in one call each. SetCamera on a streamed background handles large moves by itself, with no lost frame. UniformActiveArea has a grid mode that skips queries while the window edges stay in the same cells. Full list: https://github.com/Animapix/SnesCS/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <Version>0.5.7</Version>
+    <PackageReleaseNotes>Graphics.LoadPoses and SpriteRange.TryDraw load and draw poses of several sprites with no transfer while playing. CollisionGrid adds FindFloor, MoveDown, DropThroughTop and MoveUp for platform games. AnimationTransition plays frames forward and back, such as a door. Grid-mode UniformActiveArea does less work on small scrolls. Full list: https://github.com/Animapix/SnesCS/blob/main/CHANGELOG.md</PackageReleaseNotes>
     <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/Animapix/SnesCS</RepositoryUrl>
     <Authors>Animapix</Authors>

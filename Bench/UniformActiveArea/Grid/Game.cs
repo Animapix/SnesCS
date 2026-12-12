@@ -16,6 +16,10 @@ using SuperNes;
 //   41/42  walkers, horizontal steps while they walk            43/44  diagonal scroll while they walk
 //   45/46  jumps with overlap while they walk                   47/48  jumps between disjoint windows
 //   49/50  camera still while they walk, some of them to another column, one removed then added again
+// Columns: the same walkers in a second area, registered by columns of 32 pixels and their exact height: the
+// envelope is 47 x 16 pixels, and a bob moves the object. Same window as the walkers.
+//   51/52  horizontal steps of 1 to 4 pixels while they walk    53/54  diagonal scroll while they walk
+//   55/56  camera still while they walk
 // Every query is then checked, outside the timed spans, against a test of every envelope (visible and exited
 // IDs, no duplicates) and, built with GRID, against an exact area given the rounded positions.
 // $7F:2000 = number of checked queries, $7F:2002 = number of failures, $7F:2004 = first failing query,
@@ -31,13 +35,17 @@ static class Game
     // The exact computation over the same rectangles.
     static readonly UniformActiveArea exactCoins = new UniformActiveArea(Fixed, Size, Size);
     static readonly UniformActiveArea exactWalkers = new UniformActiveArea(WalkerCount, EnvelopeWidth, EnvelopeHeight);
+    static readonly UniformActiveArea columns = new UniformActiveArea(WalkerCount, EnvelopeWidth, Size, Column, 1);
+    static readonly UniformActiveArea exactColumns = new UniformActiveArea(WalkerCount, EnvelopeWidth, Size);
 #else
+    static readonly UniformActiveArea columns = new UniformActiveArea(WalkerCount, EnvelopeWidth, Size);
     static readonly UniformActiveArea coins = new UniformActiveArea(Fixed, Size, Size);
     static readonly UniformActiveArea walkers = new UniformActiveArea(WalkerCount, EnvelopeWidth, EnvelopeHeight);
 #endif
     // Corners of the rectangles each area tests: coins on the grid, walkers rounded to their cell.
     static readonly int[] coinX = new int[Fixed], coinY = new int[Fixed], coinOn = new int[Fixed], coinWas = new int[Fixed];
     static readonly int[] cellX = new int[WalkerCount], cellY = new int[WalkerCount], walkerOn = new int[WalkerCount], walkerWas = new int[WalkerCount];
+    static readonly int[] walkerY = new int[WalkerCount], columnWas = new int[WalkerCount];
     static readonly int[] seen = new int[Fixed], left = new int[Fixed];
     static int queries, failures, stamp, sum, time;
 
@@ -75,11 +83,15 @@ static class Game
             int y = 64 + 48 * (i % 6) + ((time + i) >> 2 & 7);
             cellX[i] = x & -Column;
             cellY[i] = y & -Row;
+            walkerY[i] = y;
 #if GRID
             walkers.Set(i, x, y);
             exactWalkers.Set(i, cellX[i], cellY[i]);
+            columns.Set(i, x, y);
+            exactColumns.Set(i, cellX[i], y);
 #else
             walkers.Set(i, cellX[i], cellY[i]);
+            columns.Set(i, cellX[i], y);
 #endif
         }
     }
@@ -139,14 +151,25 @@ static class Game
         for (int i = 0; i < 20; i++) { Walk(); Walkers(47, 500, 40); Walk(); Walkers(47, 1500, 600); }
         for (int i = 0; i < 300; i++)
         {
-            if (i == 100) { walkerOn[3] = 0; walkers.Remove(3); }
+            if (i == 100) { walkerOn[3] = 0; walkers.Remove(3); columns.Remove(3); }
             if (i == 160) walkerOn[3] = 1;
 #if GRID
-            if (i == 100) exactWalkers.Remove(3);
+            if (i == 100) { exactWalkers.Remove(3); exactColumns.Remove(3); }
 #endif
             Walk();
             Walkers(49, 700, 60);
         }
+
+        Columns(0, 500, 40);
+        for (int pass = 0; pass < 2; pass++)
+        {
+            int x = 500;
+            while (x < 900) { Walk(); x += 1 + (step++ & 3); Columns(51, x, 40); }
+            while (x > 500) { Walk(); x -= 1 + (step++ & 3); Columns(51, x, 40); }
+        }
+        for (int i = 1; i <= 100; i++) { Walk(); Columns(53, 500 + 2 * i, i); }
+        for (int i = 99; i >= 0; i--) { Walk(); Columns(53, 500 + 2 * i, i); }
+        for (int i = 0; i < 300; i++) { Walk(); Columns(55, 700, 60); }
 
         Bus.Write16(0x7f2000, queries);
         Bus.Write16(0x7f2002, failures);
@@ -185,6 +208,23 @@ static class Game
         Same(walkers, exactWalkers);
 #endif
         Check(walkers, WalkerCount, cellX, cellY, walkerOn, walkerWas, EnvelopeWidth, EnvelopeHeight,
+            x - Margin, y - Margin, Width + 2 * Margin, Height + 2 * Margin);
+    }
+
+    static void Columns(int scenario, int x, int y)
+    {
+        Bus.Write8(0x7f2011, scenario);
+        Mark(scenario);
+        columns.SetActiveArea(x - Margin, y - Margin, Width + 2 * Margin, Height + 2 * Margin);
+        Mark(scenario + 1);
+        Mark(15);
+        Read(columns);
+        Mark(16);
+#if GRID
+        exactColumns.SetActiveArea(x - Margin, y - Margin, Width + 2 * Margin, Height + 2 * Margin);
+        Same(columns, exactColumns);
+#endif
+        Check(columns, WalkerCount, cellX, walkerY, walkerOn, columnWas, EnvelopeWidth, Size,
             x - Margin, y - Margin, Width + 2 * Margin, Height + 2 * Margin);
     }
 

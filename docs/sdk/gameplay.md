@@ -140,6 +140,58 @@ The duration also depends on the angle, the cell size and the position of the en
 
 On this LDtk grid, a loop of twelve horizontal 16-pixel shots without a hit took 5.61 ms, that is 28% of the 20 ms budget at 50 frames per second. This measurement includes the coordinate calculations and the collision queries. Rendering and audio are excluded.
 
+#### Platform queries
+
+These four queries name what a platform game asks. They run on `MoveX`, `MoveY` and `MoveYOneWay` and keep their fast paths. Call them on the grid of solid cells and pass the grid of one-way platforms, or nothing when the level has none.
+
+| Call | Result |
+|---|---|
+| `FindFloor(x, y, width, height, maxDistance, platforms = null, ignoreTop = -1)` | Distance from the feet down to the first floor, a solid cell or a platform top: 0 when the hitbox stands on it, -1 when no floor is within `maxDistance` pixels. |
+| `MoveDown(x, y, width, height, dy, platforms = null, ignoreTop = -1)` | Allowed fall, as far as `dy`. Solid cells and platform tops stop it, except the top at `ignoreTop`. A platform below the ignored one still stops it in the same move. A negative `dy` comes back unchanged. |
+| `DropThroughTop(x, y, width, height, platforms)` | World Y of the platform top the hitbox stands on, to pass as `ignoreTop`, or -1 when its feet are on no platform or a solid cell also holds them. |
+| `MoveUp(x, y, width, height, dy, cornerTolerance = 0)` | Allowed rise, as far as `dy` (negative). With a tolerance, a head that catches the corner of a ceiling by at most that many pixels slips sideways when the side is free and the rise goes further there. `CornerShift` then gives the shift to add to `x`, 0 otherwise. A positive `dy` comes back unchanged. |
+
+Before, with `MoveY` and `MoveYOneWay`:
+
+```csharp
+if (vy > 0)
+{
+    int fall = walls.MoveY(x, y, 12, 24, vy);
+    int top = platforms.MoveYOneWay(x, y, 12, 24, fall, ignoreTop);
+    if (top < fall) fall = top;
+    y += fall;
+}
+bool onGround = walls.MoveY(x, y, 12, 24, 1) == 0 || platforms.MoveYOneWay(x, y, 12, 24, 1, ignoreTop) == 0;
+if (onGround && down && walls.MoveY(x, y, 12, 24, 1) != 0) ignoreTop = y + 24;
+```
+
+After:
+
+```csharp
+if (vy > 0) y += walls.MoveDown(x, y, 12, 24, vy, platforms, ignoreTop);
+if (vy < 0)
+{
+    y += walls.MoveUp(x, y, 12, 24, vy, cornerTolerance: 4);
+    x += walls.CornerShift;
+}
+bool onGround = walls.FindFloor(x, y, 12, 24, 0, platforms, ignoreTop) == 0;
+if (onGround && down) ignoreTop = walls.DropThroughTop(x, y, 12, 24, platforms);
+// Once the feet are below the platform, the game sets ignoreTop back to -1.
+if (ignoreTop >= 0 && y + 24 > ignoreTop) ignoreTop = -1;
+```
+
+`MoveUp` tries at most two shifts: within a cell, only the shift that brings the left edge to the next cell line on the right, and the one that brings the right edge to the previous line on the left, change the cells under the head. The smaller one goes first, the right one on a tie, and each one must pass `MoveX`, so a wall stops it. The tolerance stays below one cell. These queries do not move the hitbox and keep no state, except `CornerShift`, which takes 4 bytes per grid. They are not a character controller: speeds, jumps, gravity and the input stay in the game.
+
+The [test](../../Tests/Gameplay/PlatformQueries.cs.txt) plays scripted falls, landings, drops and jumps into ceiling corners with a hitbox of 12 × 24 on cells of 8 pixels. The same game written with `MoveY`, `MoveYOneWay` and a loop over every shift by hand reaches the same position on every frame. Collision step per frame, in Mesen PAL, over 370 frames:
+
+| Steps | By hand: average | Maximum | Queries: average | Maximum |
+|---|---:|---:|---:|---:|
+| Falls, landings, drops (210) | 0.73 ms | 1.82 ms | 0.78 ms | 1.93 ms |
+| Jumps into corners, tolerance 4 (120) | 0.92 ms | 7.55 ms | 0.86 ms | 2.32 ms |
+| Jumps, no tolerance (40) | 0.88 ms | 2.22 ms | 0.96 ms | 2.32 ms |
+
+Each query adds about 0.05 to 0.09 ms of call to the `MoveY` and `MoveYOneWay` calls it makes. The corner test costs less than the loop over each pixel: the worst step, a head 4 pixels under a block with a wall on the other side, drops from 7.55 to 2.32 ms. A game that does not call them builds the same code, with 4 more bytes in each `CollisionGrid` object. [Test](../../Tests/Sections/platform-queries.ps1)
+
 ### Slopes
 
 `MoveYSlopes` puts the feet of a hitbox on floors described by height profiles: 45° or gentler slopes, hills, ramps over several cells. Use a dedicated grid for the floors, slopes and flat ground together, and keep walls and ceilings in a solid grid.
@@ -245,12 +297,14 @@ When the objects sit on a grid, a scroll of a few pixels often changes nothing: 
 
 - `new UniformActiveArea(capacity, width, height, cellWidth, cellHeight)`: cells of `cellWidth` × `cellHeight` pixels, each a power of two from 1 to 16,384 (another value is rounded down to one).
 - `Set(id, x, y)` rounds the position down to the corner of its cell, and the object covers `width` × `height` pixels from that corner. `Set` with another position in the same cell changes nothing.
-- `SetActiveArea` gives the same active and exited IDs as an exact area given the rounded corners, with the same edges: an object that only touches the window is outside. While the window keeps its size, nothing changed and each edge stays in the cell it was in at the latest computed query, the call returns with the same active IDs and no exited ID. `Set` in another cell, `Remove` and a new size are taken into account at the next query, even when the camera does not move. The order of the IDs is not specified, as before.
+- `SetActiveArea` gives the same active and exited IDs as an exact area given the rounded corners, with the same edges: an object that only touches the window is outside. `Set` in another cell, `Remove` and a new size are taken into account at the next query, even when the camera does not move. The order of the IDs is not specified, as before.
+- While the window keeps its size, an axis on which each edge stays in the cell it was in at the latest computed query needs no work: the edges cross no object. When both axes are in that case, the query only tests the objects moved to another cell or removed since the previous query, and returns at once when there are none. Otherwise only the axes on which an edge changed cell move their cursors.
 
 Two uses:
 
 - Objects fixed on a grid, such as coins or blocks of 16 × 16 pixels on a grid of 16: `new UniformActiveArea(count, 16, 16, 16, 16)`. Their positions are already corners of cells: the selection is exactly the one of their rectangles.
 - Objects that move, registered by the cell they stand in: an envelope covers the object anywhere in its cell, that is the cell size plus the object size minus one. For enemies of 16 × 16 pixels in columns of 32 pixels and rows of 16: `new UniformActiveArea(count, 32 + 16 - 1, 16 + 16 - 1, 32, 16)`. The game calls `Set` with the real position at every frame; the area only works when an enemy enters another cell. An enemy is active while its envelope meets the window, so a little before it is visible. For a larger margin, widen the window: `SetActiveArea(cameraX - 16, cameraY - 16, 256 + 32, 224 + 32)`.
+- Enemies tracked by columns with their exact height: a cell height of 1 keeps the vertical position exact. For enemies of 16 × 16 pixels in columns of 32 pixels: `new UniformActiveArea(count, 32 + 16 - 1, 16, 32, 1)`. A horizontal scroll that keeps the columns of the edges then only tests the enemies that moved.
 
 Before, a game had to round the positions itself, and every query computed the selection again:
 
@@ -270,24 +324,29 @@ enemies.Set(id, x, y);
 enemies.SetActiveArea(cameraX - 16, cameraY - 16, 288, 256);
 ```
 
-A query that does compute the selection then finds the cells of the new edges, about 65 µs per axis on which the window moved. Grid mode therefore suits scrolls of a few pixels per frame. A game that jumps at every query pays that cost without the gain.
+A query whose window edges change cell then finds the new cells of the edges on that axis. Grid mode therefore suits scrolls of a few pixels per frame. A game that jumps at every query pays that cost without the gain.
 
-`Bench\UniformActiveArea\UniformActiveArea.ps1 -Game Grid` measures it in Mesen PAL with `Grid/Game.cs`: 41 coins of 16 × 16 pixels on a grid of 16 with a window of 256 × 224 pixels, then 12 walkers of 16 × 16 pixels that pace and bob, registered by cells of 32 × 16 pixels, with a margin of 16 pixels. The exact build is the same game with exact areas and positions rounded by the game, built with the 0.5.5 SDK. Each query of both builds is checked against a test of every rectangle, and each grid query against an exact area: 2,654 queries, no difference. SetActiveArea alone, average / 95th percentile / maximum:
+`Bench\UniformActiveArea\UniformActiveArea.ps1 -Game Grid -Reference <checkout of 0.5.6>` measures it in Mesen PAL with `Grid/Game.cs`: 41 coins of 16 × 16 pixels on a grid of 16 with a window of 256 × 224 pixels, then 12 walkers of 16 × 16 pixels that pace and bob, registered by cells of 32 × 16 pixels, then the same walkers by columns of 32 pixels with their exact height, with a margin of 16 pixels. The exact build is the same game with exact areas and positions rounded by the game. Each query of every build is checked against a test of every rectangle, and each grid query against an exact area: 3,795 queries, no difference. SetActiveArea alone, average / 95th percentile / maximum, for the exact build, grid mode in 0.5.6 and grid mode in 0.5.7:
 
-| Case | Queries | Exact | Grid | Queries that return at once |
+| Case | Queries | Exact | Grid 0.5.6 | Grid 0.5.7 |
 |---|---:|---:|---:|---:|
-| Coins, steps of 1 to 4 pixels on X | 480 | 0.36 / 0.46 / 2.00 ms | 0.22 / 0.55 / 2.16 ms | 77 % |
-| Coins, steps of 1 to 4 pixels on Y | 576 | 0.37 / 0.49 / 2.09 ms | 0.23 / 0.61 / 2.25 ms | 78 % |
-| Coins, diagonal of 2 and 1 pixels | 200 | 0.50 / 0.62 / 1.29 ms | 0.35 / 0.78 / 1.44 ms | 63 % |
-| Coins, edges before, on and after the grid lines | 60 | 0.61 / 0.77 / 1.29 ms | 0.78 / 0.94 / 1.44 ms | 0 % |
-| Coins, jumps with overlap | 40 | 2.07 / 2.11 / 2.39 ms | 2.23 / 2.27 / 2.54 ms | 0 % |
-| Coins, jumps between disjoint windows | 40 | 2.20 / 2.27 / 2.27 ms | 2.36 / 2.43 / 2.43 ms | 0 % |
-| Walkers, steps of 1 to 4 pixels | 640 | 0.39 / 0.48 / 0.59 ms | 0.30 / 0.54 / 0.65 ms | 57 % |
-| Walkers, diagonal | 200 | 0.50 / 0.61 / 0.64 ms | 0.38 / 0.74 / 0.78 ms | 56 % |
-| Walkers, jumps with overlap | 40 | 0.87 / 0.96 / 0.99 ms | 1.01 / 1.08 / 1.10 ms | 0 % |
-| Walkers, camera still, some change cell | 300 | 0.19 / 0.32 / 1.34 ms | 0.19 / 0.32 / 1.46 ms | (same window) |
+| Coins, steps of 1 to 4 pixels on X | 480 | 0.36 / 0.46 / 2.00 ms | 0.22 / 0.55 / 2.16 ms | 0.22 / 0.53 / 2.16 ms |
+| Coins, steps of 1 to 4 pixels on Y | 576 | 0.37 / 0.49 / 2.09 ms | 0.23 / 0.61 / 2.25 ms | 0.22 / 0.56 / 2.24 ms |
+| Coins, diagonal of 2 and 1 pixels | 200 | 0.50 / 0.62 / 1.29 ms | 0.35 / 0.78 / 1.44 ms | 0.29 / 0.58 / 1.25 ms |
+| Coins, edges before, on and after the grid lines | 60 | 0.61 / 0.77 / 1.28 ms | 0.78 / 0.94 / 1.45 ms | 0.71 / 0.88 / 1.44 ms |
+| Coins, jumps with overlap | 40 | 2.07 / 2.11 / 2.39 ms | 2.23 / 2.27 / 2.54 ms | 2.22 / 2.27 / 2.53 ms |
+| Coins, jumps between disjoint windows | 40 | 2.20 / 2.27 / 2.27 ms | 2.35 / 2.42 / 2.42 ms | 2.35 / 2.41 / 2.41 ms |
+| Coins, camera still, some removed or moved | 35 | 0.27 / 0.31 / 0.32 ms | 0.27 / 0.32 / 0.32 ms | 0.24 / 0.28 / 0.28 ms |
+| Walkers, steps of 1 to 4 pixels | 640 | 0.39 / 0.48 / 0.59 ms | 0.30 / 0.54 / 0.65 ms | 0.25 / 0.52 / 0.67 ms |
+| Walkers, diagonal | 200 | 0.50 / 0.61 / 0.65 ms | 0.38 / 0.74 / 0.79 ms | 0.28 / 0.61 / 0.80 ms |
+| Walkers, jumps with overlap | 40 | 0.87 / 0.96 / 0.99 ms | 1.01 / 1.09 / 1.10 ms | 1.02 / 1.13 / 1.14 ms |
+| Walkers, jumps between disjoint windows | 40 | 1.23 / 1.28 / 1.30 ms | 1.38 / 1.42 / 1.42 ms | 1.38 / 1.43 / 1.44 ms |
+| Walkers, camera still, some change cell | 300 | 0.19 / 0.32 / 1.34 ms | 0.19 / 0.32 / 1.46 ms | 0.18 / 0.28 / 1.49 ms |
+| Columns, steps of 1 to 4 pixels | 640 | 0.58 / 0.65 / 0.73 ms | 0.64 / 0.71 / 0.79 ms | 0.47 / 0.71 / 0.82 ms |
+| Columns, diagonal | 200 | 0.70 / 0.78 / 0.86 ms | 0.81 / 0.90 / 0.97 ms | 0.69 / 0.88 / 0.96 ms |
+| Columns, camera still | 300 | 0.45 / 0.52 / 1.19 ms | 0.46 / 0.52 / 1.31 ms | 0.42 / 0.48 / 1.36 ms |
 
-A query that returns at once costs 0.13 ms, the call included, against 0.36 to 0.50 ms for a scroll in the exact build. The maximum of each case is its first query, which arrives from the end of the previous case. The 95th percentile and the maximum are higher in grid mode, because a query that crosses a grid line also finds the new zone. Reading the visible and exited IDs costs the same in both builds, from 0.31 ms (walkers) to 1.34 ms (14 coins after a jump) per query. Grid mode adds about 600 bytes of code, only to a game that creates an area in grid mode. The compiler then tests the grid flag in `Set` and `SetActiveArea`, which costs the exact areas of that game about 30 µs per query that computes the selection (measured with `Jump/Game.cs`). A game without an area in grid mode builds the same code as before. Each area takes 28 more bytes of RAM. [Example](../../Examples/GridObjects) · [Test](../../Tests/Sections/gameplay.ps1)
+The maximum of each case is its first query, which arrives from the end of the previous case. The 95th percentile of a scroll stays higher in grid mode than in the exact build, by 0.04 to 0.07 ms: a query whose edges change cell also finds the new cells. Columns with the exact height move at almost every frame, because the walkers bob: in 0.5.6 every query of that case computed the selection again, and now a horizontal scroll that keeps the columns only tests the moved walkers. Reading the visible and exited IDs after the query costs the same in all builds, from 0.31 to 0.37 ms for walkers and columns, 0.54 to 0.79 ms for coins after a scroll and 1.34 ms after a jump, on average. Grid mode adds about 730 bytes of code, only to a game that creates an area in grid mode, and each area takes 28 more bytes of RAM. In such a game, the exact areas take the same path: `Jump/Game.cs` with an area in grid mode added runs 0.40 ms per scroll step, against 0.42 ms in 0.5.6 and 0.39 ms without an area in grid mode. A game without an area in grid mode builds the same code as before. [Example](../../Examples/GridObjects) · [Test](../../Tests/Sections/gameplay.ps1)
 
 ## GameRandom
 

@@ -25,7 +25,9 @@ Copy-Item "$tests/Gameplay/uniform-grid.lua" .
 foreach ($code in '', 'MultiBank') {
     & $dotnet build SnesGame.csproj -p:DefineConstants=GRID "-p:SnesCode=$code" -nodeReuse:false --nologo
     if ($LASTEXITCODE) { throw "Grid UniformActiveArea build failed ($code)" }
-    Test-Rom 'uniform-grid.lua'
+    # 3,795 checked queries take longer than the usual timeout when many sections run at once.
+    $p = Start-Process -FilePath $Mesen -WorkingDirectory $project -WindowStyle Hidden -Wait -PassThru -ArgumentList '--testRunner --timeout=60 bin/Debug/net10.0/SnesGame.sfc uniform-grid.lua'
+    if ($p.ExitCode -ne 0) { throw "Mesen: code $($p.ExitCode) (uniform-grid.lua, $code)" }
 }
 Remove-Item -LiteralPath uniform-grid.lua
 [IO.File]::WriteAllText("$project\Game.cs", [IO.File]::ReadAllText("$tests\Gameplay\GameRandom.cs.txt"))
