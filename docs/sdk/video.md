@@ -103,6 +103,57 @@ The last optional parameter of `Once` accepts an instance of a class derived fro
 
 The clip loads no image and reserves no OAM slot. The chosen indices must match frames present in the sheet.
 
+#### Transitions that go back
+
+`new AnimationTransition(firstFrame, frameCount, forwardUnitsPerFrame, backwardUnitsPerFrame)` plays the same frames toward the last pose or back toward the first, and stops at the end it reaches, such as a door that opens and closes or a plant that comes out of a pipe and goes back. It starts stopped on the first pose.
+
+- `PlayForward()` plays toward the last pose at the forward speed, `PlayBackward()` toward the first at the backward speed. Calling one of them again while it already plays that way keeps its progress, so the game can call it at every frame while its condition holds.
+- A change of direction starts from the pose on screen, which lasts the full duration of the new speed. A door that closes from its third pose does not jump to the first one.
+- `PlayForward(unitsPerFrame)` and `PlayBackward(unitsPerFrame)` give another speed for this playback, such as a faster retreat when the player is hit. In the same direction, the new speed applies at once.
+- `Advance()` and `Advance(units)` work as for `AnimationClip` and return `Frame`. The transition stops as soon as it shows the pose of the end it plays toward.
+- `IsAtStart` and `IsAtEnd` tell whether it rests on one end, `IsPlaying` whether it moves. `Reset()` stops it on the first pose.
+
+Before, with a pose, a timer and a direction written by hand:
+
+```csharp
+static int doorFrame, doorTimer, doorDirection;
+
+int wanted = playerNear ? 1 : -1;
+if (wanted != doorDirection && doorFrame != (wanted > 0 ? 4 : 0))
+{
+    doorDirection = wanted;
+    doorTimer = wanted > 0 ? 6 : 3;
+}
+if (doorDirection != 0 && --doorTimer == 0)
+{
+    doorFrame += doorDirection;
+    if (doorFrame == 0 || doorFrame == 4) doorDirection = 0;
+    else doorTimer = doorDirection > 0 ? 6 : 3;
+}
+door.Draw(4, 120, 96, doorFrame);
+```
+
+After:
+
+```csharp
+static readonly AnimationTransition doorMotion = new AnimationTransition(0, 5, 6, 3);
+
+if (playerNear) doorMotion.PlayForward(); else doorMotion.PlayBackward();
+if (playerHit) doorMotion.PlayBackward(1);
+door.Draw(4, 120, 96, doorMotion.Advance());
+bool open = doorMotion.IsAtEnd;
+```
+
+The [test](../../Tests/Graphics/AnimationTransition.cs.txt) checks the poses of a door of five poses that opens, closes, turns back in the middle of a pose and retreats faster on an event, then runs 16 doors for 200 frames next to the same logic written by hand, with the same pose at every frame. Per frame in Mesen PAL, loop included, average / 95th percentile / maximum:
+
+| 16 doors | Average | P95 | Maximum |
+|---|---:|---:|---:|
+| `AnimationTransition`, `PlayForward` or `PlayBackward`, then `Advance` | 3.63 ms | 3.79 ms | 4.76 ms |
+| The same logic written by hand | 3.74 ms | 4.23 ms | 6.72 ms |
+| `AnimationClip.Advance` only, a loop without direction | 2.11 ms | 3.89 ms | 3.95 ms |
+
+Each transition holds eight fields of 4 bytes. `AnimationClip` does not change. [Test](../../Tests/Sections/animation-transition.ps1)
+
 ### Metasprites
 
 `new Metasprite(width, height, large, layout)` copies the layout of 1 to 128 pieces and computes its bounds at load time. All pieces use the same hardware size. Give the dimensions in pixels of the size selected by `large` in the active OBJ pair.

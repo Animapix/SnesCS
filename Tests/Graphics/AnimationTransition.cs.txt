@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: MPL-2.0
+using SuperNes;
+
+// AnimationTransition: a door of 5 poses (frames 10 to 14), 6 ticks per pose forward, 3 backward. Scripted checks of
+// the poses, the turns from the pose on screen, a faster retreat, progress by units and a single pose; then 200 frames
+// that advance 16 transitions, 16 AnimationClip loops and 16 transitions written by hand, timed by marks 1 to 4 at
+// $7F:2010 for animation-transition.lua. $7F:0000 = $AA when every check passed, $7F:0001 = the first failing check.
+static class Game
+{
+    const int Count = 16;
+    static readonly AnimationTransition[] doors = new AnimationTransition[Count];
+    static readonly AnimationClip[] clips = new AnimationClip[Count];
+    static readonly int[] frame = new int[Count], timer = new int[Count], direction = new int[Count];
+    static int failure;
+
+    static void Check(int id, bool ok)
+    {
+        if (!ok && failure == 0) failure = id;
+    }
+
+    static int Run(AnimationTransition door, int ticks)
+    {
+        for (int i = 0; i < ticks; i++) door.Advance();
+        return door.Frame;
+    }
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Bus.Write8(0x7f0001, 0);
+        var door = new AnimationTransition(10, 5, 6, 3);
+        Check(1, door.Frame == 10 && door.IsAtStart && !door.IsAtEnd && !door.IsPlaying);
+        door.PlayForward();
+        Check(2, door.IsPlaying && !door.IsAtStart && Run(door, 5) == 10 && Run(door, 1) == 11);
+        Check(3, Run(door, 17) == 13 && Run(door, 1) == 14 && door.IsAtEnd && !door.IsPlaying);
+        door.PlayForward();
+        Check(4, !door.IsPlaying && Run(door, 50) == 14);
+        // Backward at 3 ticks per pose, then a turn in the middle of pose 13: it stays 6 ticks, from zero.
+        door.PlayBackward();
+        Check(5, !door.IsAtEnd && Run(door, 3) == 13 && door.Advance(2) == 13);
+        door.PlayForward();
+        Check(6, door.Advance(5) == 13 && door.Advance(1) == 14 && door.IsAtEnd);
+        // A faster retreat on an event: 1 tick per pose at once, even in the middle of a pose.
+        door.PlayBackward();
+        Check(7, door.Advance() == 14);
+        door.PlayBackward(1);
+        Check(8, door.Advance() == 13 && door.Advance() == 12 && door.Advance(10) == 10 && door.IsAtStart && !door.IsPlaying);
+        // Calling PlayForward at every frame keeps the progress; units cross several poses and stop at the end.
+        for (int i = 0; i < 6; i++) { door.PlayForward(); door.Advance(); }
+        Check(9, door.Frame == 11);
+        Check(10, door.Advance(7) == 12 && door.Advance(5) == 13 && door.Advance(100) == 14 && !door.IsPlaying);
+        Check(11, door.Advance(0) == 14 && door.Advance(-5) == 14);
+        door.PlayBackward(2);
+        Check(12, door.Advance(3) == 13 && door.Advance(1) == 12);
+        door.Reset();
+        Check(13, door.Frame == 10 && door.IsAtStart && !door.IsPlaying);
+        var still = new AnimationTransition(3, 0, 0, -2);
+        still.PlayForward();
+        Check(14, still.Frame == 3 && still.IsAtStart && still.IsAtEnd && !still.IsPlaying && still.Advance(9) == 3);
+        still.PlayBackward();
+        Check(15, !still.IsPlaying);
+
+        for (int i = 0; i < Count; i++)
+        {
+            doors[i] = new AnimationTransition(0, 5, 6, 3);
+            clips[i] = new AnimationClip(0, 5, 6);
+        }
+        int sum = 0;
+        for (int f = 0; f < 200; f++)
+        {
+            SnesConsole.WaitForFrame();
+            Bus.Write8(0x7f2010, 1);
+            for (int i = 0; i < Count; i++)
+            {
+                var d = doors[i];
+                if (((f + i) & 32) == 0) d.PlayForward(); else d.PlayBackward();
+                sum += d.Advance();
+            }
+            Bus.Write8(0x7f2010, 2);
+            for (int i = 0; i < Count; i++) sum += clips[i].Advance();
+            Bus.Write8(0x7f2010, 3);
+            for (int i = 0; i < Count; i++)
+            {
+                // The same transition by hand: a pose, a timer and a direction per door.
+                int wanted = ((f + i) & 32) == 0 ? 1 : -1;
+                if (wanted != direction[i] && frame[i] != (wanted > 0 ? 4 : 0))
+                {
+                    direction[i] = wanted;
+                    timer[i] = wanted > 0 ? 6 : 3;
+                }
+                if (direction[i] != 0 && --timer[i] == 0)
+                {
+                    frame[i] += direction[i];
+                    if (frame[i] == 0 || frame[i] == 4) direction[i] = 0;
+                    else timer[i] = direction[i] > 0 ? 6 : 3;
+                }
+                sum += frame[i];
+            }
+            Bus.Write8(0x7f2010, 4);
+            for (int i = 0; i < Count; i++) Check(20, frame[i] == doors[i].Frame);
+        }
+        Bus.Write16(0x7f2008, sum);
+        Bus.Write8(0x7f0001, failure);
+        Bus.Write8(0x7f0000, failure == 0 ? 0xaa : 0);
+        Bus.Write8(0x7f2010, 99);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}
