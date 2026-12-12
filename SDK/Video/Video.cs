@@ -29,7 +29,11 @@ public static class Video
     // forces blank, then puts this value back (Compiler/Translation/SdkFastPaths/Translator.Tilemap.cs).
     internal static int display;
     // 1 when that reload ended after vertical blank: the next WaitForFrame writes display back to INIDISP.
+    // No C# code writes it: reload_show in Native/display-reload.asm sets it to 1, and the WaitForFrame code that
+    // Compiler/Program.cs emits restores INIDISP and clears it. Hence CS0649 is disabled for this field only.
+#pragma warning disable CS0649
     internal static int pendingDisplay;
+#pragma warning restore CS0649
     /// <summary>Sets the horizontal and vertical scroll offsets of background layer BG1 in pixels.</summary>
     /// <param name="x">Horizontal scroll offset of BG1 in pixels.</param>
     /// <param name="y">Vertical scroll offset of BG1 in pixels.</param>
