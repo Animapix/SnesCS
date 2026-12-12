@@ -1,3 +1,6 @@
+-- Work RAM holds any value at power on: success counts once the game writes $AA to $7F:0000.
+local marked = false
+emu.addMemoryCallback(function(address, value) if value == 0xaa then marked = true end end, emu.callbackType.write, 0x7f0000)
 -- SpriteBatch stress: times Game.Stress of Tests/Graphics/SpriteBatch.cs.txt, which changes all 20 slots
 -- of a batch each frame (ten writes, ten hides) and applies them with a moving camera, and
 -- Game.StressReference, which does the same with individual calls.
@@ -46,6 +49,6 @@ emu.addMemoryCallback(function() report() end, emu.callbackType.exec, reference,
 local frames = 0
 emu.addEventCallback(function()
   frames = frames + 1
-  if emu.read(0x10000, emu.memType.snesWorkRam) == 0xaa then report() emu.stop(0)
+  if marked then report() emu.stop(0)
   elseif frames > 600 then print("error: the test game did not finish") emu.stop(1) end
 end, emu.eventType.endFrame)
