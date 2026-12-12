@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: MPL-2.0
+using SuperNes;
+
+// Graphics.LoadPoses in fragmented OBJ memory, and SpriteRange.TryDraw with poses at the edges of the screen, a range
+// too small and a pose replaced by a single sprite. Checked by composed-sprites.lua.
+// $7F:2000 frame, $7F:2002 results of the loads, $7F:2004 results of the draws of the small range.
+static class Game
+{
+    [PoseSheet("Resources/robot.png", 48, 32, SpriteSize = 16)]
+    static int Robot() => 0;
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Ppu.SetSpriteSizes(SpriteSizePair.Size8x8And16x16);
+        var coins = Graphics.LoadSheet("Resources/coin.png", 16);
+        // Fragments OBJ memory: every free tile is taken but twenty blocks of 2 x 2 tiles, 80 tiles in all, in rows 2 to
+        // 11. No area of 96 tiles is left for PoseSheet.Load; LoadPoses needs 18 blocks of 2 x 2.
+        for (int tile = 0; tile < 512; tile++)
+        {
+            int row = tile >> 4, column = tile & 15;
+            if (row >= 2 && row < 12 && (column & 3) < 2) continue;
+            Graphics.ReserveSpriteTiles(1, 1, tile);
+        }
+        var whole = PoseSheet.Load(Robot());
+        var robot = Graphics.LoadPoses("Resources/robot.png", 48, 32, 16);
+        Bus.Write8(0x7f2002, (whole == null ? 1 : 0) | (robot == null ? 0 : 2) | (coins == null ? 0 : 4));
+        if (robot == null || coins == null) return;
+        var sprites = new SpriteRange(0, 24);
+        var small = new SpriteRange(40, 8);
+        Video.SetBrightness(15);
+
+        for (int frame = 0; ; frame++)
+        {
+            SnesConsole.WaitForFrame();
+            sprites.BeginFrame();
+            int pose = frame / 4 % 3;
+            bool flip = frame / 32 % 2 == 1;
+            // Slots 0 to 5: whole on screen, then from frame 150 a single coin, the five slots after it hidden.
+            if (frame < 150) sprites.TryDraw(robot, 100, 96, pose, flipX: flip);
+            else sprites.TryDraw(coins, 100, 96, 0);
+            // Across the left edge and the bottom edge, then across the right edge and the top edge.
+            sprites.TryDraw(robot, -40 + frame % 50, 200, pose, flipX: flip);
+            sprites.TryDraw(robot, 230 - frame % 30, -20, pose, flipX: !flip);
+            // Out of the screen: nothing drawn.
+            sprites.TryDraw(robot, 256, 50, pose);
+            sprites.TryDraw(robot, 50, -32, pose);
+            sprites.EndFrame();
+            // Six free slots after the first pose: the second pose is refused and the coin takes slot 46.
+            small.BeginFrame();
+            int results = small.TryDraw(robot, 100, 20, pose) ? 1 : 0;
+            if (small.TryDraw(robot, 160, 20, pose)) results |= 2;
+            // The coin with sprite palette 7 for this draw only.
+            if (small.TryDraw(coins, 200, 20, 1, 7)) results |= 4;
+            small.EndFrame();
+            Bus.Write8(0x7f2004, results);
+            Bus.Write8(0x7f2000, frame);
+            Bus.Write8(0x7f2001, frame >> 8);
+        }
+    }
+}

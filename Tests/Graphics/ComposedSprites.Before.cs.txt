@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: MPL-2.0
+using SuperNes;
+
+// Examples/ComposedSprites written with the API before Graphics.LoadPoses: a [PoseSheet] method, PoseSheet.Load, sprite
+// slots counted by the game, and the coin pose passed at each draw. The OAM is the same on every frame.
+static class Game
+{
+    const int FlashPalette = 7;
+
+    [PoseSheet("Resources/robot.png", 48, 32, SpriteSize = 16)]
+    static int Robot() => 0;
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Ppu.SetSpriteSizes(SpriteSizePair.Size8x8And16x16);
+        var robot = PoseSheet.Load(Robot());
+        var coins = Graphics.LoadSheet("Resources/coin.png", 16);
+        if (robot == null || coins == null) return;
+        Palette.FillSpritePalette(FlashPalette, 31, 31, 31);
+        Palette.SetColor(0, 4, 6, 12);
+        // Slots 0 to 11 for the two robots, six each; the coins from slot 12.
+        var coinSprites = new SpriteRange(12, 52);
+        Video.SetBrightness(15);
+
+        for (int frame = 0; ; frame++)
+        {
+            SnesConsole.WaitForFrame();
+            Bus.Write8(0x7f2010, 1);
+            bool facesLeft = frame / 80 % 2 == 1;
+            int x = facesLeft ? 180 - frame % 80 * 2 : 20 + frame % 80 * 2;
+            robot.Draw(0, x, 120, frame / 8 % 3, flipX: facesLeft);
+            bool white = frame >= 80 && frame < 140 && (frame & 4) == 0;
+            robot.Draw(6, 150, 40, frame / 16 % 3, palette: white ? FlashPalette : robot.Palette);
+            Bus.Write8(0x7f2010, 2);
+            coinSprites.BeginFrame();
+            for (int coinY = 160; coinY < 208; coinY += 12)
+                for (int coinX = 8; coinX < 248; coinX += 24)
+                    coinSprites.TryDraw(coins, coinX, coinY, 3);
+            coinSprites.EndFrame();
+            Bus.Write8(0x7f2010, 3);
+            Bus.Write8(0x7f2000, frame);
+            Bus.Write8(0x7f2001, frame >> 8);
+        }
+    }
+}

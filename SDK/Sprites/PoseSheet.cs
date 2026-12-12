@@ -42,14 +42,15 @@ public sealed class PoseSheetAttribute(string fileName, int poseWidth, int poseH
     public string? Transitions { get; set; }
 }
 
-/// <summary>Poses of a PNG declared with [PoseSheet], for SpriteBatch or any sprite call. Load keeps every pose in VRAM;
-/// LoadBlock keeps one pose in a shared block and sends only the tiles that change.</summary>
+/// <summary>Poses of a PNG declared with [PoseSheet], or loaded with Graphics.LoadPoses or Graphics.LoadPoseBlock, for
+/// SpriteRange.TryDraw, SpriteBatch or any sprite call. Load and LoadPoses keep every pose in VRAM; LoadBlock keeps one pose
+/// in a shared block and sends only the tiles that change.</summary>
 public sealed class PoseSheet
 {
     readonly int tiles;
     readonly int runs;
-    readonly int poseCount;
-    readonly int spriteCount;
+    internal readonly int poseCount;
+    internal readonly int spriteCount;
     readonly int spriteSize;
     readonly int firstTile;
     int palette;
@@ -65,8 +66,12 @@ public sealed class PoseSheet
     readonly int[] spriteTile;
     readonly int[] poseTile;
     int pose;
+    // For a Graphics.LoadPoses sheet, the OBJ tile of each sprite of each pose, pose after pose, and poseTile holds the
+    // byte offset of each pose in this table. Null for the other sheets.
+    readonly int[]? poseSprites;
+    internal readonly int poseWidth, poseHeight;
 
-    PoseSheet(int descriptor, int firstTile, int palette, bool large, bool shared, int pose)
+    PoseSheet(int descriptor, int firstTile, int palette, bool large, bool shared, int pose, int[]? poseSprites = null)
     {
         tiles = Graphics.ReadInt32(descriptor);
         poseCount = Graphics.ReadInt32(descriptor + 12);
@@ -78,6 +83,9 @@ public sealed class PoseSheet
         this.large = large;
         this.shared = shared;
         this.pose = pose;
+        this.poseSprites = poseSprites;
+        poseWidth = Graphics.ReadInt32(descriptor + 24);
+        poseHeight = Graphics.ReadInt32(descriptor + 28);
         spriteX = new int[spriteCount];
         spriteY = new int[spriteCount];
         mirrorX = new int[spriteCount];
@@ -97,7 +105,7 @@ public sealed class PoseSheet
         poseTile = new int[poseCount];
         for (int i = 0; i < poseCount; i++)
         {
-            poseTile[i] = shared ? firstTile : firstTile + Graphics.ReadInt32(at);
+            poseTile[i] = poseSprites != null ? i * spriteCount * 4 : shared ? firstTile : firstTile + Graphics.ReadInt32(at);
             at += 4;
         }
     }
@@ -118,6 +126,49 @@ public sealed class PoseSheet
         if (palette < 0) return null;
         Video.LoadVram(Graphics.ReadInt32(sheet), first << 4, bytes);
         return new PoseSheet(sheet, first, palette, kind == 2, false, -1);
+    }
+
+    // Graphics.LoadPoses: every pose in VRAM, each sprite in its own block of OBJ tiles, wherever one is free.
+    internal static PoseSheet? LoadCompact(int sheet)
+    {
+        int size = Graphics.ReadInt32(sheet + 20);
+        int kind = Graphics.SpriteSizeKind(size);
+        if (kind == 0) return null;
+        int poses = Graphics.ReadInt32(sheet + 12);
+        int sprites = Graphics.ReadInt32(sheet + 16);
+        int side = size >> 3;
+        var blocks = new int[poses * sprites];
+        for (int i = 0; i < blocks.Length; i++)
+        {
+            blocks[i] = Graphics.ReserveSpriteBlock(side);
+            if (blocks[i] >= 0) continue;
+            // Not enough room: give back the blocks taken so far.
+            for (int k = 0; k < i; k++) SpriteTileMemory.ReleaseBlock(blocks[k], side);
+            return null;
+        }
+        int palette = Graphics.TakeSpritePalette(Graphics.ReadInt32(sheet + 8), Graphics.ReadInt32(sheet + 56) != 0);
+        if (palette < 0)
+        {
+            for (int k = 0; k < blocks.Length; k++) SpriteTileMemory.ReleaseBlock(blocks[k], side);
+            return null;
+        }
+        var poseSheet = new PoseSheet(sheet, blocks[0], palette, kind == 2, false, -1, blocks);
+        // The ROM holds the poses as Load sends them: the sprite of a pose starts at the first tile of the pose plus
+        // spriteTile, and each of its rows of tiles is 16 tiles further.
+        int source = Graphics.ReadInt32(sheet);
+        int poseTable = Graphics.ReadInt32(sheet + 52);
+        int next = 0;
+        for (int p = 0; p < poses; p++)
+        {
+            int poseFirst = Graphics.ReadInt32(poseTable + (p << 2));
+            for (int s = 0; s < sprites; s++)
+            {
+                int from = poseFirst + poseSheet.spriteTile[s], to = blocks[next++];
+                for (int row = 0; row < side; row++)
+                    Video.LoadVram(source + ((from + (row << 4)) << 5), (to + (row << 4)) << 4, side << 5);
+            }
+        }
+        return poseSheet;
     }
 
     /// <summary>Reserves a block of OBJ tiles for one pose at a time, loads that pose and the 16 colors into the next free
@@ -153,6 +204,12 @@ public sealed class PoseSheet
     /// <summary>Side of the sprites in pixels.</summary>
     public int SpriteSize => spriteSize;
 
+    /// <summary>Width of a pose in pixels.</summary>
+    public int Width => poseWidth;
+
+    /// <summary>Height of a pose in pixels.</summary>
+    public int Height => poseHeight;
+
     /// <summary>True when the sprites use the large size of the current sprite size pair.</summary>
     public bool Large => large;
 
@@ -171,7 +228,22 @@ public sealed class PoseSheet
     public int Tile(int pose, int sprite = 0)
     {
         if (pose < 0 || pose >= poseCount || sprite < 0 || sprite >= spriteCount) return -1;
+        if (poseSprites != null) return poseSprites[(poseTile[pose] >> 2) + sprite];
         return poseTile[pose] + spriteTile[sprite];
+    }
+
+    // SpriteRange.TryDraw for a pose that crosses an edge of the screen: draws the sprites of the pose that show at least
+    // one pixel, and hides the others, so that none wraps to the other side.
+    internal void DrawClipped(int slot, int x, int y, int pose, int palette, bool flipX, bool flipY)
+    {
+        if (shared) ShowPose(pose);
+        for (int i = 0; i < spriteCount; i++)
+        {
+            int px = x + (flipX ? mirrorX[i] : spriteX[i]);
+            int py = y + (flipY ? mirrorY[i] : spriteY[i]);
+            if (px <= -spriteSize || px >= 256 || py <= -spriteSize || py >= 224) Graphics.HideSprite(slot + i);
+            else Ppu.SetSprite(slot + i, px, py, Tile(pose, i), palette, 3, flipX, flipY, large);
+        }
     }
 
     /// <summary>Horizontal position of a sprite in the pose, in pixels. Returns 0 for an invalid sprite.</summary>

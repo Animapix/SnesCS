@@ -272,11 +272,12 @@ static class SourceLocations
     /// <summary>Each Graphics.LoadSheet(fileName, frameSize, sharedPalette) call of a method: the IL offsets that follow the
     /// two ldstr of its file name and palette name, and their strings. The compiler needs both strings at compile time;
     /// any other form of these arguments stops the build with a message at the call.</summary>
-    /// Graphics.LoadPoseBlock(fileName, frameSize, sharedPalette) calls too, whose frameSize is a constant and whose palette
-    /// name may be null: FrameSize is then the size, 0 for LoadSheet.
-    public static List<(int PathEnd, string Path, int NameEnd, string Name, int FrameSize)> SharedSheetCalls(MethodBase method, byte[] il)
+    /// Graphics.LoadPoseBlock(fileName, frameSize, sharedPalette) and Graphics.LoadPoses(fileName, poseWidth, poseHeight,
+    /// spriteSize, sharedPalette) calls too, whose sizes are constants and whose palette name may be null: Poses then gives
+    /// the pose width, height and sprite size, and Compact is true for LoadPoses. Poses is null for LoadSheet.
+    public static List<(int PathEnd, string Path, int NameEnd, string Name, (int Width, int Height, int Sprite)? Poses, bool Compact)> SharedSheetCalls(MethodBase method, byte[] il)
     {
-        var found = new List<(int, string, int, string, int)>();
+        var found = new List<(int, string, int, string, (int, int, int)?, bool)>();
         var code = new List<(int Start, int End, ushort Id)>();
         var targets = new HashSet<int>();
         for (int at = 0; at < il.Length;)
@@ -342,7 +343,13 @@ static class SourceLocations
         {
             if (code[call].Id is not (0x28 or 0x6f)) continue;
             var target = Target(call);
-            if (target?.DeclaringType?.FullName != "SuperNes.Graphics" || target.Name is not ("LoadSheet" or "LoadPoseBlock") || target.GetParameters().Length != 3) continue;
+            if (target?.DeclaringType?.FullName != "SuperNes.Graphics") continue;
+            if (target.Name == "LoadPoses" && target.GetParameters().Length == 5)
+            {
+                found.Add(PosesCall(call));
+                continue;
+            }
+            if (target.Name is not ("LoadSheet" or "LoadPoseBlock") || target.GetParameters().Length != 3) continue;
             if (target.Name == "LoadPoseBlock")
             {
                 found.Add(PoseBlockCall(call));
@@ -365,34 +372,62 @@ static class SourceLocations
             string path = need == 0 && first > 0 && !targets.Contains(code[first].Start) ? Literal(first - 1) : null;
             if (path == null)
                 throw new SourceException(ProfileCodes.Other, $"{where}: write the PNG path as a string constant in the call, such as \"Resources/hero.png\". The compiler reads the PNG at compile time to build the shared palette. Compute frameSize before the call if it uses a condition.", method, code[call].Start);
-            found.Add((code[first - 1].End, path, code[call - 1].End, name, 0));
+            found.Add((code[first - 1].End, path, code[call - 1].End, name, null, false));
         }
         return found;
 
-        // LoadPoseBlock: three instructions before the call, the path, the size and the palette name or null.
-        (int, string, int, string, int) PoseBlockCall(int call)
+        // A number written in the call: an ldc.i4 instruction, or null.
+        int? Number(int i) => code[i].Id switch
         {
-            const string where = "Graphics.LoadPoseBlock";
-            bool straight = call >= 3 && !targets.Contains(code[call].Start) && !targets.Contains(code[call - 1].Start) && !targets.Contains(code[call - 2].Start);
+            >= 0x15 and <= 0x1e => code[i].Id - 0x16,
+            0x1f => (sbyte)il[code[i].Start + 1],
+            0x20 => BitConverter.ToInt32(il, code[i].Start + 1),
+            _ => null,
+        };
+
+        // The palette name of a LoadPoseBlock or LoadPoses call, the instruction before the call: a string constant or null.
+        string PaletteName(int call, bool straight, string where)
+        {
             string name = straight ? Literal(call - 1) : null;
             if (name == null && !(straight && code[call - 1].Id == 0x14))
                 throw new SourceException(ProfileCodes.Other, $"{where}: write the palette name as a string constant in the call, such as sharedPalette: \"actors\", or leave it out. The compiler builds the shared palette at compile time.", method, code[call].Start);
             if (name is { Length: 0 })
                 throw new SourceException(ProfileCodes.Other, $"{where}: the palette name is empty. Give the group a name, such as sharedPalette: \"actors\", or leave it out.", method, code[call].Start);
-            var size = code[call - 2];
-            int? frameSize = !straight ? null : size.Id switch
-            {
-                >= 0x15 and <= 0x1e => size.Id - 0x16,
-                0x1f => (sbyte)il[size.Start + 1],
-                0x20 => BitConverter.ToInt32(il, size.Start + 1),
-                _ => null,
-            };
+            return name;
+        }
+
+        // LoadPoses: five instructions before the call, the path, the pose width and height, the sprite size and the
+        // palette name or null.
+        (int, string, int, string, (int, int, int)?, bool) PosesCall(int call)
+        {
+            const string where = "Graphics.LoadPoses";
+            bool straight = call >= 5 && Enumerable.Range(call - 4, 5).All(i => !targets.Contains(code[i].Start));
+            string name = PaletteName(call, straight, where);
+            int? width = straight ? Number(call - 4) : null, height = straight ? Number(call - 3) : null;
+            if (width is not > 0 || height is not > 0)
+                throw new SourceException(ProfileCodes.Other, $"{where}: write the pose width and height as numbers in the call, such as 48, 32. The compiler cuts the PNG at compile time.", method, code[call].Start);
+            int? sprite = Number(call - 2);
+            if (sprite is not (8 or 16 or 32 or 64))
+                throw new SourceException(ProfileCodes.Other, $"{where}: write the sprite size as a number in the call: 8, 16, 32 or 64. The compiler cuts each pose into sprites of that size.", method, code[call].Start);
+            string path = Literal(call - 5);
+            if (path == null)
+                throw new SourceException(ProfileCodes.Other, $"{where}: write the PNG path as a string constant in the call, such as \"Resources/hero.png\". The compiler reads the PNG at compile time.", method, code[call].Start);
+            return (code[call - 5].End, path, name == null ? -1 : code[call - 1].End, name, (width.Value, height.Value, sprite.Value), true);
+        }
+
+        // LoadPoseBlock: three instructions before the call, the path, the size and the palette name or null.
+        (int, string, int, string, (int, int, int)?, bool) PoseBlockCall(int call)
+        {
+            const string where = "Graphics.LoadPoseBlock";
+            bool straight = call >= 3 && !targets.Contains(code[call].Start) && !targets.Contains(code[call - 1].Start) && !targets.Contains(code[call - 2].Start);
+            string name = PaletteName(call, straight, where);
+            int? frameSize = straight ? Number(call - 2) : null;
             if (frameSize is not (8 or 16 or 32 or 64))
                 throw new SourceException(ProfileCodes.Other, $"{where}: write the pose size as a number in the call: 8, 16, 32 or 64. The compiler cuts the PNG at compile time.", method, code[call].Start);
             string path = Literal(call - 3);
             if (path == null)
                 throw new SourceException(ProfileCodes.Other, $"{where}: write the PNG path as a string constant in the call, such as \"Resources/hero.png\". The compiler reads the PNG at compile time.", method, code[call].Start);
-            return (code[call - 3].End, path, name == null ? -1 : code[call - 1].End, name, frameSize.Value);
+            return (code[call - 3].End, path, name == null ? -1 : code[call - 1].End, name, (frameSize.Value, frameSize.Value, 0), false);
         }
     }
 

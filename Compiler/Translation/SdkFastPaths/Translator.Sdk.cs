@@ -305,6 +305,7 @@ sealed partial class Translator
         }
         if (type == "SuperNes.SpriteBatch" && !m.IsStatic && !m.IsConstructor && EmitSpriteBatch(m, f)) return true;
         if (type == "SuperNes.PoseSheet" && !m.IsStatic && EmitPoseSheet(m, f)) return true;
+        if (type == "SuperNes.SpriteRange" && m.Name == "TryDraw" && (EmitRangePoseDraw(m, f) || EmitRangeImagePaletteDraw(m, f) || EmitRangeImageDraw(m, f))) return true;
         if (type == "SuperNes.UniformActiveArea" && !m.IsStatic && !m.IsConstructor && EmitUniformArea(m, f)) return true;
         if (type == "SuperNes.Ppu" && m.Name == "SetSprite")
         {

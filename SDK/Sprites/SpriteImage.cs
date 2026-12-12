@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+#nullable enable
 namespace SuperNes;
 
 /// <summary>A resident square OBJ image or sheet. Share it across multiple sprite slots.</summary>
@@ -24,6 +25,17 @@ public sealed class SpriteImage
 
     /// <summary>Number of drawable frames.</summary>
     public int FrameCount => tiles.Length;
+
+    /// <summary>Returns an image of one frame of this sheet, which uses the same OBJ tiles and palette: nothing is sent to
+    /// VRAM. Its frame 0 is that frame, so Draw(slot, x, y) and SpriteRange.TryDraw(image, x, y) show it, such as a coin
+    /// icon in a HUD or many objects with the same pose. Create it once, outside the game loop. Returns null for an
+    /// invalid frame.</summary>
+    /// <param name="frame">Zero-based frame number in PNG reading order.</param>
+    public SpriteImage? Frame(int frame)
+    {
+        if (frame < 0 || frame >= tiles.Length) return null;
+        return new SpriteImage(new int[] { tiles[frame] }, palette, large, Size);
+    }
 
     /// <summary>Draws the first frame in the buffered sprite table.</summary>
     /// <param name="slot">Hardware sprite slot, from 0 to 127.</param>

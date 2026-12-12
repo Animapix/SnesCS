@@ -26,11 +26,13 @@ For a 4 bpp PNG loaded directly, the palette diagnostic gives the file, the sour
 - `SpriteImage? Graphics.LoadSheet(string fileName, int frameSize)` loads a sheet of square frames of 8, 16, 32 or 64 pixels. Both dimensions of the PNG must be multiples of the frame size. Select the pair of sizes with `Ppu.SetSpriteSizes` before loading and keep it while drawing.
 - `PoseSheet? Graphics.LoadPoseBlock(string fileName, int frameSize, string? sharedPalette = null)` loads a PNG of square poses into a block that holds one pose at a time, for an animated sprite: see [animated sprites with LoadPoseBlock](#animated-sprites-with-loadposeblock).
 - `SpriteImage? Graphics.LoadSheet(string fileName, int frameSize, string sharedPalette)` loads a sheet whose colors belong to a palette shared with other sheets: see [shared palettes with LoadSheet](#shared-palettes-with-loadsheet).
+- `PoseSheet? Graphics.LoadPoses(string fileName, int poseWidth, int poseHeight, int spriteSize, string? sharedPalette = null)` loads a PNG of poses made of several sprites and keeps every pose in VRAM: see [poses of several sprites with LoadPoses](#poses-of-several-sprites-with-loadposes).
 - Both methods look for free rows among the 32 rows of 16 OBJ tiles. Each successful load also reserves one of the eight OBJ palettes. They return `null` if the size is incompatible or if the available resources are not enough. Load each image once, then share its reference.
 - `int Graphics.ReserveSpriteTiles(int count, int alignment = 1, int firstTile = -1)` reserves a range of 8 × 8 pixel OBJ tiles. The return value is the number of the first tile, from 0 to 511. With the SDK's VRAM layout, multiply this number by 16 to get the word address to pass to `Video.LoadVram`.
 - `count` accepts 1 to 512 tiles. `alignment` is a power of two between 1 and 512, in tiles. By default, the SDK picks the first free range that respects this alignment. Pass `firstTile` to force a location. A conflict, an invalid value or a lack of room returns `-1` and keeps the existing reservations.
 - Make the reservations at load time, then reuse the number you got for each drawing. The reservation lasts until the next video scene load, the release of the active scene or the ROM restart. It only covers OBJ pattern memory. Pixel transfers, palette choice and OAM slots stay independent. Direct VRAM writes use the addresses given by the program.
 - `SpriteImage.FrameCount` gives the number of frames, in the reading order of the PNG.
+- `SpriteImage? image.Frame(int frame)` returns an image of one frame of the sheet, on the same OBJ tiles and palette: nothing goes to VRAM and the tile and attributes of the frame are computed once. Create it at load time, then draw it with `range.TryDraw(coin, x, y)` or `coin.Draw(slot, x, y)`, such as a coin icon in a HUD or many coins in the same pose. It returns null for an invalid frame.
 - `image.Draw(slot, x, y)` places the first frame. `image.Draw(slot, x, y, frame, flipX, flipY)` selects the frame and allows a horizontal or vertical flip. Both booleans are optional. Coordinates are in screen pixels, the OBJ priority is 3 and an out-of-range frame index is ignored. Drawing updates the buffered sprite table without transferring the PNG again. `image.Draw(slot, x, y, frame, palette, flipX, flipY)` draws with another sprite palette for this draw only.
 
 - `bool LoadSprite(string fileName)` — Loads the PNG at VRAM address 0 and its palette at CGRAM index 128. Returns true on success, false if the resource does not provide an OBJ sheet (for example beyond 128 × 128). The first load reserves this range and OBJ palette 0. If the range or the palette is already taken, the method returns `false` before any transfer. Later calls reuse these destinations and can extend the range if the adjacent tiles are free.
@@ -118,6 +120,10 @@ The clip loads no image and reserves no OAM slot. The chosen indices must match 
 `new SpriteRange(first, capacity)` allocates an object at load time. The slots go from `first` to `first + capacity - 1` inclusive, within the 128 OAM entries. A zero, negative or out-of-range capacity gives an empty range. The game chooses disjoint ranges and keeps them between rounds. A range that overlaps another one still draws, but the overlap is reported. `Release()` hides its slots and gives them back. [Hardware ownership](hardware.md#hardware-ownership)
 
 Every frame, call `BeginFrame()`, then `TryDraw(image, x, y, frame, flipX, flipY)` in the desired priority order, then `EndFrame()`. The last three parameters are optional. Coordinates are in screen pixels for a 256 × 224 view. Keep the OBJ size pair used at load time. An accepted drawing takes one slot and returns `true`. A sprite entirely off screen, an invalid frame or a full range returns `false` and leaves the next slot available. A partly visible sprite uses the hardware behavior of `SpriteImage.Draw`.
+
+- `TryDraw(image, x, y)` draws frame 0 of the image, such as an image that `SpriteImage.Frame` prepared. It skips the frame lookup: 40 coins take 6.0 ms instead of 9.1 ms with `TryDraw(coins, x, y, 3)` in Mesen PAL, loop included.
+- `TryDraw(image, x, y, frame, palette, flipX, flipY)` draws with another sprite palette for this draw only, as `SpriteImage.Draw` with a palette does: one coin can flash while the others keep their palette on the same tiles. 40 coins take 8.1 ms, against 9.1 ms without a palette.
+- `TryDraw(sheet, x, y, pose, flipX, flipY)` and `TryDraw(sheet, x, y, pose, palette, flipX, flipY)` draw a pose of a `PoseSheet`, of one or several sprites: see [poses of several sprites with LoadPoses](#poses-of-several-sprites-with-loadposes).
 
 `EndFrame()` hides the old slots that are no longer needed. An empty frame is enough to clear the range, including at a scene change. These operations work on the OAM copy in WRAM, with no allocation per frame and no implicit DMA. `SnesConsole.WaitForFrame()` publishes it through DMA channel 0. The game keeps `Ppu.SetSprite` and `SpriteImage.Draw` for the slots outside the range. The hardware limit of sprites per line still applies. The compiler specializes `TryDraw` for the 65816 and passes the arguments already on the stack to the sprite drawing routine.
 
@@ -381,6 +387,70 @@ Both versions of `Examples/AnimatedActors`, a hero that idles, walks right, turn
 | `LoadPoseBlock`, `Draw` | 0.968 ms | 1.340 ms | 1.583 ms |
 
 Both maximums come from frame 120, where both actors change pose and queue 1,024 bytes. The example takes 249 bytes more code than the `[PoseSheet]` version and 4 bytes less of variables. A game that does not call `Draw` builds as before. [Example](../../Examples/AnimatedActors) · [Test](../../Tests/Sections/pose-block.ps1)
+
+#### Poses of several sprites with LoadPoses
+
+`Graphics.LoadPoses` loads a PNG of poses larger than one hardware sprite, such as a robot of 48 × 32 pixels cut into six sprites of 16 × 16, and keeps every pose in OBJ memory. `SpriteRange.TryDraw` then draws a pose from the next free slots of the range: the game gives a position, a pose and a mirror, and the SDK places each sprite and picks its tile.
+
+```csharp
+Ppu.SetSpriteSizes(SpriteSizePair.Size8x8And16x16);
+var robot = Graphics.LoadPoses("Resources/robot.png", 48, 32, 16);
+var sprites = new SpriteRange(0, 64);
+Palette.FillSpritePalette(7, 31, 31, 31);   // all white, for a hit
+Video.SetBrightness(15);
+
+// Each frame:
+sprites.BeginFrame();
+sprites.TryDraw(robot, x, 120, pose, flipX: facesLeft);
+sprites.TryDraw(robot, 150, 40, enemyPose, palette: hit ? 7 : robot.Palette);
+sprites.EndFrame();
+```
+
+- `fileName`: the PNG, a string constant. Poses are numbered left to right, then top to bottom.
+- `poseWidth`, `poseHeight`: the size of a pose, numbers written in the call, multiples of `spriteSize`.
+- `spriteSize`: the side of the hardware sprites of a pose, 8, 16, 32 or 64, a number written in the call. It must be a size of the active sprite size pair. A pose is cut into sprites left to right, then top to bottom.
+- `sharedPalette`: the name of a [shared palette](#shared-palettes-with-loadsheet), or nothing for a palette of its own.
+
+The compiler cuts the PNG with the code of `[PoseSheet(fileName, poseWidth, poseHeight, SpriteSize = spriteSize)]`, and the result is a `PoseSheet`: `PoseCount`, `SpriteCount`, `Width`, `Height`, `Palette`, `Tile`, `Draw` and `Write` work as for a `PoseSheet.Load` sheet. Each sprite of each pose takes its own block of OBJ tiles, wherever one is free: the sheet fits when OBJ memory has enough free tiles in all, even in holes too small for a whole pose, and drawing a pose never sends tiles to VRAM. When the room runs out, the call returns null and takes nothing. It also returns null when the sprite size does not match the size pair or when the eight sprite palettes are used. Call it during forced blank. A size, a path or a name the compiler cannot read stops the build at the line of the call, such as `Graphics.LoadPoses: write the sprite size as a number in the call: 8, 16, 32 or 64.`
+
+`range.TryDraw(sheet, x, y, pose, flipX = false, flipY = false)` draws the `SpriteCount` sprites of the pose from the next free slots, with the sheet's `Palette`, and returns `true`:
+
+- `x` and `y` are the top-left corner of the pose. A mirror flips the whole pose within its width or height, so a robot that turns around stays in the same box;
+- a pose entirely off screen, an invalid pose or a range with fewer free slots than `SpriteCount` returns `false` and takes no slot: the range never shows half a pose;
+- a pose that crosses an edge of the screen hides its sprites that show no pixel, so none wraps to the other side;
+- `EndFrame` hides the slots left over from the previous frame, such as the five extra slots when a pose of six sprites becomes a single sprite.
+
+`range.TryDraw(sheet, x, y, pose, palette, flipX = false, flipY = false)` does the same with another sprite palette for this draw only. It works with any `PoseSheet`: a `LoadPoseBlock` or `LoadBlock` sheet first queues the tiles of a new pose, as its `Draw` does.
+
+Before, with the current API:
+
+```csharp
+[PoseSheet("Resources/robot.png", 48, 32, SpriteSize = 16)]
+static int Robot() => 0;
+
+var robot = PoseSheet.Load(Robot());
+// Each frame, slots counted by the game, nothing hidden at the edges:
+robot.Draw(0, x, 120, pose, flipX: facesLeft);
+robot.Draw(6, 150, 40, enemyPose, palette: hit ? 7 : robot.Palette);
+```
+
+After:
+
+```csharp
+var robot = Graphics.LoadPoses("Resources/robot.png", 48, 32, 16);
+// Each frame:
+sprites.TryDraw(robot, x, 120, pose, flipX: facesLeft);
+sprites.TryDraw(robot, 150, 40, enemyPose, palette: hit ? 7 : robot.Palette);
+```
+
+`Examples/ComposedSprites` draws two robots in three poses, one walking and turning back, one flashing white 4 frames out of 8 for 60 frames, and 40 coins in the fourth pose of a coin sheet. On each of 300 frames in Mesen PAL, the check decodes both robots from OAM, VRAM and CGRAM and compares every pixel of the 48 × 32 pose with the PNG, mirror included; no byte goes to VRAM once the game runs. The `[PoseSheet]` version shows the same pixels. Measured from the start of the robots to the end of their draws, over 302 frames:
+
+| Version | Average | P95 | Maximum |
+|---|---:|---:|---:|
+| `[PoseSheet]`, `PoseSheet.Load`, `Draw` at slots counted by the game | 2.09 ms | 2.26 ms | 2.26 ms |
+| `LoadPoses`, `SpriteRange.TryDraw` | 2.32 ms | 2.49 ms | 2.49 ms |
+
+Both maximums come from frame 264, where the first robot faces left. `TryDraw` costs about 0.11 ms more per pose than `Draw` at a fixed slot: it checks the room left in the range and the position against the edges of the screen. `PoseSheet.Load` puts each pose in a band of 16 OBJ tiles, 96 tiles for the three robot poses, where `LoadPoses` takes 72 tiles in 18 blocks of 2 × 2. A game that uses `[PoseSheet]` takes about 180 bytes more code in the `PoseSheet` constructor, 190 more in `Tile` when it calls it, and 12 more bytes of RAM per sheet: 393 bytes in Mushroom Quest, whose frame times stay the same. A game that does not call `LoadPoses` builds `Draw` and `Write` as before. [Example](../../Examples/ComposedSprites) · [Test](../../Tests/Sections/composed-sprites.ps1)
 
 ## Video
 

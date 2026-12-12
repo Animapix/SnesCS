@@ -252,6 +252,9 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
     // The ldstr of the PNG path of each Graphics.LoadPoseBlock call, with its pose sheet.
     readonly Dictionary<(Module, int, int), Resources.PoseSheetOptions> poseBlockPaths = [];
     readonly HashSet<(Module, int, int)> sharedSheetNames = [];
+    // True when the program calls Graphics.LoadPoses: PoseSheet.Draw and Write then also read the tile of each sprite of
+    // each pose from poseSprites. Known before translation, so that both passes emit the same code.
+    bool compactPoses;
 
     // Every [PoseSheet] with a SharedPalette and every Graphics.LoadSheet call with a shared palette, before translation:
     // a shared palette holds the colors of all its sheets, wherever they are declared.
@@ -261,6 +264,7 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
         sharedSheetPaths.Clear();
         poseBlockPaths.Clear();
         sharedSheetNames.Clear();
+        compactPoses = false;
         foreach (var type in assembly.GetTypes())
         {
             foreach (var method in type.GetMethods(all))
@@ -273,10 +277,12 @@ sealed partial class Translator(Assembly assembly, LoRom output, Resources asset
             foreach (var method in type.GetMethods(all).Cast<MethodBase>().Concat(type.GetConstructors(all)))
             {
                 if (method.GetMethodBody()?.GetILAsByteArray() is not byte[] il) continue;
-                foreach (var (pathEnd, path, nameEnd, name, frameSize) in SourceLocations.SharedSheetCalls(method, il))
+                foreach (var (pathEnd, path, nameEnd, name, size, compact) in SourceLocations.SharedSheetCalls(method, il))
                 {
-                    // A LoadPoseBlock sheet is a [PoseSheet] of square poses, one sprite each.
-                    var poses = frameSize == 0 ? null : new Resources.PoseSheetOptions(frameSize, frameSize, 0, false, 0, "", SharedPalette: name ?? "");
+                    // A LoadPoseBlock sheet is a [PoseSheet] of square poses, one sprite each; a LoadPoses sheet, one of
+                    // poses cut into sprites of the given size.
+                    var poses = size is not var (width, height, sprite) ? null : new Resources.PoseSheetOptions(width, height, sprite, false, 0, "", SharedPalette: name ?? "");
+                    compactPoses |= compact;
                     try
                     {
                         if (poses != null) assets.DeclarePoseSheet(path, poses);

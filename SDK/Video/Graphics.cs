@@ -151,6 +151,22 @@ public static class Graphics
     public static PoseSheet? LoadPoseBlock(string fileName, int frameSize, string? sharedPalette = null) =>
         PoseSheet.LoadBlock(GetDescriptor(fileName));
 
+    /// <summary>Loads a PNG of poses made of several hardware sprites, such as poses of 48 × 32 pixels cut into sprites of
+    /// 16 × 16, and keeps every pose in OBJ memory, during forced blank. The compiler cuts the PNG at build time, as for a
+    /// [PoseSheet]. Each sprite takes its own block of OBJ tiles, wherever one is free, so the sheet fits when OBJ memory
+    /// has enough free tiles in all, even without one free area large enough. Drawing a pose then sends nothing to VRAM.
+    /// Poses are numbered left to right, then top to bottom. Draw a pose with SpriteRange.TryDraw. Returns null when the
+    /// sprite size does not match the current sprite size pair, when OBJ memory is full (the sheet then takes nothing)
+    /// or when the eight sprite palettes are used.</summary>
+    /// <param name="fileName">Project-relative PNG path, written as a string constant: the compiler reads the PNG.</param>
+    /// <param name="poseWidth">Width of a pose in pixels, a multiple of spriteSize, written as a number.</param>
+    /// <param name="poseHeight">Height of a pose in pixels, a multiple of spriteSize, written as a number.</param>
+    /// <param name="spriteSize">Side of the square hardware sprites of a pose, 8, 16, 32 or 64, written as a number. A pose
+    /// is cut into sprites left to right, then top to bottom.</param>
+    /// <param name="sharedPalette">Name of a shared palette, written as a string constant, or null for a palette of its own.</param>
+    public static PoseSheet? LoadPoses(string fileName, int poseWidth, int poseHeight, int spriteSize, string? sharedPalette = null) =>
+        PoseSheet.LoadCompact(GetDescriptor(fileName));
+
     /// <summary>Uploads a sheet whose colors belong to a palette shared with other sheets, during forced blank. The compiler
     /// builds one 16-color palette from the exact SNES colors of every sheet of that name across the project, LoadSheet
     /// calls and [PoseSheet(SharedPalette = ...)] sheets alike, and rewrites their tiles for it. Sheets of one name loaded

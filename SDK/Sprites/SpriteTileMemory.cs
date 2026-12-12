@@ -32,6 +32,13 @@ internal static class SpriteTileMemory
         return -1;
     }
 
+    // Gives back a block that ReserveBlock returned.
+    internal static void ReleaseBlock(int tile, int side)
+    {
+        int bits = ~(((1 << side) - 1) << (tile & 15));
+        for (int r = tile >> 4; r < (tile >> 4) + side; r++) rows[r] &= bits;
+    }
+
     // A rectangle of width × height tiles: width columns in height rows of 16 tiles. Columns step
     // by side and rows start on a multiple of side, so sprites of side × side tiles never wrap.
     internal static int ReserveRect(int width, int height, int side)

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <SnesTitle>SNESCS COMPOSED</SnesTitle>
+    <SnesRegion>PAL</SnesRegion>
+    <LocalSdkTargets>$(MSBuildThisFileDirectory)../../SDK/SnesCS.targets</LocalSdkTargets>
+  </PropertyGroup>
+  <Import Project="$(LocalSdkTargets)" Condition="Exists('$(LocalSdkTargets)')" />
+  <ItemGroup Condition="!Exists('$(LocalSdkTargets)')">
+    <PackageReference Include="SnesCS" Version="0.5.6" />
+  </ItemGroup>
+</Project>
