@@ -14,8 +14,6 @@ public sealed class VideoScene
     bool usesSdkBackgrounds;
     bool usesSdkSprites;
     internal SpriteImage?[]? spriteImages;
-    // Images of LoadSheet calls with a shared palette, in loading order.
-    internal SpriteImage?[]? sharedImages;
     internal static bool BlocksSdkSprites => Active != null && !Active.usesSdkSprites;
     internal static bool BlocksSdkBackgrounds => Active != null && !Active.usesSdkBackgrounds;
 
@@ -57,7 +55,7 @@ public sealed class VideoScene
             return false;
         }
         usesSdkSprites = true;
-        if (spriteImages == null) spriteImages = new SpriteImage[8];
+        if (spriteImages == null) spriteImages = new SpriteImage[16];
         return true;
     }
 
