@@ -1,0 +1,31 @@
+using SuperNes;
+
+// Examples/SharedSheets written with [PoseSheet]: the same picture and the same palette group.
+static class Game
+{
+    [PoseSheet("Resources/hero.png", 32, 32, SharedPalette = "actors")]
+    static int HeroPoses() => 0;
+
+    [PoseSheet("Resources/spark.png", 16, 16, SharedPalette = "actors")]
+    static int SparkPoses() => 0;
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Ppu.SetSpriteSizes(SpriteSizePair.Size16x16And32x32);
+        var hero = PoseSheet.Load(HeroPoses());
+        var spark = PoseSheet.Load(SparkPoses());
+        if (hero == null || spark == null) return;
+        Palette.SetColor(0, 4, 6, 12);
+        Video.SetBrightness(15);
+
+        while (true)
+        {
+            SnesConsole.WaitForFrame();
+            Ppu.SetSprite(0, 32, 40, hero.Tile(0), hero.Palette, 3, false, false, true);
+            Ppu.SetSprite(1, 80, 40, hero.Tile(1), hero.Palette, 3, false, false, true);
+            Ppu.SetSprite(2, 136, 48, spark.Tile(0), spark.Palette, 3, false, false, false);
+            Ppu.SetSprite(3, 168, 48, spark.Tile(1), spark.Palette, 3, false, false, false);
+        }
+    }
+}

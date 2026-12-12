@@ -139,10 +139,34 @@ public static class Graphics
         return LoadAsset(GetDescriptor(fileName), frameSize);
     }
 
-    static SpriteImage? LoadAsset(int descriptor, int requestedSize)
+    /// <summary>Uploads a sheet whose colors belong to a palette shared with other sheets, during forced blank. The compiler
+    /// builds one 16-color palette from the exact SNES colors of every sheet of that name across the project, LoadSheet
+    /// calls and [PoseSheet(SharedPalette = ...)] sheets alike, and rewrites their tiles for it. Sheets of one name loaded
+    /// in the same scene use a single sprite palette. Returns null for incompatible dimensions, insufficient OBJ memory,
+    /// or when no sheet of the name is loaded yet and the eight sprite palettes are used.</summary>
+    /// <param name="fileName">Project-relative PNG path, written as a string constant: the compiler reads the PNG.</param>
+    /// <param name="frameSize">Square frame width in pixels (8, 16, 32 or 64), matching the current sprite size pair.</param>
+    /// <param name="sharedPalette">Name of the shared palette, written as a string constant.</param>
+    public static SpriteImage? LoadSheet(string fileName, int frameSize, string sharedPalette)
+    {
+        if (frameSize <= 0) return null;
+        int descriptor = GetDescriptor(fileName);
+        int colors = ReadInt32(descriptor + 8);
+        // The first sheet of the name in the scene loads the colors into the next sprite palette, the next ones reuse it.
+        if (sharedPalettes == null) sharedPalettes = new int[8];
+        for (int i = 0; i < nextPalette; i++)
+            if (sharedPalettes[i] == colors) return LoadAsset(descriptor, frameSize, i);
+        var image = LoadAsset(descriptor, frameSize);
+        if (image != null) sharedPalettes[image.palette] = colors;
+        return image;
+    }
+
+    // palette: the sprite palette of the sheet when its shared palette is already loaded, or -1 to load the colors into
+    // the next sprite palette.
+    static SpriteImage? LoadAsset(int descriptor, int requestedSize, int palette = -1)
     {
         int size = requestedSize;
-        if (Bus.Read8(descriptor + 24) != 1 || nextPalette >= 8) return null;
+        if (Bus.Read8(descriptor + 24) != 1 || (palette < 0 && nextPalette >= 8)) return null;
         int width = ReadInt32(descriptor + 60);
         int height = ReadInt32(descriptor + 64);
         if (size == 0)
@@ -165,10 +189,22 @@ public static class Graphics
         int firstTile = ReserveSpriteTiles(((count + columns - 1) / columns) * side * 16, side * 16);
         if (firstTile < 0) return null;
         int firstRow = firstTile >> 4;
+        int sheetPalette = palette;
+        if (palette < 0)
+        {
+            Video.LoadPalette(ReadInt32(descriptor + 8), 128 + nextPalette * 16, 32);
+            sheetPalette = nextPalette++;
+        }
 
-        SpriteImage? image = VideoScene.Active == null ? null : VideoScene.Active.spriteImages![nextPalette];
+        // A scene keeps the images it loads, in loading order, so that a new visit allocates nothing: an image of an
+        // earlier visit, found by its first tile, comes before the first free entry.
+        SpriteImage?[]? images = VideoScene.Active == null ? null : VideoScene.Active.spriteImages;
+        int slot = 0;
+        if (images != null)
+            while (slot < 16 && images[slot] != null && images[slot]!.tiles[0] != firstTile) slot++;
+        SpriteImage? image = images == null || slot == 16 ? null : images[slot];
         if (image != null && (image.Size != size || image.large != (kind == 2) ||
-            image.tiles.Length != count || image.tiles[0] != firstTile)) image = null;
+            image.tiles.Length != count || image.palette != sheetPalette)) image = null;
         var tiles = image == null ? new int[count] : image.tiles;
         int source = ReadInt32(descriptor);
         if (packed)
@@ -190,13 +226,11 @@ public static class Graphics
                     Video.LoadVram(source + offset + row * width * 4, tile * 16 + row * 256, side * 32);
             }
         }
-        Video.LoadPalette(ReadInt32(descriptor + 8), 128 + nextPalette * 16, 32);
         if (image == null)
         {
-            image = new SpriteImage(tiles, nextPalette, kind == 2, size);
-            if (VideoScene.Active != null) VideoScene.Active.spriteImages![nextPalette] = image;
+            image = new SpriteImage(tiles, sheetPalette, kind == 2, size);
+            if (images != null && slot < 16) images[slot] = image;
         }
-        nextPalette++;
         return image;
     }
 

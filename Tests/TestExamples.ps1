@@ -27,7 +27,7 @@ if($LASTEXITCODE){throw 'SDK build'}
 & dotnet "$root\Compiler\bin\Debug\net10.0\Compiler.dll" --verify-65816 "$PSScriptRoot\Compiler\65816.txt"
 if($LASTEXITCODE){throw '65816 encodings'}
 $cartridgeTests='Tests/Hardware/CartridgeTests'
-foreach($example in 'TheCrossing','VideoModes','PoseSheets','SharedPalettes','VisibleObjects'){Test-Example "Examples/$example" '' $false}
+foreach($example in 'TheCrossing','VideoModes','PoseSheets','SharedPalettes','SharedSheets','VisibleObjects'){Test-Example "Examples/$example" '' $false}
 foreach($chip in 'SA1Cartridge','SuperFXCartridge'){Test-Example "Tests/Hardware/$chip" '' $false}
 foreach($cartridgeProfile in 'OBC1','CX4','SDD1','SPC7110','SPC7110-RTC','HiROM-SRAM','LoROM-SRAM'){Test-Example $cartridgeTests $cartridgeProfile $false}
 $failed=@()

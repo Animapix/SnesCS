@@ -6,7 +6,7 @@ public sealed class SpriteImage
 {
     internal readonly int[] tiles;
     readonly int firstTileAttributes;
-    readonly int palette;
+    internal readonly int palette;
     internal readonly bool large;
 
     internal readonly int Size;

@@ -249,6 +249,100 @@ static class SourceLocations
         .Where(f => f.FieldType == typeof(System.Reflection.Emit.OpCode))
         .Select(f => (System.Reflection.Emit.OpCode)f.GetValue(null)!).ToDictionary(op => (ushort)op.Value);
 
+    /// <summary>Each Graphics.LoadSheet(fileName, frameSize, sharedPalette) call of a method: the IL offsets that follow the
+    /// two ldstr of its file name and palette name, and their strings. The compiler needs both strings at compile time;
+    /// any other form of these arguments stops the build with a message at the call.</summary>
+    public static List<(int PathEnd, string Path, int NameEnd, string Name)> SharedSheetCalls(MethodBase method, byte[] il)
+    {
+        var found = new List<(int, string, int, string)>();
+        var code = new List<(int Start, int End, ushort Id)>();
+        var targets = new HashSet<int>();
+        for (int at = 0; at < il.Length;)
+        {
+            int start = at;
+            ushort id = il[at++];
+            if (id == 0xfe) id = (ushort)(0xfe00 | il[at++]);
+            var op = Codes[id];
+            if (op.OperandType == System.Reflection.Emit.OperandType.ShortInlineBrTarget) targets.Add(at + 1 + (sbyte)il[at]);
+            else if (op.OperandType == System.Reflection.Emit.OperandType.InlineBrTarget) targets.Add(at + 4 + BitConverter.ToInt32(il, at));
+            else if (op.OperandType == System.Reflection.Emit.OperandType.InlineSwitch)
+            {
+                int count = BitConverter.ToInt32(il, at), end = at + 4 + 4 * count;
+                for (int k = 0; k < count; k++) targets.Add(end + BitConverter.ToInt32(il, at + 4 + 4 * k));
+            }
+            at += OperandSize(id, il, at);
+            code.Add((start, at, id));
+        }
+        MethodBase Target(int i)
+        {
+            try { return method.Module.ResolveMethod(BitConverter.ToInt32(il, code[i].End - 4), method.DeclaringType?.GetGenericArguments(), method.IsGenericMethod ? method.GetGenericArguments() : null); }
+            catch (ArgumentException) { return null; }
+        }
+        string Literal(int i) => code[i].Id == 0x72 ? method.Module.ResolveString(BitConverter.ToInt32(il, code[i].End - 4)) : null;
+        // Values an instruction takes from and leaves on the evaluation stack, or -1 when it cannot be known here.
+        (int Pop, int Push) Effect(int i)
+        {
+            var op = Codes[code[i].Id];
+            if (op.FlowControl is System.Reflection.Emit.FlowControl.Branch or System.Reflection.Emit.FlowControl.Cond_Branch
+                or System.Reflection.Emit.FlowControl.Return or System.Reflection.Emit.FlowControl.Throw) return (-1, -1);
+            if (code[i].Id is 0x28 or 0x6f or 0x73)
+            {
+                var callee = Target(i);
+                if (callee == null) return (-1, -1);
+                int args = callee.GetParameters().Length;
+                if (code[i].Id == 0x73) return (args, 1);
+                return (args + (callee.IsStatic ? 0 : 1), callee is MethodInfo info && info.ReturnType != typeof(void) ? 1 : 0);
+            }
+            int pop = op.StackBehaviourPop switch
+            {
+                System.Reflection.Emit.StackBehaviour.Pop0 => 0,
+                System.Reflection.Emit.StackBehaviour.Pop1 or System.Reflection.Emit.StackBehaviour.Popi or System.Reflection.Emit.StackBehaviour.Popref => 1,
+                System.Reflection.Emit.StackBehaviour.Pop1_pop1 or System.Reflection.Emit.StackBehaviour.Popi_pop1 or System.Reflection.Emit.StackBehaviour.Popi_popi
+                    or System.Reflection.Emit.StackBehaviour.Popi_popi8 or System.Reflection.Emit.StackBehaviour.Popi_popr4 or System.Reflection.Emit.StackBehaviour.Popi_popr8
+                    or System.Reflection.Emit.StackBehaviour.Popref_pop1 or System.Reflection.Emit.StackBehaviour.Popref_popi => 2,
+                System.Reflection.Emit.StackBehaviour.Popi_popi_popi or System.Reflection.Emit.StackBehaviour.Popref_popi_popi or System.Reflection.Emit.StackBehaviour.Popref_popi_popi8
+                    or System.Reflection.Emit.StackBehaviour.Popref_popi_popr4 or System.Reflection.Emit.StackBehaviour.Popref_popi_popr8
+                    or System.Reflection.Emit.StackBehaviour.Popref_popi_popref or System.Reflection.Emit.StackBehaviour.Popref_popi_pop1 => 3,
+                _ => -1,
+            };
+            int push = op.StackBehaviourPush switch
+            {
+                System.Reflection.Emit.StackBehaviour.Push0 => 0,
+                System.Reflection.Emit.StackBehaviour.Push1 or System.Reflection.Emit.StackBehaviour.Pushi or System.Reflection.Emit.StackBehaviour.Pushi8
+                    or System.Reflection.Emit.StackBehaviour.Pushr4 or System.Reflection.Emit.StackBehaviour.Pushr8 or System.Reflection.Emit.StackBehaviour.Pushref => 1,
+                System.Reflection.Emit.StackBehaviour.Push1_push1 => 2,
+                _ => -1,
+            };
+            return pop < 0 || push < 0 ? (-1, -1) : (pop, push);
+        }
+
+        for (int call = 0; call < code.Count; call++)
+        {
+            if (code[call].Id is not (0x28 or 0x6f)) continue;
+            var target = Target(call);
+            if (target?.DeclaringType?.FullName != "SuperNes.Graphics" || target.Name != "LoadSheet" || target.GetParameters().Length != 3) continue;
+            string where = "Graphics.LoadSheet with sharedPalette";
+            string name = call > 0 && !targets.Contains(code[call].Start) ? Literal(call - 1) : null;
+            if (name == null)
+                throw new SourceException(ProfileCodes.Other, $"{where}: write the palette name as a string constant in the call, such as sharedPalette: \"actors\". The compiler builds the shared palette at compile time.", method, code[call].Start);
+            if (name.Length == 0)
+                throw new SourceException(ProfileCodes.Other, $"{where}: the palette name is empty. Give the group a name, such as sharedPalette: \"actors\".", method, code[call].Start);
+            // Walk back over the frameSize argument, which leaves one value, to the instruction before it.
+            int first = call - 1, need = 1;
+            while (need > 0 && --first >= 0 && !targets.Contains(code[first + 1].Start))
+            {
+                var (pop, push) = Effect(first);
+                if (pop < 0 || push > need) break;
+                need += pop - push;
+            }
+            string path = need == 0 && first > 0 && !targets.Contains(code[first].Start) ? Literal(first - 1) : null;
+            if (path == null)
+                throw new SourceException(ProfileCodes.Other, $"{where}: write the PNG path as a string constant in the call, such as \"Resources/hero.png\". The compiler reads the PNG at compile time to build the shared palette. Compute frameSize before the call if it uses a condition.", method, code[call].Start);
+            found.Add((code[first - 1].End, path, code[call - 1].End, name));
+        }
+        return found;
+    }
+
     static int OperandSize(ushort id, byte[] il, int at) => Codes[id].OperandType switch
     {
         System.Reflection.Emit.OperandType.InlineNone => 0,

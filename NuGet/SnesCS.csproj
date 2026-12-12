@@ -2,8 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>SnesCS</PackageId>
-    <Version>0.5.4</Version>
-    <PackageReleaseNotes>UniformActiveArea tracks objects of one size in a scrolling window at about half the cost of ActiveArea when scrolling diagonally or jumping. [PoseSheet(SharedPalette)] builds one sprite palette at compile time for several sheets, from their exact colors. Full list: https://github.com/Animapix/SnesCS/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <Version>0.5.5</Version>
+    <PackageReleaseNotes>Graphics.LoadSheet(fileName, frameSize, sharedPalette) puts a sheet in a shared palette without [PoseSheet], alone or with [PoseSheet] sheets of the same name. UniformActiveArea.SetActiveArea costs about a third less when the window jumps but still overlaps the previous one, and less for small scrolls too. Full list: https://github.com/Animapix/SnesCS/blob/main/CHANGELOG.md</PackageReleaseNotes>
     <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/Animapix/SnesCS</RepositoryUrl>
     <Authors>Animapix</Authors>

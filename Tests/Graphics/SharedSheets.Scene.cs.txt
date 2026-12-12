@@ -1,0 +1,32 @@
+using SuperNes;
+
+// Graphics.LoadSheet with a shared palette in a VideoScene: each visit gets the same images back, so it allocates
+// nothing; the two sheets of "actors" share a sprite palette, the ordinary sheet takes the next one.
+static class Game
+{
+    static SpriteImage? hero, spark, plain;
+
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Ppu.SetSpriteSizes(SpriteSizePair.Size16x16And32x32);
+        var scene = new VideoScene(4);
+        if (!scene.UseSdkSpriteLayout()) return;
+        for (int visit = 0; visit < 3; visit++)
+        {
+            scene.Load();
+            var a = Graphics.LoadSheet("Resources/hero.png", 32, sharedPalette: "actors");
+            var b = Graphics.LoadSheet("Resources/spark.png", 16, sharedPalette: "actors");
+            var c = Graphics.LoadSheet("Resources/spark.png", 16);
+            if (a == null || b == null || c == null) return;
+            if (visit == 0) { hero = a; spark = b; plain = c; }
+            else if (a != hero || b != spark || c != plain) return;
+        }
+        hero!.Draw(0, 32, 40, 0);
+        spark!.Draw(1, 136, 48, 0);
+        plain!.Draw(2, 168, 48, 0);
+        SnesConsole.WaitForFrame();
+        Bus.Write8(0x7f0000, 0xaa);
+        while (true) SnesConsole.WaitForFrame();
+    }
+}

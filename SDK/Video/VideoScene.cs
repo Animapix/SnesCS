@@ -55,7 +55,7 @@ public sealed class VideoScene
             return false;
         }
         usesSdkSprites = true;
-        if (spriteImages == null) spriteImages = new SpriteImage[8];
+        if (spriteImages == null) spriteImages = new SpriteImage[16];
         return true;
     }
 

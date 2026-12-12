@@ -134,9 +134,10 @@ sealed partial class Translator
         // SetActiveArea. Direct page: $00 ID, $02 record, $1c ID in Update, $06-$0a scratch, $0c xs, $0e objects,
         // $10 active list, $12 exited list, $14 count, $16 exit count, $18 ys, $1a listed objects.
         string L(int k, int extra = 0) => Hex(f.Base + 4 * (f.Args + k) + extra);
-        const int MinX = 0, MaxX = 1, MinY = 2, MaxY = 3, OldMinX = 4, OldMaxX = 5, OldMinY = 6, OldMaxY = 7;
+        // DirX and DirY: 0 when the window keeps its position on the axis, 1 when it moves forward, -1 back.
+        const int MinX = 0, MaxX = 1, MinY = 2, MaxY = 3, DirX = 4, DirY = 5;
         const int XLow = 8, XHigh = 9, YLow = 10, YHigh = 11, Index = 12, Low = 13, High = 14;
-        string update = Fresh(), hide = Fresh(), prune = Fresh(), clearDirty = Fresh(), validate = Fresh(), finish = Fresh();
+        string update = Fresh(), shown = Fresh(), hidden = Fresh(), prune = Fresh(), clearDirty = Fresh(), validate = Fresh(), finish = Fresh();
         string[] names = ["minX", "maxX", "minY", "maxY", "xLow", "xHigh", "yLow", "yHigh"];
 
         Code($"ldx {self}");
@@ -149,47 +150,61 @@ sealed partial class Translator
         Code($"lda #$0000|sta.l {Field("exitCount")}|sta.l {Field("exitCount", 2)}|rts");
         Code($"{newWindow}:|lda.l {Field("xs")}|sta $0c|lda.l {Field("ys")}|sta $18|lda.l {Field("objects")}|sta $0e|lda.l {Field("active")}|sta $10");
         Code($"lda.l {Field("exited")}|sta $12|lda.l {Field("count")}|sta $14|stz $16|lda.l {Field("total")}|sta $1a");
-        for (int k = 0; k < 4; k++)
-            Code($"lda.l {Field(names[k])}|sta {L(OldMinX + k)}|lda.l {Field(names[k], 2)}|sta {L(OldMinX + k, 2)}");
-        for (int k = 4; k < 8; k++) Code($"lda.l {Field(names[k])}|sta {L(XLow + k - 4)}");
 
-        // An empty window gives an empty range, and every active object leaves.
+        // An empty window gives an empty range, and every active object leaves. The cursors keep their values:
+        // the next query rebuilds them.
         string window = Fresh(), empty = Fresh();
         Code($"lda {Arg(3, 2)}|bmi {empty}|ora {Arg(3)}|beq {empty}|lda {Arg(4, 2)}|bmi {empty}|ora {Arg(4)}|bne {window}");
         Code($"{empty}:|lda #$0001|sta {L(MinX)}|stz {L(MinX, 2)}|stz {L(MaxX)}|stz {L(MaxX, 2)}");
-        for (int k = 2; k < 4; k++) Code($"lda {L(OldMinX + k)}|sta {L(k)}|lda {L(OldMinX + k, 2)}|sta {L(k, 2)}");
+        for (int k = 2; k < 4; k++) Code($"lda.l {Field(names[k])}|sta {L(k)}|lda.l {Field(names[k], 2)}|sta {L(k, 2)}");
         Code($"jsr.local {clearDirty}|jsr.local {prune}|ldx {self}|sep #$20|lda #$00|sta.l {Field("valid")}|rep #$20|jmp {finish}");
 
-        // minX = x - objectWidth + 1, maxX = x + width - 1, and the same on y.
-        Code($"{window}:");
-        foreach (var (arg, size, objectSize, min, max) in new[] { (1, 3, "objectWidth", MinX, MaxX), (2, 4, "objectHeight", MinY, MaxY) })
+        // minX = x - objectWidth + 1, maxX = x + width - 1, and the same on y. X = this.
+        void Bounds(int arg, int size, string objectSize, int min, int max)
         {
-            Code($"ldx {self}|lda {Arg(arg)}|sec|sbc.l {Field(objectSize)}|sta $06|lda {Arg(arg, 2)}|sbc.l {Field(objectSize, 2)}|sta $08");
-            Code($"lda $06|clc|adc #$0001|sta {L(min)}|lda $08|adc #$0000|sta {L(min, 2)}");
-            Code($"lda {Arg(arg)}|clc|adc {Arg(size)}|sta $06|lda {Arg(arg, 2)}|adc {Arg(size, 2)}|sta $08");
-            Code($"lda $06|sec|sbc #$0001|sta {L(max)}|lda $08|sbc #$0000|sta {L(max, 2)}");
+            string carry = Fresh(), borrow = Fresh();
+            Code($"lda {Arg(arg)}|sec|sbc.l {Field(objectSize)}|sta {L(min)}|lda {Arg(arg, 2)}|sbc.l {Field(objectSize, 2)}|sta {L(min, 2)}");
+            Code($"inc {L(min)}|bne {carry}|inc {L(min, 2)}|{carry}:");
+            Code($"lda {Arg(arg)}|clc|adc {Arg(size)}|sta {L(max)}|lda {Arg(arg, 2)}|adc {Arg(size, 2)}|sta {L(max, 2)}");
+            Code($"lda {L(max)}|bne {borrow}|dec {L(max, 2)}|{borrow}:|dec {L(max)}");
         }
-        // Scroll when the previous window is valid, has the same size and overlaps the new one.
-        string rebuild = Fresh(), scroll = Fresh();
-        Code($"ldx {self}|lda.l {Field("valid")}|and #$00ff");
-        Require("bne", rebuild);
-        foreach (var (min, max, oldMin, oldMax) in new[] { (MinX, MaxX, OldMinX, OldMaxX), (MinY, MaxY, OldMinY, OldMaxY) })
+        var axes = new[] { (1, 3, "objectWidth", MinX, MaxX, "lastX", DirX, "minX", "maxX"), (2, 4, "objectHeight", MinY, MaxY, "lastY", DirY, "minY", "maxY") };
+        // Scroll when the previous window is valid, has the same size and overlaps the new one. The bounds and
+        // arguments of the previous window are still in the fields.
+        string fresh = Fresh(), scroll = Fresh();
+        Code($"{window}:|lda.l {Field("valid")}|and #$00ff");
+        Require("bne", fresh);
+        foreach (var size in new[] { (3, "lastWidth"), (4, "lastHeight") })
         {
-            Code($"lda {L(max)}|sec|sbc {L(min)}|sta $06|lda {L(max, 2)}|sbc {L(min, 2)}|sta $08");
-            Code($"lda {L(oldMax)}|sec|sbc {L(oldMin)}|sta $0a|lda {L(oldMax, 2)}|sbc {L(oldMin, 2)}|cmp $08");
-            Require("beq", rebuild);
-            Code("lda $0a|cmp $06");
-            Require("beq", rebuild);
-            // Overlap: neither oldMax < min nor max < oldMin.
-            Less(L(oldMax), L(oldMax, 2), L(min), L(min, 2));
-            Require("bpl", rebuild);
-            Less(L(max), L(max, 2), L(oldMin), L(oldMin, 2));
-            Require("bpl", rebuild);
+            Code($"lda {Arg(size.Item1)}|cmp.l {Field(size.Item2)}");
+            Require("beq", fresh);
+            Code($"lda {Arg(size.Item1, 2)}|cmp.l {Field(size.Item2, 2)}");
+            Require("beq", fresh);
+        }
+        // On an axis where the window keeps its position, the bounds stay and the windows overlap. Moving forward,
+        // they overlap unless oldMax < min, and moving back unless max < oldMin.
+        foreach (var (arg, size, objectSize, min, max, last, dir, oldMin, oldMax) in axes)
+        {
+            string moved = Fresh(), backward = Fresh(), stored = Fresh();
+            Code($"lda {Arg(arg)}|cmp.l {Field(last)}|bne {moved}|lda {Arg(arg, 2)}|cmp.l {Field(last, 2)}|bne {moved}");
+            Code($"lda.l {Field(oldMin)}|sta {L(min)}|lda.l {Field(oldMin, 2)}|sta {L(min, 2)}");
+            Code($"lda.l {Field(oldMax)}|sta {L(max)}|lda.l {Field(oldMax, 2)}|sta {L(max, 2)}|lda #$0000|jmp {stored}|{moved}:");
+            Bounds(arg, size, objectSize, min, max);
+            Less(Arg(arg), Arg(arg, 2), Field(last), Field(last, 2));
+            Code($"bmi {backward}");
+            Less(Field(oldMax), Field(oldMax, 2), L(min), L(min, 2));
+            Require("bpl", fresh);
+            Code($"lda #$0001|bra {stored}|{backward}:");
+            Less(L(max), L(max, 2), Field(oldMin), Field(oldMin, 2));
+            Require("bpl", fresh);
+            Code($"lda #$ffff|{stored}:|sta {L(dir)}");
         }
         Code($"jmp {scroll}");
+        Code($"{fresh}:");
+        foreach (var (arg, size, objectSize, min, max, _, _, _, _) in axes) Bounds(arg, size, objectSize, min, max);
 
         // Rebuild: forget the moved objects, test the active ones, find the cursors, then read the narrower band.
-        Code($"{rebuild}:|jsr.local {clearDirty}|jsr.local {prune}");
+        Code($"jsr.local {clearDirty}|jsr.local {prune}");
         foreach (var (cursor, list, key, bound, atMost) in new[] { (XLow, "$0c", Left, MinX, false), (XHigh, "$0c", Left, MaxX, true),
             (YLow, "$18", Top, MinY, false), (YHigh, "$18", Top, MaxY, true) })
         {
@@ -205,59 +220,103 @@ sealed partial class Translator
         }
         string useY = Fresh();
         Code($"lda {L(XHigh)}|sec|sbc {L(XLow)}|sta $06|lda {L(YHigh)}|sec|sbc {L(YLow)}|cmp $06|bcc {useY}");
-        foreach (var (low, high, list, label) in new[] { (XLow, XHigh, "$0c", ""), (YLow, YHigh, "$18", useY) })
+        // The objects of the band are inside the window on its axis: only the other axis is tested.
+        foreach (var (low, high, list, label, other, otherMin, otherMax) in new[] { (XLow, XHigh, "$0c", "", Top, MinY, MaxY),
+            (YLow, YHigh, "$18", useY, Left, MinX, MaxX) })
         {
-            string loop = Fresh();
+            string loop = Fresh(), next = Fresh();
             if (label != "") Code($"{label}:");
-            Code($"lda {L(low)}|sta {L(Index)}");
-            Code($"{loop}:|lda {L(Index)}|cmp {L(high)}");
+            Code($"ldy {L(low)}");
+            Code($"{loop}:|cpy {L(high)}");
             Require("bcc", validate);
-            Code($"asl|asl|clc|adc {list}|tax|lda.l {Element}|jsr.local {update}|inc {L(Index)}|bra {loop}");
+            Code($"tya|asl|asl|clc|adc {list}|tax|lda.l {Element}|sta $1c|{RecordOfA}|lda.l {R(Registered)}|beq {next}");
+            Less(R(other), R(other, 2), L(otherMin), L(otherMin, 2));
+            Code($"bmi {next}");
+            Less(L(otherMax), L(otherMax, 2), R(other), R(other, 2));
+            Code($"bmi {next}|lda.l {R(Slot)}|bne {next}|jsr.local {shown}|{next}:|iny|jmp {loop}");
         }
 
         // Scroll: the moved objects, then the objects whose edges the window crossed.
         string dirtyLoop = Fresh(), dirtyDone = Fresh();
-        Code($"{scroll}:|ldx {self}|lda.l {Field("dirty")}|sta $00|lda #$0000|sta.l {Field("dirty")}|sta.l {Field("dirty", 2)}");
+        Code($"{scroll}:|ldx {self}|lda.l {Field("dirty")}|beq {dirtyDone}|sta $00|lda #$0000|sta.l {Field("dirty")}|sta.l {Field("dirty", 2)}");
         Code($"{dirtyLoop}:|lda $00|beq {dirtyDone}|dec|pha|{RecordOfA}|lda.l {R(Dirty)}|dec|sta $00|lda #$0000|sta.l {R(Dirty)}");
         Code($"pla|jsr.local {update}|bra {dirtyLoop}|{dirtyDone}:");
-        // Each loop moves a cursor while the key next to it is on the wrong side of the bound.
-        void CursorLoop(int cursor, string list, int key, int bound, bool forward, bool keyFirst, bool whileLess, string action)
+        // Each loop moves a cursor while the key next to it is on the wrong side of the bound. It leaves the ID
+        // in $1c and X on its record. keyFirst tests key < bound, otherwise bound < key.
+        // Y holds the cursor during the loop.
+        void CursorStep(string loop, string done, int cursor, string list, int key, int bound, bool forward, bool keyFirst, bool whileLess)
         {
-            string loop = Fresh(), done = Fresh();
-            Code(forward ? $"{loop}:|lda {L(cursor)}|cmp $1a|bcs {done}" : $"{loop}:|lda {L(cursor)}|beq {done}|dec");
-            Code($"asl|asl|clc|adc {list}|tax|lda.l {Element}|sta $00|{RecordOfA}");
+            // Forward, the next object is the cursor's element; back, the one before it.
+            Code($"ldy {L(cursor)}");
+            Code(forward ? $"{loop}:|cpy $1a|bcs {done}|tya|asl|asl|clc|adc {list}|tax|lda.l {Element}"
+                : $"{loop}:|tya|beq {done}|asl|asl|clc|adc {list}|tax|lda.l $7e0000,x");
+            Code($"sta $1c|{RecordOfA}");
             if (keyFirst) Less(R(key), R(key, 2), L(bound), L(bound, 2));
             else Less(L(bound), L(bound, 2), R(key), R(key, 2));
             Code(whileLess ? $"bpl {done}" : $"bmi {done}");
-            Code($"{(forward ? "inc" : "dec")} {L(cursor)}|lda $00|jsr.local {action}|bra {loop}|{done}:");
+            Code(forward ? "iny" : "dey");
+        }
+        void CursorSave(string done, int cursor, string list) => Code($"{done}:|sty {L(cursor)}");
+        // An object that the window leaves on one axis is outside: only an active one needs work.
+        void Leaving(int cursor, string list, int key, int bound, bool forward, bool keyFirst, bool whileLess)
+        {
+            string loop = Fresh(), done = Fresh();
+            CursorStep(loop, done, cursor, list, key, bound, forward, keyFirst, whileLess);
+            Code($"lda.l {R(Slot)}|beq {loop}|jsr.local {hidden}|bra {loop}");
+            CursorSave(done, cursor, list);
+        }
+        // An object that the window reaches on one axis is between both bounds of that axis, because the windows
+        // overlap: only the other axis is tested.
+        void Entering(int cursor, string list, int key, int bound, bool forward, bool keyFirst, bool whileLess, int other, int otherMin, int otherMax)
+        {
+            string loop = Fresh(), done = Fresh(), next = Fresh();
+            CursorStep(loop, done, cursor, list, key, bound, forward, keyFirst, whileLess);
+            Code($"lda.l {R(Registered)}|beq {next}");
+            Less(R(other), R(other, 2), L(otherMin), L(otherMin, 2));
+            Code($"bmi {next}");
+            Less(L(otherMax), L(otherMax, 2), R(other), R(other, 2));
+            Code($"bmi {next}|lda.l {R(Slot)}|bne {next}|jsr.local {shown}|{next}:|jmp {loop}");
+            CursorSave(done, cursor, list);
         }
         // A window moving forward on an axis only advances its cursors, a window moving back only retreats them.
-        foreach (var (low, high, list, key, min, max, oldMin) in new[] { (XLow, XHigh, "$0c", Left, MinX, MaxX, OldMinX),
-            (YLow, YHigh, "$18", Top, MinY, MaxY, OldMinY) })
+        foreach (var (low, high, list, key, min, max, dir, other, otherMin, otherMax) in new[] {
+            (XLow, XHigh, "$0c", Left, MinX, MaxX, DirX, Top, MinY, MaxY), (YLow, YHigh, "$18", Top, MinY, MaxY, DirY, Left, MinX, MaxX) })
         {
-            string moved = Fresh(), backward = Fresh(), axisDone = Fresh();
-            Code($"lda {L(min)}|cmp {L(oldMin)}|bne {moved}|lda {L(min, 2)}|cmp {L(oldMin, 2)}");
+            string backward = Fresh(), axisDone = Fresh();
+            Code($"lda {L(dir)}");
             Require("bne", axisDone);
-            Code($"{moved}:");
-            Less(L(min), L(min, 2), L(oldMin), L(oldMin, 2));
+            Code($"ldx {self}|lda.l {Field(names[low - XLow + 4])}|sta {L(low)}|lda.l {Field(names[high - XLow + 4])}|sta {L(high)}|lda {L(dir)}");
             Require("bpl", backward);
-            CursorLoop(low, list, key, min, true, true, true, hide);       // key < min: leaving at the low side
-            CursorLoop(high, list, key, max, true, false, false, update);  // key <= max: entering at the high side
+            Leaving(low, list, key, min, true, true, true);                                // key < min: leaving at the low side
+            Entering(high, list, key, max, true, false, false, other, otherMin, otherMax);  // key <= max: entering at the high side
             Code($"jmp {axisDone}|{backward}:");
-            CursorLoop(low, list, key, min, false, true, false, update);   // key >= min: entering at the low side
-            CursorLoop(high, list, key, max, false, false, true, hide);    // key > max: leaving at the high side
+            Entering(low, list, key, min, false, true, false, other, otherMin, otherMax);   // key >= min: entering at the low side
+            Leaving(high, list, key, max, false, false, true);                              // key > max: leaving at the high side
             Code($"{axisDone}:");
         }
+        // A scroll keeps the size and the axes where the window did not move: save the others.
+        string counts = Fresh();
+        Code($"ldx {self}");
+        foreach (var (dir, arg, last, min, low) in new[] { (DirX, 1, "lastX", 0, 4), (DirY, 2, "lastY", 2, 6) })
+        {
+            string same = Fresh();
+            Code($"lda {L(dir)}|beq {same}|lda {Arg(arg)}|sta.l {Field(last)}|lda {Arg(arg, 2)}|sta.l {Field(last, 2)}");
+            for (int k = min; k < min + 2; k++)
+                Code($"lda {L(k)}|sta.l {Field(names[k])}|lda {L(k, 2)}|sta.l {Field(names[k], 2)}");
+            for (int k = low; k < low + 2; k++) Code($"lda {L(XLow + k - 4)}|sta.l {Field(names[k])}");
+            Code($"{same}:");
+        }
+        Code($"jmp {counts}");
 
-        // Save the window, the cursors and the counts.
+        // Save the window, the cursors and the counts. The high words of the counts stay zero.
         Code($"{validate}:|ldx {self}|sep #$20|lda #$01|sta.l {Field("valid")}|rep #$20");
         foreach (var (arg, last) in new[] { (1, "lastX"), (2, "lastY"), (3, "lastWidth"), (4, "lastHeight") })
             Code($"lda {Arg(arg)}|sta.l {Field(last)}|lda {Arg(arg, 2)}|sta.l {Field(last, 2)}");
+        for (int k = 4; k < 8; k++) Code($"lda {L(XLow + k - 4)}|sta.l {Field(names[k])}");
         Code($"{finish}:|ldx {self}");
         for (int k = 0; k < 4; k++)
             Code($"lda {L(k)}|sta.l {Field(names[k])}|lda {L(k, 2)}|sta.l {Field(names[k], 2)}");
-        for (int k = 4; k < 8; k++) Code($"lda {L(XLow + k - 4)}|sta.l {Field(names[k])}");
-        Code($"lda $14|sta.l {Field("count")}|lda $16|sta.l {Field("exitCount")}|lda #$0000|sta.l {Field("count", 2)}|sta.l {Field("exitCount", 2)}|rts");
+        Code($"{counts}:|lda $14|sta.l {Field("count")}|lda $16|sta.l {Field("exitCount")}|rts");
 
         // Empties the list of moved objects.
         string clear = Fresh(), cleared = Fresh();
@@ -272,9 +331,7 @@ sealed partial class Translator
         Code($"{pruned}:|rts.local");
 
         // A = ID: activates or deactivates it for the window MinX..MaxY. Uses $02-$0a and X.
-        string hidden = Fresh(), keep = Fresh(), lastId = Fresh();
-        // An ID whose corner the window just left on one axis is hidden without further tests.
-        Code($"{hide}:|sta $1c|{RecordOfA}|stx $02|jmp {hidden}");
+        string keep = Fresh(), lastId = Fresh();
         Code($"{update}:|sta $1c|{RecordOfA}|stx $02");
         Code($"lda.l {R(Registered)}");
         Require("bne", hidden);
@@ -286,14 +343,15 @@ sealed partial class Translator
             Require("bpl", hidden);
         }
         // Visible: append to the active list unless already there.
-        Code($"lda.l {R(Slot)}|bne {keep}|lda $14|inc|sta.l {R(Slot)}|dec|asl|asl|clc|adc $10|tax");
-        Code($"lda $1c|sta.l {Element}|lda #$0000|sta.l {ElementHigh}|inc $14|{keep}:|rts.local");
+        // With A = the new count, X = list + 4 * count addresses the last element at $7e0000,x.
+        Code($"lda.l {R(Slot)}|bne {keep}|{shown}:|lda $14|inc|sta $14|sta.l {R(Slot)}|asl|asl|clc|adc $10|tax");
+        Code($"lda $1c|sta.l $7e0000,x|{keep}:|rts.local");
         // Hidden: move the last active ID into the slot and list the exit.
-        Code($"{hidden}:|lda.l {R(Slot)}|beq {keep}|sta $06|lda #$0000|sta.l {R(Slot)}|dec $14");
-        Code($"lda $14|asl|asl|clc|adc $10|tax|lda.l {Element}|sta $08");
-        Code($"lda $06|dec|asl|asl|clc|adc $10|tax|lda $08|sta.l {Element}");
-        Code($"lda $08|cmp $1c|beq {lastId}|{RecordOfA}|lda $06|sta.l {R(Slot)}");
-        Code($"{lastId}:|lda $16|asl|asl|clc|adc $12|tax|lda $1c|sta.l {Element}|lda #$0000|sta.l {ElementHigh}|inc $16|rts.local");
+        Code($"{hidden}:|lda.l {R(Slot)}|beq {keep}|sta $06|lda #$0000|sta.l {R(Slot)}|lda $14|dec|sta $14");
+        Code($"asl|asl|clc|adc $10|tax|lda.l {Element}|sta $08");
+        Code($"lda $06|asl|asl|clc|adc $10|tax|lda $08|sta.l $7e0000,x");
+        Code($"cmp $1c|beq {lastId}|{RecordOfA}|lda $06|sta.l {R(Slot)}");
+        Code($"{lastId}:|lda $16|asl|asl|clc|adc $12|tax|lda $1c|sta.l {Element}|inc $16|rts.local");
         return true;
     }
 }

@@ -1,0 +1,31 @@
+using SuperNes;
+
+// Examples/SharedSheets with one sheet of each API in the group "actors": the [PoseSheet] is declared in another class.
+static class Sheets
+{
+    [PoseSheet("Resources/hero.png", 32, 32, SharedPalette = "actors")]
+    public static int HeroPoses() => 0;
+}
+
+static class Game
+{
+    static void Main()
+    {
+        SnesConsole.InitializeBlank();
+        Ppu.SetSpriteSizes(SpriteSizePair.Size16x16And32x32);
+        var spark = Graphics.LoadSheet("Resources/spark.png", 16, sharedPalette: "actors");
+        var hero = PoseSheet.Load(Sheets.HeroPoses());
+        if (hero == null || spark == null) return;
+        Palette.SetColor(0, 4, 6, 12);
+        Video.SetBrightness(15);
+
+        while (true)
+        {
+            SnesConsole.WaitForFrame();
+            Ppu.SetSprite(0, 32, 40, hero.Tile(0), hero.Palette, 3, false, false, true);
+            Ppu.SetSprite(1, 80, 40, hero.Tile(1), hero.Palette, 3, false, false, true);
+            spark.Draw(2, 136, 48, 0);
+            spark.Draw(3, 168, 48, 1);
+        }
+    }
+}
