@@ -9,6 +9,6 @@
   </PropertyGroup>
   <Import Project="$(LocalSdkTargets)" Condition="Exists('$(LocalSdkTargets)')" />
   <ItemGroup Condition="!Exists('$(LocalSdkTargets)')">
-    <PackageReference Include="SnesCS" Version="0.5.5" />
+    <PackageReference Include="SnesCS" Version="0.5.6" />
   </ItemGroup>
 </Project>

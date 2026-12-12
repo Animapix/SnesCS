@@ -1,6 +1,8 @@
 # Changes
 
-## Unreleased
+## 0.5.6
+
+Games written for 0.5.5 build without changes.
 
 - `new UniformActiveArea(capacity, width, height, cellWidth, cellHeight)` creates an area in grid mode: `Set` rounds each position down to its cell, and `SetActiveArea` returns at once while the window keeps its size, nothing changed and its edges stay in the same cells. It gives the same IDs as an exact area over the same rectangles. Objects fixed on a grid use their size; objects that move are registered by cell with an envelope, and change nothing until they enter another cell. In Mesen PAL, scrolls of 1 to 4 pixels over 41 coins on a grid of 16 take 0.22 ms on average instead of 0.36 ms; a query that crosses a grid line costs about 65 µs more per axis. Games without an area in grid mode build the same code ([grid mode](docs/sdk/gameplay.md#grid-mode), [example](Examples/GridObjects)).
 - `LdtkBackground.SetCamera` and `Map.SetCamera` on a streamed layer handle large moves: a move of more than two cells forces blank during the reload, then shows the window again at once if vertical blank is not over, else at the next `WaitForFrame`, with the brightness the game set (a fade included). If the game forced blank itself, the display stays blank. The game gives the new position and nothing else. A window that crosses the 32-row wrap of VRAM by one or two rows sends them row by row. In Mesen PAL, a game busy for 40 lines of vertical blank no longer loses map writes on a jump, and misses no frame where game-side code missed one per jump; jumps take 3.28 ms on average instead of 3.97 ([large camera moves](docs/sdk/levels.md#large-camera-moves), [example](Examples/CameraJumps)).
