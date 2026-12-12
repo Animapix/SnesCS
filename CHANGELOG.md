@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- `UniformActiveArea.SetActiveArea` costs less, most of all when the window jumps but still overlaps the previous one. An object that the window leaves on one axis is no longer tested, and an object that it reaches is tested only on the other axis. With 41 objects and a window of 256 × 224 pixels in Mesen PAL, a jump that crosses 12 objects per edge goes from 2.63 to 1.69 ms, steps of 1 to 4 pixels from 0.59 to 0.39 ms on average, and a jump between windows that do not overlap from 2.84 to 2.40 ms. `Bench\UniformActiveArea\UniformActiveArea.ps1` measures these cases and checks every query ([UniformActiveArea](docs/sdk/gameplay.md#uniformactivearea)).
+
 ## 0.5.4
 
 Games written for 0.5.3 build without changes.
