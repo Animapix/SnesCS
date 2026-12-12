@@ -164,13 +164,13 @@ sealed partial class Translator
         const int MinX = 0, MaxX = 1, MinY = 2, MaxY = 3, DirX = 4, DirY = 5;
         const int XLow = 8, XHigh = 9, YLow = 10, YHigh = 11, Index = 12, Low = 13, High = 14;
         string update = Fresh(), shown = Fresh(), hidden = Fresh(), prune = Fresh(), clearDirty = Fresh(), validate = Fresh(), finish = Fresh();
-        string zoneX = Fresh(), zoneY = Fresh();
+        string zoneX = Fresh(), zoneY = Fresh(), counts = Fresh(), classified = Fresh();
         string[] names = ["minX", "maxX", "minY", "maxY", "xLow", "xHigh", "yLow", "yHigh"];
 
         Code($"ldx {self}");
         Require("bne");
         // The same window with no moved object: nothing changes.
-        string newWindow = Fresh(), shifted = Fresh(), unchanged = Fresh();
+        string newWindow = Fresh(), unchanged = Fresh(), fresh = Fresh(), scroll = Fresh();
         if (!gridCode)
         {
             Code($"lda.l {Field("valid")}|and #$00ff|beq {newWindow}|lda.l {Field("dirty")}|bne {newWindow}");
@@ -180,10 +180,12 @@ sealed partial class Translator
         }
         else
         {
+            // Grid code: with a valid window of the same size, each axis is classified once. It keeps the latest
+            // computed position (0) when the window has not moved on it, or when the area is in grid mode and the
+            // window stays in the zone of that axis: its edges stay in their cells and cross no object. Otherwise 1.
+            string movedOnly = Fresh(), scrollEntry = Fresh();
             Code($"lda.l {Field("valid")}|and #$00ff");
             Require("bne", newWindow);
-            Code($"lda.l {Field("dirty")}");
-            Require("beq", newWindow);
             foreach (var (arg, last) in new[] { (3, "lastWidth"), (4, "lastHeight") })
             {
                 Code($"lda {Arg(arg)}|cmp.l {Field(last)}");
@@ -191,21 +193,30 @@ sealed partial class Translator
                 Code($"lda {Arg(arg, 2)}|cmp.l {Field(last, 2)}");
                 Require("beq", newWindow);
             }
-            foreach (var (arg, last) in new[] { (1, "lastX"), (2, "lastY") })
-                Code($"lda {Arg(arg)}|cmp.l {Field(last)}|bne {shifted}|lda {Arg(arg, 2)}|cmp.l {Field(last, 2)}|bne {shifted}");
-            Code($"{unchanged}:|lda #$0000|sta.l {Field("exitCount")}|sta.l {Field("exitCount", 2)}|rts");
-            // Grid mode: the edges of the window cross no object while its corner stays in the zone. The fields keep
-            // the latest computed window, which has the same active objects.
-            Code($"{shifted}:|lda.l {Field("grid")}|and #$00ff");
-            Require("bne", newWindow);
-            foreach (var (arg, min, max) in new[] { (1, "zoneMinX", "zoneMaxX"), (2, "zoneMinY", "zoneMaxY") })
+            foreach (var (arg, last, zoneMin, zoneMax, dir) in new[] { (1, "lastX", "zoneMinX", "zoneMaxX", DirX), (2, "lastY", "zoneMinY", "zoneMaxY", DirY) })
             {
-                Less(Arg(arg), Arg(arg, 2), Field(min), Field(min, 2));
-                Require("bpl", newWindow);
-                Less(Field(max), Field(max, 2), Arg(arg), Arg(arg, 2));
-                Require("bpl", newWindow);
+                string shiftedAxis = Fresh(), stay = Fresh(), moves = Fresh(), stored = Fresh();
+                Code($"lda {Arg(arg)}|cmp.l {Field(last)}|bne {shiftedAxis}|lda {Arg(arg, 2)}|cmp.l {Field(last, 2)}|beq {stay}");
+                Code($"{shiftedAxis}:|lda.l {Field("grid")}|and #$00ff|beq {moves}");
+                Less(Arg(arg), Arg(arg, 2), Field(zoneMin), Field(zoneMin, 2));
+                Code($"bmi {moves}");
+                Less(Field(zoneMax), Field(zoneMax, 2), Arg(arg), Arg(arg, 2));
+                Code($"bmi {moves}|{stay}:|lda #$0000|bra {stored}|{moves}:|lda #$0001|{stored}:|sta {L(dir)}");
             }
-            Code($"jmp {unchanged}");
+            Code($"lda {L(DirX)}|ora {L(DirY)}");
+            Require("beq", scrollEntry);
+            Code($"lda.l {Field("dirty")}|bne {movedOnly}");
+            Code($"{unchanged}:|lda #$0000|sta.l {Field("exitCount")}|sta.l {Field("exitCount", 2)}|rts");
+            // Moved objects in a window that keeps its cells: their corners are on the grid too, so the latest
+            // computed window gives them the same answer. Only they are tested.
+            string movedLoop = Fresh(), movedDone = Fresh();
+            Code($"{movedOnly}:|lda.l {Field("objects")}|sta $0e|lda.l {Field("active")}|sta $10|lda.l {Field("exited")}|sta $12|lda.l {Field("count")}|sta $14|stz $16");
+            for (int k = 0; k < 4; k++) Code($"lda.l {Field(names[k])}|sta {L(k)}|lda.l {Field(names[k], 2)}|sta {L(k, 2)}");
+            Code($"lda.l {Field("dirty")}|sta $00|lda #$0000|sta.l {Field("dirty")}|sta.l {Field("dirty", 2)}");
+            Code($"{movedLoop}:|lda $00|beq {movedDone}|dec|pha|{RecordOfA}|lda.l {R(Dirty)}|dec|sta $00|lda #$0000|sta.l {R(Dirty)}");
+            Code($"pla|jsr.local {update}|bra {movedLoop}|{movedDone}:|ldx {self}|jmp {counts}");
+            Code($"{scrollEntry}:|lda.l {Field("xs")}|sta $0c|lda.l {Field("ys")}|sta $18|lda.l {Field("objects")}|sta $0e|lda.l {Field("active")}|sta $10");
+            Code($"lda.l {Field("exited")}|sta $12|lda.l {Field("count")}|sta $14|stz $16|lda.l {Field("total")}|sta $1a|jmp {classified}");
         }
         Code($"{newWindow}:|lda.l {Field("xs")}|sta $0c|lda.l {Field("ys")}|sta $18|lda.l {Field("objects")}|sta $0e|lda.l {Field("active")}|sta $10");
         Code($"lda.l {Field("exited")}|sta $12|lda.l {Field("count")}|sta $14|stz $16|lda.l {Field("total")}|sta $1a");
@@ -230,22 +241,29 @@ sealed partial class Translator
         var axes = new[] { (1, 3, "objectWidth", MinX, MaxX, "lastX", DirX, "minX", "maxX"), (2, 4, "objectHeight", MinY, MaxY, "lastY", DirY, "minY", "maxY") };
         // Scroll when the previous window is valid, has the same size and overlaps the new one. The bounds and
         // arguments of the previous window are still in the fields.
-        string fresh = Fresh(), scroll = Fresh();
-        Code($"{window}:|lda.l {Field("valid")}|and #$00ff");
-        Require("bne", fresh);
-        foreach (var size in new[] { (3, "lastWidth"), (4, "lastHeight") })
+        Code($"{window}:");
+        if (!gridCode)
         {
-            Code($"lda {Arg(size.Item1)}|cmp.l {Field(size.Item2)}");
-            Require("beq", fresh);
-            Code($"lda {Arg(size.Item1, 2)}|cmp.l {Field(size.Item2, 2)}");
-            Require("beq", fresh);
+            Code($"lda.l {Field("valid")}|and #$00ff");
+            Require("bne", fresh);
+            foreach (var size in new[] { (3, "lastWidth"), (4, "lastHeight") })
+            {
+                Code($"lda {Arg(size.Item1)}|cmp.l {Field(size.Item2)}");
+                Require("beq", fresh);
+                Code($"lda {Arg(size.Item1, 2)}|cmp.l {Field(size.Item2, 2)}");
+                Require("beq", fresh);
+            }
         }
+        // Grid code: a valid window of the same size went to the classified axes, so this one is rebuilt.
+        else Code($"jmp {fresh}");
         // On an axis where the window keeps its position, the bounds stay and the windows overlap. Moving forward,
         // they overlap unless oldMax < min, and moving back unless max < oldMin.
+        Code($"{classified}:");
         foreach (var (arg, size, objectSize, min, max, last, dir, oldMin, oldMax) in axes)
         {
             string moved = Fresh(), backward = Fresh(), stored = Fresh();
-            Code($"lda {Arg(arg)}|cmp.l {Field(last)}|bne {moved}|lda {Arg(arg, 2)}|cmp.l {Field(last, 2)}|bne {moved}");
+            if (gridCode) Code($"lda {L(dir)}|bne {moved}");
+            else Code($"lda {Arg(arg)}|cmp.l {Field(last)}|bne {moved}|lda {Arg(arg, 2)}|cmp.l {Field(last, 2)}|bne {moved}");
             Code($"lda.l {Field(oldMin)}|sta {L(min)}|lda.l {Field(oldMin, 2)}|sta {L(min, 2)}");
             Code($"lda.l {Field(oldMax)}|sta {L(max)}|lda.l {Field(oldMax, 2)}|sta {L(max, 2)}|lda #$0000|jmp {stored}|{moved}:");
             Bounds(arg, size, objectSize, min, max);
@@ -354,7 +372,6 @@ sealed partial class Translator
             Code($"{axisDone}:");
         }
         // A scroll keeps the size and the axes where the window did not move: save the others.
-        string counts = Fresh();
         Code($"ldx {self}");
         foreach (var (dir, arg, last, min, low, zone) in new[] { (DirX, 1, "lastX", 0, 4, zoneX), (DirY, 2, "lastY", 2, 6, zoneY) })
         {
